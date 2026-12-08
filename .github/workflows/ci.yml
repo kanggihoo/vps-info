@@ -40,6 +40,8 @@ jobs:
     steps:
       # PR 이벤트의 기본 checkout은 대상 브랜치와 병합한 커밋이다.
       # floor와 변경 Coverage가 origin/<대상 브랜치>와 diff를 뜨므로 전체 이력이 필요하다.
+      # floor는 같은 이력의 `git log <merge base>..HEAD`에서 `Floor-Reviewed:` trailer도 읽는다. PR의 commit은
+      # merge commit의 두 번째 부모로 이 범위에 들어온다. 아래에서 .git을 검사 컨테이너로 복사하므로 컨테이너에서도 읽힌다.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0

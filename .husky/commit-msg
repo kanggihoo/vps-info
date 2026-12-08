@@ -1,0 +1,6 @@
+#!/bin/sh
+# 커밋 직전 검사. 검사 기준을 낮추는 변경(suppression, test skip, assertion 감소 등)을 diff로 찾는다. 약 1초.
+# pre-commit이 아니라 commit-msg에서 도는 이유: 작성 중인 commit 메시지($1)의 `Floor-Reviewed: <경로>` trailer를 읽어야 하기 때문이다.
+# assertion 수가 줄었거나 테스트 파일이 사라진 것을 검토했다면 메시지에 trailer를 적는다(CONSTRAINTS.md Floor).
+# npm script(`check:floor`)는 Windows의 cmd.exe에서 `${CHECK_BASE:-origin/main}`이 확장되지 않아 쓰지 않는다.
+node scripts/floor-guard.mjs --base "${CHECK_BASE:-origin/main}" --message-file "$1"
