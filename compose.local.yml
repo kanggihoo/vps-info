@@ -19,7 +19,6 @@ services:
   app:
     command: ["node", "--watch", "src/server/main.ts"]
     environment: ["WANTED_PROXY_URL="]  # 로컬은 한국 IP라 원티드를 직접 부른다
-    ports: ["${APP_PORT:-8000}:8000"]  # 호스트 포트가 겹치면 .env의 APP_PORT로 바꾼다
     volumes: ["./apps/backend/src:/app/apps/backend/src"]
 
   collector:
