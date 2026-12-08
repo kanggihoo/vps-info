@@ -1,6 +1,6 @@
 # Constraints
 
-검토일: 2026-11-18. 소유자: @kanggihoo. 범위: Trendboda npm workspaces.
+검토일: 2026-12-09. 소유자: @kanggihoo. 범위: Trendboda npm workspaces.
 
 이 파일이 품질 기준의 원본이다. `package.json`의 `check:*`는 아래 명령을 묶는 실행 수단이다.
 이번에는 기존 타입·lint·테스트에 변경 코드 Coverage, Gitleaks, Floor guard만 추가한다.
@@ -9,7 +9,7 @@
 
 - Suppressions: 새 `@ts-ignore`, `@ts-nocheck`, `oxlint-disable`, `eslint-disable`, coverage·security 검사 무시 주석을 추가하지 않는다. 원인을 수정한다.
 - Implementation: 미구현 stub과 오류를 숨기는 빈 catch를 남기지 않는다.
-- Tests: 테스트 skip·삭제·assertion 제거는 이유를 명시하고 사용자 검토를 받는다. 정당한 fixture·assertion 교체도 guard가 잡으면 diff를 직접 검토한다.
+- Tests: 테스트 skip·삭제·assertion 제거는 이유를 명시하고 사용자 검토를 받는다. assertion 수가 줄었다고 guard가 잡으면 diff를 직접 검토하고, 줄어든 것이 맞으면 검토한 파일을 commit 메시지 trailer `Floor-Reviewed: <repo 상대 경로>`로 남긴다.
 - Secrets: API 키·토큰·비밀번호를 소스에 넣지 않는다. 검사 결과는 비밀값을 가려서 보고한다.
 - Quality bar: 실패하는 기능을 통과시키려고 이 문서·검사 설정·스크립트·예외 목록을 약화하지 않는다.
 - A flaky test leaves the main suite at once: fix it or delete it. A rerun is not a fix.
@@ -18,7 +18,23 @@
 
 기준과 HEAD의 merge base부터 현재 작업 트리까지 검사하며 staged·unstaged·untracked 파일을 포함한다.
 종료 코드 0은 탐지 없음, 1은 검토할 변경 탐지, 2는 검사 실행 실패다. 1과 2 모두 자동 통과시키지 않는다.
-정규식 기반이므로 assertion 교체 같은 정당한 수정도 탐지될 수 있다. 원문·secret 값을 출력하지 않고 규칙과 파일만 보고한다.
+판정 규칙(2026-12-09 변경, 이 변경은 품질 기준 변경이다):
+
+- `assertion-removed`: 삭제 없이 남아 있는 테스트 파일마다 diff에서 삭제된 assertion 줄(`expect`·`assert`·`should`)과 추가된 assertion 줄을 센다. 삭제가 더 많을 때만 탐지한다. interface가 바뀌어 `expect` 줄을 고친 교체(한 줄 삭제, 한 줄 추가)는 탐지하지 않는다. 다른 파일에 추가된 assertion과는 상쇄하지 않는다.
+- `test-deleted`: 삭제된 테스트 파일의 assertion 줄 수를, 같은 diff에서 새로 추가된 테스트 파일들의 assertion 줄 수와 합쳐 비교한다. 새 테스트 파일이 하나 이상 있고 그 합이 삭제된 쪽보다 적지 않으면 이동으로 보고 탐지하지 않는다. 모자라거나 새 테스트 파일이 없으면 삭제된 테스트 파일 모두를 탐지한다. 어느 파일이 줄었는지 가릴 수 없기 때문이다.
+- 애매하면 탐지한다. 줄 수만 세므로 한 줄에 여러 assertion을 합치면 줄어든 것으로 본다.
+- `silenced-checker`, `unfinished-work`, `test-made-easier`, CONSTRAINTS 규칙·threshold 검사는 위 변경과 무관하게 그대로다.
+
+검토 기록: 탐지된 `assertion-removed`·`test-deleted`를 사람이 검토했다면 commit 메시지에 `Floor-Reviewed: <repo 상대 경로>`를 한 줄씩 적는다. guard는 기준과 HEAD의 merge base부터 HEAD까지의 commit 메시지와, `--message-file <path>`로 받은 작성 중인 메시지에서 이 trailer를 읽는다. 경로가 일치하는 파일의 위 두 규칙만 통과시키고, 다른 파일과 다른 규칙은 계속 탐지한다. 통과시킨 항목은 `[규칙] 경로 (reviewed)`로 출력해서 조용히 사라지지 않게 하고, 종료 코드에는 반영하지 않는다(미검토 탐지가 없으면 0).
+
+한계(PR 리뷰가 맡는다):
+
+- 개수 기반이라 `expect(x).toBe(2)`를 `expect(true).toBe(true)`로 바꾸는 것처럼 줄 수가 같은 내용 약화는 잡지 못한다. 이전에도 줄 변경만 보았지 내용은 판단하지 못했다. 내용은 리뷰가 확인한다.
+- 같은 diff의 다른 새 테스트 파일이 assertion을 많이 가지고 있으면, 삭제된 테스트가 이동한 것처럼 보일 수 있다. 어떤 테스트가 어디로 갔는지는 가리지 않는다.
+- trailer는 누구나 쓸 수 있다. 쓴 사람이 실제로 검토했는지 guard는 알 수 없으므로, PR 리뷰에서 `(reviewed)` 출력과 trailer 사용을 확인한다. trailer를 습관처럼 붙이는 것도 약화다.
+- 테스트 파일은 경로 이름(`.test.`, `.spec.`, `_test.`, `test_`)으로, assertion은 줄 안의 단어로 판별한다. 다른 이름이나 다른 assertion 문법을 쓰는 테스트는 세지 않는다.
+- git이 rename으로 보는 파일은 새 경로 하나의 변경으로 센다. 테스트 파일을 테스트가 아닌 이름으로 바꾸는 경우는 이전에도 보지 못했다.
+
 `.constraintsignore`에는 검사 패턴 자체와 의도적 위반 예제를 담은 guard·guard 테스트만 기록한다.
 다른 경로 추가는 품질 기준 변경으로 취급한다. Gitleaks가 secret 검사를 별도로 담당한다.
 
@@ -52,10 +68,11 @@
 - `npm run test:guards`: floor guard의 임시 Git 저장소 기반 회귀 검사.
 - `npm run check:task`: fast → secret → floor → guard 회귀 검사 → 테스트+Coverage → 변경 Coverage.
 - `npm run check:full`: task 검사 후 DB 통합 테스트. Docker가 실행 중이어야 한다.
-- Git hook: `npm install`의 `prepare`가 `git config core.hooksPath .husky`를 설정해 `.husky/`의 hook을 켠다. husky 패키지는 쓰지 않는다. `pre-commit`은 Floor guard(약 1초), `pre-push`는 Floor guard, `check:fast`, `npm test`(합쳐서 약 25초)를 돌리고 `apps/backend`가 바뀐 push에서는 `test:db`도 돌린다. Docker가 꺼져 있으면 그 push는 실패한다.
+- Git hook: `npm install`의 `prepare`가 `git config core.hooksPath .husky`를 설정해 `.husky/`의 hook을 켠다. husky 패키지는 쓰지 않는다. `commit-msg`는 Floor guard(약 1초)를 작성 중인 commit 메시지 파일과 함께 돌린다. `pre-commit`이 아니라 `commit-msg`인 이유는 `Floor-Reviewed` trailer가 있는 메시지를 guard가 읽어야 하기 때문이다. `pre-push`는 Floor guard(이때는 commit 메시지의 trailer를 읽는다), `check:fast`, `npm test`(합쳐서 약 25초)를 돌리고 `apps/backend`가 바뀐 push에서는 `test:db`도 돌린다. Docker가 꺼져 있으면 그 push는 실패한다.
   hook은 로컬 피드백이다. `--no-verify`로 건너뛸 수 있으므로 강제는 GitHub Actions의 `check:task` check와 `main` branch protection이 맡는다. Coverage와 Gitleaks는 시간과 환경 의존 때문에 hook에 넣지 않는다. hook은 Windows의 `cmd.exe`에서 `${CHECK_BASE:-origin/main}`이 확장되지 않는 문제를 피하려고 `check:floor` 대신 `node scripts/floor-guard.mjs`를 직접 호출한다.
+  정당한 변경이 `Floor-Reviewed` trailer 없이 막히면 `--no-verify` 대신 trailer를 쓴다. 우회가 습관이 되면 진짜 약화도 같은 경로로 지나간다.
 - 로컬 작업 종료 검사 예산은 90초를 목표로 한다. Docker 최초 pull·build와 CI는 이 예산에서 제외한다. 시간 초과를 검사 생략·성공으로 바꾸지 않는다.
-- CI 실행: PR과 main 모두 GitHub Actions(`.github/workflows/ci.yml`)가 `check:task`를 실행한다. PR에서는 `main` 병합의 필수 check이고, main에서는 통과해야 이미지 빌드와 배포로 넘어간다. 현재 CI에는 DB 서비스가 없으므로 DB 통합 테스트는 별도로 실행한다.
+- CI 실행: PR과 main 모두 GitHub Actions(`.github/workflows/ci.yml`)가 `check:task`를 실행한다. checkout은 `fetch-depth: 0`이고 `.git`을 검사 컨테이너에 복사하므로, PR merge commit 기준 `git log`로 PR commit의 `Floor-Reviewed` trailer를 읽는다. PR에서는 `main` 병합의 필수 check이고, main에서는 통과해야 이미지 빌드와 배포로 넘어간다. 현재 CI에는 DB 서비스가 없으므로 DB 통합 테스트는 별도로 실행한다.
 
 ## Measured, not yet enforced
 
