@@ -7,7 +7,7 @@
  *
  * 한 정보원의 여러 Feed는 Feed Group으로 묶어 화면 왼쪽에 한 줄로 보인다(ADR-0010). 묶음은 화면에만 쓰이고 수집과는 무관하다.
  */
-import type { FeedGroupMembership, FeedGroupView } from '@trendboda/api-types';
+import type { FeedGroupMembership, FeedGroupView, FeedKind } from '@trendboda/api-types';
 import type { HandlerName, HandlerParams } from './collector/handlers/index.ts';
 
 type FeedDefinitionUsing<Name extends HandlerName> = {
@@ -23,9 +23,15 @@ type FeedDefinitionUsing<Name extends HandlerName> = {
   allowEmpty?: boolean;
   /**
    * 게시일 하한(`YYYY-MM-DD`, UTC). 이보다 먼저 게시된 항목은 Entry로 저장하지 않는다.
-   * 과거 글 전체를 한꺼번에 주는 정보원에만 쓴다. 게시 시각이 없는 항목은 거르지 않는다(CONTEXT.md First Seen).
+   * 과거 글 전체를 한꺼번에 주는 정보원에만 쓴다. 게시 시각이 없는 항목은 거르지 않는다(GLOSSARY.md First Seen).
    */
   publishedSince?: string;
+  /**
+   * 수집을 VPS가 주기대로 시도하지 않고 외부(맥)가 `next_run_at`을 바꿔 깨우는 Feed인지 여부(ADR-0014).
+   * true이면 관리자 패널은 주기 편집·일시정지를 제공하지 않고 조회와 수동 수집만 허용한다(ADR-0017).
+   * 운영 DB의 `interval_minutes`가 525600으로 따로 설정되어 있어야 한다. 선언의 `intervalMinutes`에는 적지 않는다.
+   */
+  scheduledExternally?: boolean;
   /** 속한 Feed Group과 축 위의 값. `feedGroupDefinitions`에 있는 Group이어야 한다(ADR-0010). */
   group?: FeedGroupMembership;
 } & FeedKindDeclaration;
@@ -66,6 +72,8 @@ function makeWantedFeedDefinitions(): FeedDefinition[] {
       params: { jobIds: [...jobIds] },
       // 공고는 천천히 올라오고, 매번 열린 공고 전체를 받으므로 주기를 늘려도 놓치지 않는다.
       intervalMinutes: 720,
+      // VPS의 IP가 막혀 맥의 프록시를 거치므로 맥이 켜졌을 때 맥이 수집을 깨운다(ADR-0014).
+      scheduledExternally: true,
       group: { id: 'wanted', variant: { role } },
     }),
   );
@@ -337,3 +345,22 @@ export const feedDefinitions: FeedDefinition[] = [
   // DACON은 AI·데이터 경진대회만 올라오고 한 달에 몇 개 수준이라 하루 1회면 충분하다.
   { id: 'dacon-competitions', title: 'DACON 경진대회', handler: 'dacon', params: {}, intervalMinutes: 1440 },
 ];
+
+const feedDefinitionsById = new Map(feedDefinitions.map((definition) => [definition.id, definition]));
+
+/**
+ * id로 Feed 선언을 찾는다. 선언에 없는 id(DB에만 남은 예전 Feed 등)면 `undefined`다.
+ * 선언 조회는 이 함수로만 한다. 없는 Feed를 어떻게 다룰지(404, 건너뜀, id 그대로 표시)는 호출부가 정한다.
+ * @param feedId Feed 선언의 `id`.
+ */
+export function findFeedDefinition(feedId: string): FeedDefinition | undefined {
+  return feedDefinitionsById.get(feedId);
+}
+
+/**
+ * Feed의 종류(ADR-0009). 선언에서 `kind`를 생략하면 Stream Feed다.
+ * @param definition Feed 선언.
+ */
+export function feedKind(definition: FeedDefinition): FeedKind {
+  return definition.kind ?? 'stream';
+}

@@ -117,7 +117,7 @@ export const apiClient = {
 
   listBookmarks: () => requestApi<BookmarkedEntryView[]>('/bookmarks'),
 
-  /** 원문 페이지에서 뽑은 본문(ADR-0011). 저장하지 않으므로 부를 때마다 서버가 원문을 다시 가져온다. */
+  /** 원문 페이지에서 뽑은 본문(ADR-0011). 부를 때마다 서버가 원문을 다시 가져오고, 성공하면 서버가 그 본문을 저장한다(ADR-0019). 저장한 본문으로 응답하지 않는다. */
   readOriginal: (entryId: number, signal?: AbortSignal) => requestApi<ReaderView>(`/entries/${entryId}/reader`, { signal }),
 
   /** 제목·요약의 한국어 번역. 이미 번역이 있으면 서버가 DeepL을 부르지 않고 저장된 것을 준다. */

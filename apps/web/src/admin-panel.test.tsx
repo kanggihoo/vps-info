@@ -11,7 +11,7 @@ function makeAdminFeed(id: string, title: string, overrides: Partial<AdminFeed> 
     id,
     title,
     kind: 'stream',
-    wanted: false,
+    scheduledExternally: false,
     intervalMinutes: 60,
     nextRunAt: '2026-11-18T03:00:00.000Z',
     paused: false,
@@ -71,7 +71,7 @@ afterEach(() => {
 describe('AdminPanel 관리 상태', () => {
   it('받기 전에는 불러오는 중 표시를, 받으면 수집기 상태와 Feed 표를 보여 준다', async () => {
     vi.spyOn(apiClient, 'getAdminOverview').mockResolvedValue(
-      makeOverview([makeAdminFeed('hn-best', 'Hacker News Best'), makeAdminFeed('wanted-backend', '원티드 백엔드', { wanted: true })], 'hn-best'),
+      makeOverview([makeAdminFeed('hn-best', 'Hacker News Best'), makeAdminFeed('wanted-backend', '원티드 백엔드', { scheduledExternally: true })], 'hn-best'),
     );
     mockIntegrations();
     render(<AdminPanel />);

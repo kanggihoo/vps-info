@@ -2,6 +2,9 @@
   "name": "@trendboda/backend",
   "private": true,
   "type": "module",
+  "exports": {
+    "./feed-definitions": "./src/feed-definitions.ts"
+  },
   "scripts": {
     "typecheck": "tsc",
     "test": "vitest run",

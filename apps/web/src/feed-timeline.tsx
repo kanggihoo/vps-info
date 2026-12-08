@@ -12,9 +12,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { EntryView, FeedSummary } from '@trendboda/api-types';
 import { Button } from '@/components/ui/button';
 import { apiClient } from './api-client.ts';
-import { findCardKind } from './card-kind.ts';
 import { EntryCard } from './entry-card.tsx';
 import type { EntrySelectionProps } from './entry-selection.ts';
+import { getFeedPresentation } from './feed-presentation.ts';
 import { EmptyMessage, EntryListSkeleton, LoadError } from './load-states.tsx';
 import { useReadCursorTracker } from './use-read-cursor-tracker.ts';
 
@@ -34,6 +34,7 @@ type FeedTimelineProps = EntrySelectionProps & {
 type PendingScroll = { kind: 'to-divider' } | { kind: 'to-bottom' } | { kind: 'keep-position-after-prepend'; previousScrollHeight: number };
 
 export function FeedTimeline({ feed, onReadCursorSaved, selectedEntryId, makeEntryHref, onSelectEntry }: FeedTimelineProps) {
+  const presentation = getFeedPresentation(feed.id, feed.group);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   // 화면을 연 순간의 커서를 기준으로 삼는다. 읽는 동안 Feed 목록이 갱신돼도 구분선 위치는 바뀌지 않는다.
   const [openedCursorEntryId] = useState(feed.readCursorEntryId ?? 0);
@@ -152,7 +153,7 @@ export function FeedTimeline({ feed, onReadCursorSaved, selectedEntryId, makeEnt
               )}
               <EntryCard
                 entry={entry}
-                cardKind={findCardKind(feed.id, feed.group?.id)}
+                presentation={presentation}
                 href={makeEntryHref(entry.id)}
                 selected={entry.id === selectedEntryId}
                 onSelect={(selectedEntry) => {

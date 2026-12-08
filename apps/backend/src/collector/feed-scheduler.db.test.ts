@@ -73,7 +73,17 @@ describe('runDueFeeds', () => {
 describe('runFeedOnce', () => {
   it('DB에 없는 Feed도 먼저 등록한 뒤 기한과 상관없이 수집한다', async () => {
     const { fetcher } = createRecordingFetcher();
-    expect(await runFeedOnce(defineTestFeed('new-feed'), fetcher)).toBe(1);
+    expect(await runFeedOnce(defineTestFeed('new-feed'), fetcher)).toEqual({ status: 'success', inserted: 1 });
     expect(await database.$count(feed, eq(feed.id, 'new-feed'))).toBe(1);
+  });
+
+  it('실패하면 DB에 기록된 연속 실패 수에서 이어서 센다', async () => {
+    await database.insert(feed).values({ id: 'flaky', intervalMinutes: 60, consecutiveFailures: 2 });
+    const failingFetcher: EntryFetcher = async () => {
+      throw new Error('정보원 응답 없음');
+    };
+    expect(await runFeedOnce(defineTestFeed('flaky'), failingFetcher)).toEqual({ status: 'failed' });
+    const [row] = await database.select({ consecutiveFailures: feed.consecutiveFailures }).from(feed).where(eq(feed.id, 'flaky'));
+    expect(row.consecutiveFailures).toBe(3);
   });
 });

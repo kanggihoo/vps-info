@@ -10,7 +10,7 @@ const feed: AdminFeed = {
   id: 'hn-best',
   title: 'Hacker News Best',
   kind: 'ranked',
-  wanted: false,
+  scheduledExternally: false,
   intervalMinutes: 60,
   nextRunAt: '2026-11-18T03:00:00.000Z',
   paused: false,
@@ -128,7 +128,7 @@ describe('AdminFeedControl 조치', () => {
 
   it('원티드 Feed는 주기 입력 없이 수동 수집 요청만 제공한다', async () => {
     const requestFeedFetch = vi.spyOn(apiClient, 'requestFeedFetch').mockResolvedValue(undefined as never);
-    render(<AdminFeedControl feed={{ ...feed, wanted: true }} onChanged={async () => {}} />);
+    render(<AdminFeedControl feed={{ ...feed, scheduledExternally: true }} onChanged={async () => {}} />);
 
     expect(screen.queryByLabelText('Hacker News Best 수집 주기, 분')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: '지금 수집 요청' }));

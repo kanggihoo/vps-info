@@ -293,7 +293,7 @@ describe('POST /api/entries/:entryId/translation (ADR-0011)', () => {
 describe('Entry 응답의 번역 필드', () => {
   it('번역한 Entry는 타임라인·Bookmark·순위표·하나 조회에서 번역이 채워지고, 나머지는 null이다', async () => {
     const hnBest = feedDefinitions.find((definition) => definition.id === 'hn-best')!;
-    await runFetchAttempt(hnBest, { intervalMinutes: 360, consecutiveFailures: 0, rankLimit: 100 }, async () => [
+    await runFetchAttempt(hnBest, async () => [
       { url: 'https://example.com/hn', title: 'Ranked post', externalId: 'hn-1', raw: {} },
     ]);
     const app = await useServer({ translateTexts: fakeTranslator() });

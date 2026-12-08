@@ -244,12 +244,13 @@ export type AdminFetchAttempt = {
   errorMessage: string | null;
 };
 
-/** 운영 값과 최근 수집 상태. wanted는 조회·수동 요청만 지원한다. */
+/** 운영 값과 최근 수집 상태. 외부가 수집을 깨우는 Feed(`scheduledExternally`)는 조회·수동 요청만 지원한다(ADR-0014, ADR-0017). */
 export type AdminFeed = {
   id: string;
   title: string;
   kind: FeedKind;
-  wanted: boolean;
+  /** 수집을 VPS가 아니라 외부(맥)가 깨우는 Feed. 주기 편집과 일시정지를 제공하지 않는다. */
+  scheduledExternally: boolean;
   intervalMinutes: number;
   nextRunAt: string;
   paused: boolean;

@@ -156,7 +156,7 @@ describe('GET /api/feeds/:feedId/rank-snapshot (ADR-0009)', () => {
   });
   /** hn-best를 실제 수집 경로로 한 번 수집한다. 목록 순서가 Rank다. */
   const collect = (stories: EntryDraft[]) =>
-    runFetchAttempt(hnBest, { intervalMinutes: 360, consecutiveFailures: 0, rankLimit: 100 }, async () => stories);
+    runFetchAttempt(hnBest, async () => stories);
   const readSnapshot = async () => (await server.inject('/api/feeds/hn-best/rank-snapshot')).json<RankSnapshotView>();
 
   it('Snapshot이 아직 없으면 빈 순위표를 준다', async () => {
@@ -193,6 +193,23 @@ describe('GET /api/feeds/:feedId/rank-snapshot (ADR-0009)', () => {
       ['글 b', 'reentered'],
       ['글 c', 'stayed'],
     ]);
+  });
+
+  it('Feed 목록의 NEW 수는 순위표에서 NEW로 표시한 Entry 수와 늘 같다', async () => {
+    const readNewCount = async () => (await server.inject('/api/feeds')).json<FeedSummary[]>().find((summary) => summary.id === 'hn-best')?.rankSnapshotNewCount;
+    const countNewInTable = async () => (await readSnapshot()).entries.filter((item) => item.movement === 'new').length;
+
+    await collect([story('a', 300), story('b', 250)]); // 첫 Snapshot: 모두 NEW
+    expect([await readNewCount(), await countNewInTable()]).toEqual([2, 2]);
+
+    await collect([story('a', 310), story('b', 240), story('c', 100)]); // c만 NEW
+    expect([await readNewCount(), await countNewInTable()]).toEqual([1, 1]);
+
+    await collect([story('c', 120), story('a', 320)]); // 새로 발견한 Entry 없음
+    expect([await readNewCount(), await countNewInTable()]).toEqual([0, 0]);
+
+    await collect([story('b', 260), story('c', 130)]); // b는 재진입이라 NEW가 아니다
+    expect([await readNewCount(), await countNewInTable()]).toEqual([0, 0]);
   });
 
   it('Stream Feed와 선언되지 않은 Feed는 404다', async () => {

@@ -71,9 +71,9 @@ export function AdminPanel() {
       </div>
       {!overview && !error ? <div aria-busy="true" aria-label="Feed 운영 상태 불러오는 중" className="space-y-2">{[0, 1, 2].map((index) => <Skeleton key={index} className="h-16 w-full rounded-sm" />)}</div>
         : overview && <>
-          <AdminFeedTable title="Feed 운영" feeds={overview.feeds.filter((feed) => !feed.wanted)} selectedFeedId={selectedFeedId} onSelect={selectFeed} onChanged={refresh} />
+          <AdminFeedTable title="Feed 운영" feeds={overview.feeds.filter((feed) => !feed.scheduledExternally)} selectedFeedId={selectedFeedId} onSelect={selectFeed} onChanged={refresh} />
           <AdminFeedTable title="원티드" description="맥이 켜져 있을 때 수집을 요청합니다. 수동 수집도 맥의 프록시 연결이 필요합니다."
-            feeds={overview.feeds.filter((feed) => feed.wanted)} selectedFeedId={selectedFeedId} onSelect={selectFeed} onChanged={refresh} />
+            feeds={overview.feeds.filter((feed) => feed.scheduledExternally)} selectedFeedId={selectedFeedId} onSelect={selectFeed} onChanged={refresh} />
         </>}
       {selectedFeed ? <div ref={historyRegion}><AdminHistory key={selectedFeed.id} feedId={selectedFeed.id} title={selectedFeed.title} latestAttempt={selectedFeed.latestAttempt} /></div>
         : overview && <p className="text-body-sm text-muted-foreground">Feed의 이름을 누르면 수집 이력과 오류 상세가 표시됩니다.</p>}
@@ -94,9 +94,9 @@ function AdminFeedTable({ title, description, feeds, selectedFeedId, onSelect, o
           <TableCell><button className="min-h-11 max-w-56 whitespace-normal text-left text-body-sm-medium underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring md:min-h-0"
             onClick={() => onSelect(feed.id)} aria-label={`${feed.title} 수집 이력 보기`}>{feed.title}</button><p className="mt-1 text-caption text-muted-foreground">{feed.kind === 'ranked' ? 'Ranked' : 'Stream'}</p></TableCell>
           <TableCell className={feed.consecutiveFailures > 0 ? 'text-destructive' : ''}>{describeAdminFeed(feed)}{feed.paused && ['실행 중', '요청됨'].includes(describeAdminFeed(feed)) && <p className="text-muted-foreground">자동 수집 일시정지</p>}</TableCell>
-          <TableCell className="font-mono tabular-nums">{feed.wanted ? '맥에서 요청' : formatInterval(feed.intervalMinutes)}</TableCell>
+          <TableCell className="font-mono tabular-nums">{feed.scheduledExternally ? '맥에서 요청' : formatInterval(feed.intervalMinutes)}</TableCell>
           <TableCell className="font-mono tabular-nums">{formatAdminDate(feed.lastSuccessAt)}</TableCell>
-          <TableCell className="font-mono tabular-nums">{feed.wanted ? '맥에서 요청 시' : feed.paused ? '자동 수집 일시정지' : formatAdminDate(feed.nextRunAt)}</TableCell>
+          <TableCell className="font-mono tabular-nums">{feed.scheduledExternally ? '맥에서 요청 시' : feed.paused ? '자동 수집 일시정지' : formatAdminDate(feed.nextRunAt)}</TableCell>
           <TableCell><AdminFeedControl feed={feed} onChanged={onChanged} /></TableCell>
         </TableRow>)}</TableBody>
       </Table>

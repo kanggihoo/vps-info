@@ -6,9 +6,9 @@ import type { FastifyInstance } from 'fastify';
 import type { EntryView, FeedGroupView, FeedSummary, MoveReadCursorRequest, RankSnapshotView } from '@trendboda/api-types';
 import { database } from '../db/database-client.ts';
 import { entry, entryTranslation, feed } from '../db/schema.ts';
-import { feedDefinitions, feedGroupDefinitions } from '../feed-definitions.ts';
+import { feedDefinitions, feedGroupDefinitions, feedKind, findFeedDefinition } from '../feed-definitions.ts';
 import { entryViewColumns, toEntryView, translationJoin } from './entry-view.ts';
-import { loadRankSnapshotView } from './rank-snapshot-view.ts';
+import { loadRankSnapshotView, rankSnapshotNewCount } from './rank-snapshot-view.ts';
 
 /** 한 번에 돌려주는 Entry 수의 기본값과 상한. */
 const DEFAULT_ENTRY_PAGE_SIZE = 50;
@@ -39,25 +39,14 @@ export async function registerFeedRoutes(server: FastifyInstance): Promise<void>
         unreadCount: sql<number>`(select count(*)::int from entry as candidate where candidate.feed_id = "feed"."id" and candidate.id > coalesce("feed"."read_cursor_entry_id", 0))`,
         latestEntryId: sql<number | null>`(select max(candidate.id)::int from entry as candidate where candidate.feed_id = "feed"."id")`,
         // 최신 Rank Snapshot에서 그 수집 때 처음 발견한 Entry 수(ADR-0009). Stream Feed는 Snapshot이 없어서 0이다.
-        rankSnapshotNewCount: sql<number>`(
-          select count(*)::int
-          from rank_snapshot as ranked
-          join entry as ranked_entry on ranked_entry.id = ranked.entry_id
-          join fetch_attempt as latest_attempt on latest_attempt.id = ranked.fetch_attempt_id
-          where latest_attempt.id = (
-            select max(snapshot_attempt.id) from fetch_attempt as snapshot_attempt
-            where snapshot_attempt.feed_id = "feed"."id"
-              and exists (select 1 from rank_snapshot as any_rank where any_rank.fetch_attempt_id = snapshot_attempt.id)
-          )
-          and ranked_entry.first_seen_at >= latest_attempt.started_at
-        )`,
+        rankSnapshotNewCount,
       })
       .from(feed);
     const rowsById = new Map(rows.map((row) => [row.id, row]));
     return feedDefinitions.flatMap((definition): FeedSummary[] => {
       const row = rowsById.get(definition.id);
       if (!row) return [];
-      const kind = definition.kind ?? 'stream';
+      const kind = feedKind(definition);
       return [
         {
           ...row,
@@ -128,8 +117,8 @@ export async function registerFeedRoutes(server: FastifyInstance): Promise<void>
     { schema: { params: feedIdParamsSchema } },
     async (request, reply): Promise<RankSnapshotView> => {
       const { feedId } = request.params;
-      const definition = feedDefinitions.find((candidate) => candidate.id === feedId);
-      if (definition?.kind !== 'ranked') return reply.code(404).send({ message: 'Ranked Feed가 아닙니다' });
+      const definition = findFeedDefinition(feedId);
+      if (!definition || feedKind(definition) !== 'ranked') return reply.code(404).send({ message: 'Ranked Feed가 아닙니다' });
       return loadRankSnapshotView(feedId);
     },
   );
@@ -153,7 +142,8 @@ export async function registerFeedRoutes(server: FastifyInstance): Promise<void>
     async (request, reply) => {
       const { feedId } = request.params;
       const { entryId } = request.body;
-      if (feedDefinitions.find((candidate) => candidate.id === feedId)?.kind === 'ranked') {
+      const definition = findFeedDefinition(feedId);
+      if (definition && feedKind(definition) === 'ranked') {
         return reply.code(409).send({ message: 'Ranked Feed에는 Read Cursor가 없습니다' });
       }
       const updated = await database
