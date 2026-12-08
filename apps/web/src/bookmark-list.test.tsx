@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import type { BookmarkedEntryView } from '@trendboda/api-types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiClient } from './api-client.ts';
 import { BookmarkList } from './bookmark-list.tsx';
-import { EntryChangesProvider } from './entry-changes.tsx';
+import { EntryChangesProvider, useEntryChanges } from './entry-changes.tsx';
 
 function makeBookmark(id: number, title: string): BookmarkedEntryView {
   return {
@@ -26,9 +27,16 @@ function makeBookmark(id: number, title: string): BookmarkedEntryView {
   };
 }
 
-function renderList() {
+/** 펼친 화면(EntryPanel)처럼 카드 밖에서 Bookmark를 해제하는 쪽을 흉내 낸다. */
+function OutsideUnbookmark({ entry }: { entry: BookmarkedEntryView }) {
+  const { toggleBookmark } = useEntryChanges();
+  return <button type="button" onClick={() => { toggleBookmark(entry).catch(console.error); }}>패널에서 해제</button>;
+}
+
+function renderList(extra?: ReactNode) {
   return render(
     <EntryChangesProvider>
+      {extra}
       <BookmarkList feeds={[]} selectedEntryId={undefined} makeEntryHref={(entryId) => `#/bookmarks/entries/${entryId}`} onSelectEntry={() => {}} />
     </EntryChangesProvider>,
   );
@@ -99,5 +107,19 @@ describe('BookmarkList', () => {
     await waitFor(() => expect(screen.queryByText('뺄 글')).toBeNull());
     expect(screen.getByText('남길 글')).toBeTruthy();
     expect(apiClient.setBookmarked).toHaveBeenCalledWith(2, false);
+  });
+
+  it('펼친 화면 등 카드 밖에서 Bookmark를 해제해도 목록에서 그 카드를 뺀다', async () => {
+    const outsider = makeBookmark(2, '패널에서 뺄 글');
+    vi.spyOn(apiClient, 'listBookmarks').mockResolvedValue([makeBookmark(1, '남길 글'), outsider]);
+    vi.spyOn(apiClient, 'setBookmarked').mockResolvedValue(undefined);
+    renderList(<OutsideUnbookmark entry={outsider} />);
+    await screen.findByText('패널에서 뺄 글');
+
+    await userEvent.click(screen.getByRole('button', { name: '패널에서 해제' }));
+
+    await waitFor(() => expect(screen.queryByText('패널에서 뺄 글')).toBeNull());
+    expect(screen.getByText('남길 글')).toBeTruthy();
+    expect(apiClient.setBookmarked).toHaveBeenCalledExactlyOnceWith(2, false);
   });
 });

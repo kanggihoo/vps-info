@@ -5,7 +5,7 @@
 import { ArrowUp, Eye, GitFork, MessageSquare, Star, Tag, TrendingUp } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { EntryView } from '@trendboda/api-types';
-import type { CardKind } from './card-kind.ts';
+import type { CardKind } from './feed-presentation.ts';
 import { describeJobDeadline, getTodayInKorea } from './job-deadline.ts';
 
 const dateFormatter = new Intl.DateTimeFormat('ko', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });

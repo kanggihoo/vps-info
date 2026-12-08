@@ -99,6 +99,7 @@ Feed 순서 변경 기준은 768px이고, 상세가 목록을 덮는 기준은 1
 
 ## 구현 경계
 
+- 패널 포커스·좁은 화면의 상세 숨김·숫자·방향·도구 키 처리는 `apps/web/src/use-reading-panels.ts`의 `useReadingPanels` 한 곳이 맡고, `App`은 반환값을 화면에 연결만 한다. 패널은 `data-reading-panel`, 이동 항목은 `data-navigation-item`, 도구 버튼은 `data-tool-code`를 단다.
 - 키 이벤트와 포커스 이동은 브라우저의 keydown과 focus()로 처리한다. 고정 키를 위해 DB·서버 API나 새 단축키 패키지는 추가하지 않는다.
 - 도구 버튼 클릭과 단축키가 기존 동작 함수, 지원 여부, 실행 중 조건을 공유한다.
 - 순서 저장만 ADR-0016의 조회·수정 API를 사용한다.

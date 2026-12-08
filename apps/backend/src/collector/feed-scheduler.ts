@@ -5,7 +5,7 @@ import { and, asc, eq, isNotNull, lte, or, sql } from 'drizzle-orm';
 import { database } from '../db/database-client.ts';
 import { feed } from '../db/schema.ts';
 import type { FeedDefinition } from '../feed-definitions.ts';
-import { type EntryFetcher, fetchEntriesWithRegisteredHandler, runFetchAttempt } from './fetch-attempt.ts';
+import { type EntryFetcher, type FetchAttemptResult, fetchEntriesWithRegisteredHandler, runFetchAttempt } from './fetch-attempt.ts';
 
 /**
  * 코드에 선언된 Feed 중 DB에 없는 것만 넣는다. 이미 있는 Feed의 주기는 덮어쓰지 않는다(ADR-0004).
@@ -42,7 +42,7 @@ export async function runDueFeeds(
 ): Promise<string[]> {
   const definitionsById = new Map(definitions.map((definition) => [definition.id, definition]));
   const dueFeeds = await database
-    .select({ id: feed.id, intervalMinutes: feed.intervalMinutes, consecutiveFailures: feed.consecutiveFailures, rankLimit: feed.rankLimit })
+    .select({ id: feed.id })
     .from(feed)
     .where(or(isNotNull(feed.manualRequestedAt), and(eq(feed.paused, false), lte(feed.nextRunAt, sql`now()`))))
     .orderBy(asc(feed.nextRunAt));
@@ -51,10 +51,10 @@ export async function runDueFeeds(
     if (signal?.aborted) break;
     const definition = definitionsById.get(dueFeed.id);
     if (!definition) continue;
-    const insertedCount = await runFetchAttempt(definition, dueFeed, fetchEntries, true);
-    if (insertedCount === null) continue;
+    const result = await runFetchAttempt(definition, fetchEntries, { onlyWhenDue: true });
+    if (result.status === 'skipped') continue;
     attemptedFeedIds.push(dueFeed.id);
-    if (insertedCount !== undefined) console.log(`[${dueFeed.id}] 새 Entry ${insertedCount}건`);
+    if (result.status === 'success') console.log(`[${dueFeed.id}] 새 Entry ${result.inserted}건`);
   }
   return attemptedFeedIds;
 }
@@ -62,16 +62,12 @@ export async function runDueFeeds(
 /**
  * 기한과 상관없이 Feed 하나를 지금 수집한다(`--once`). Feed가 DB에 없으면 먼저 넣는다.
  *
- * @returns 새로 저장된 Entry 수. 실패하면 `undefined`, 이미 실행 중이면 `null`.
+ * @returns `runFetchAttempt`의 결과. 이미 실행 중이면 `skipped`.
  */
 export async function runFeedOnce(
   definition: FeedDefinition,
   fetchEntries: EntryFetcher = fetchEntriesWithRegisteredHandler,
-): Promise<number | undefined | null> {
+): Promise<FetchAttemptResult> {
   await insertMissingFeeds([definition]);
-  const [state] = await database
-    .select({ intervalMinutes: feed.intervalMinutes, consecutiveFailures: feed.consecutiveFailures, rankLimit: feed.rankLimit })
-    .from(feed)
-    .where(eq(feed.id, definition.id));
-  return runFetchAttempt(definition, state, fetchEntries);
+  return runFetchAttempt(definition, fetchEntries);
 }

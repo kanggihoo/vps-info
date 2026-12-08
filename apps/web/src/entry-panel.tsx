@@ -2,7 +2,7 @@
  * 오른쪽에 펼친 Entry(ADR-0011). 제목·메타·요약을 보여 주고, 도구줄에서 Bookmark·원문 읽기·번역·대화·원문 열기를 한다.
  * 대화(ADR-0015)는 본문 아래에 열리고, 닫아도 이 Entry를 보는 동안은 내용이 남는다.
  *
- * 펼치면 Opened At을 기록한다(CONTEXT.md). 원문 읽기 결과는 저장하지 않아 켤 때마다 서버가 원문을 다시 가져온다.
+ * 펼치면 Opened At을 기록한다(GLOSSARY.md). 원문 읽기는 켤 때마다 서버가 원문을 다시 가져오고, 성공하면 서버가 본문을 저장한다(ADR-0019). 화면은 받은 본문을 보관하지 않는다.
  * Entry가 바뀌면 부모가 `key`로 새로 만들므로 읽기 모드·번역 표시·진행 중인 요청이 모두 초기화된다.
  */
 import { ArrowLeft, BookOpenText, Bot, Check, Copy, ExternalLink, Languages, Star } from 'lucide-react';
@@ -16,7 +16,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from 'cn';
 import { ApiError, apiClient } from './api-client.ts';
-import { findCardKind } from './card-kind.ts';
 import { EntryConversation } from './entry-conversation.tsx';
 import { useEntryChanges } from './entry-changes.tsx';
 import { buildClipboardMarkdown } from './entry-clipboard.ts';
@@ -24,7 +23,7 @@ import { EntryMeta, EntryTags } from './entry-meta.tsx';
 import type { EntrySelection } from './entry-selection.ts';
 import { EmptyMessage, LoadError } from './load-states.tsx';
 import { RankMovementMark } from './rank-table.tsx';
-import { isReaderAvailable, READER_UNAVAILABLE_MESSAGE } from './reader-availability.ts';
+import { getFeedPresentation, READER_UNAVAILABLE_MESSAGE } from './feed-presentation.ts';
 import { ReaderMarkdown } from './reader-markdown.tsx';
 import { ToolbarButton } from './toolbar-button.tsx';
 import type { LlmChoice } from './use-llm-choice.ts';
@@ -69,7 +68,7 @@ type EntryPanelProps = {
 };
 
 export function EntryPanel({ entryId, selection, feeds, onClose, llmChoice, llmChoiceTitle }: EntryPanelProps) {
-  const { withChanges, publishChange } = useEntryChanges();
+  const { withChanges, toggleBookmark, markOpened, translate, applyDeadline, isPending } = useEntryChanges();
   const [loadedEntry, setLoadedEntry] = useState<EntryView | undefined>(selection?.entry);
   const [loadedFeedTitle, setLoadedFeedTitle] = useState<string | undefined>();
   const [loadState, setLoadState] = useState<'loading' | 'loaded' | 'not-found' | 'failed'>(selection ? 'loaded' : 'loading');
@@ -77,14 +76,9 @@ export function EntryPanel({ entryId, selection, feeds, onClose, llmChoice, llmC
   const [reader, setReader] = useState<ReaderState>({ status: 'off' });
   const readerRequestRef = useRef<AbortController | undefined>(undefined);
   const [showTranslation, setShowTranslation] = useState(() => Boolean(selection && withChanges(selection.entry).translatedTitle));
-  const [translating, setTranslating] = useState(false);
   const [translationFailure, setTranslationFailure] = useState<TranslationFailureReason | undefined>();
-  const openedEntryIdRef = useRef<number | undefined>(undefined);
   const [actionFailure, setActionFailure] = useState<string>();
-  const [bookmarking, setBookmarking] = useState(false);
-  const bookmarkingRef = useRef(false);
   const copyingRef = useRef(false);
-  const translatingRef = useRef(false);
   const [copied, setCopied] = useState(false);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /** 대화를 한 번이라도 열었는지와 지금 보이는지. 닫아도 대화 내용을 잃지 않게 한 번 연 뒤로는 숨기기만 한다. */
@@ -119,38 +113,30 @@ export function EntryPanel({ entryId, selection, feeds, onClose, llmChoice, llmC
 
   const entry = loadedEntry && withChanges(loadedEntry);
 
-  // 펼친 Entry는 연 것이다(Opened At). 처음 연 시각만 남으므로 이미 있으면 보내지 않는다.
+  // 펼친 Entry는 연 것이다(Opened At). 이미 연 Entry는 markOpened가 다시 보내지 않는다.
   useEffect(() => {
-    if (!entry || entry.openedAt || openedEntryIdRef.current === entry.id) return;
-    openedEntryIdRef.current = entry.id;
-    publishChange({ ...entry, openedAt: new Date().toISOString() });
-    apiClient.markOpened(entry.id).catch(console.error);
-  }, [entry, publishChange]);
+    if (entry) markOpened(entry);
+  }, [entry, markOpened]);
 
   if (loadState === 'failed') return <LoadError message="Entry를 불러오지 못했습니다." onRetry={() => { setLoadState('loading'); setLoadAttempt((attempt) => attempt + 1); }} />;
   if (loadState === 'not-found') return <EmptyMessage>없는 Entry입니다. 목록에서 다른 Entry를 고르세요.</EmptyMessage>;
   if (!entry) return <PanelSkeleton />;
 
   const feed = feeds.find((candidate) => candidate.id === entry.feedId);
-  const cardKind = findCardKind(entry.feedId, feed?.group?.id);
-  const readerAvailable = isReaderAvailable(entry.feedId, feed?.group?.id);
+  const { cardKind, readerAvailable, showTags } = getFeedPresentation(entry.feedId, feed?.group);
   const bookmarked = Boolean(entry.bookmarkedAt);
   const translated = showTranslation && entry.translatedTitle !== null;
   const rankedEntry = selection?.rankedEntry;
 
-  const toggleBookmark = async () => {
-    if (bookmarkingRef.current) return;
-    bookmarkingRef.current = true;
-    setBookmarking(true);
+  const bookmarking = isPending(entry.id, 'bookmark');
+  const translating = isPending(entry.id, 'translation');
+
+  const changeBookmark = async () => {
     setActionFailure(undefined);
     try {
-      await apiClient.setBookmarked(entry.id, !bookmarked);
-      publishChange({ ...entry, bookmarkedAt: bookmarked ? null : new Date().toISOString() });
+      await toggleBookmark(entry);
     } catch {
       setActionFailure('Bookmark를 변경하지 못했습니다. 다시 시도하세요.');
-    } finally {
-      bookmarkingRef.current = false;
-      setBookmarking(false);
     }
   };
 
@@ -168,7 +154,7 @@ export function EntryPanel({ entryId, selection, feeds, onClose, llmChoice, llmC
       .then((view) => {
         setReader({ status: 'loaded', view });
         // 서버가 마감일을 Entry에 저장했으니 목록 카드에도 바로 보이게 한다.
-        if (view.deadline) publishChange({ ...entry, extra: { ...entry.extra, deadline: view.deadline } });
+        if (view.deadline) applyDeadline(entry, view.deadline);
       })
       .catch((error: unknown) => {
         if (request.signal.aborted) return;
@@ -179,26 +165,19 @@ export function EntryPanel({ entryId, selection, feeds, onClose, llmChoice, llmC
 
   /** 번역이 있으면 원문과 번역 사이를 오가고, 없으면 번역한다. */
   const toggleTranslation = () => {
-    if (translatingRef.current) return;
+    if (translating) return;
     setTranslationFailure(undefined);
     if (entry.translatedTitle !== null) {
       setShowTranslation((current) => !current);
       return;
     }
-    translatingRef.current = true;
-    setTranslating(true);
-    apiClient
-      .translateEntry(entry.id)
-      .then((translation) => {
-        publishChange({ ...entry, ...translation });
-        setShowTranslation(true);
-      })
+    translate(entry)
+      .then((translated) => { if (translated) setShowTranslation(true); })
       .catch((error: unknown) => {
         console.error(error);
         const reason = error instanceof ApiError ? (error.reason as TranslationFailureReason | undefined) : undefined;
         setTranslationFailure(reason ?? 'translation-failed');
-      })
-      .finally(() => { translatingRef.current = false; setTranslating(false); });
+      });
   };
 
   const toggleConversation = () => {
@@ -256,7 +235,7 @@ export function EntryPanel({ entryId, selection, feeds, onClose, llmChoice, llmC
           <ArrowLeft />
         </ToolbarButton>
         <div className="ml-auto flex items-center gap-1">
-          <ToolbarButton shortcut="B" disabled={bookmarking} label={bookmarked ? 'Bookmark 해제' : 'Bookmark'} pressed={bookmarked} onClick={() => { void toggleBookmark(); }} className={cn(bookmarked && 'text-brand-ink hover:text-brand-ink')}>
+          <ToolbarButton shortcut="B" disabled={bookmarking} label={bookmarked ? 'Bookmark 해제' : 'Bookmark'} pressed={bookmarked} onClick={() => { void changeBookmark(); }} className={cn(bookmarked && 'text-brand-ink hover:text-brand-ink')}>
             <Star className={cn(bookmarked && 'fill-current')} />
           </ToolbarButton>
           <ToolbarButton
@@ -316,7 +295,7 @@ export function EntryPanel({ entryId, selection, feeds, onClose, llmChoice, llmC
             <span className="text-foreground">{feed?.title ?? loadedFeedTitle ?? entry.feedId}</span>
             <EntryMeta entry={entry} cardKind={cardKind} metricChange={selection?.metricChange} />
           </div>
-          {(cardKind === 'repository' || cardKind === 'job') && <EntryTags entry={entry} />}
+          {showTags && <EntryTags entry={entry} />}
           {translationFailure && (
             <p role="alert" className="mt-3 text-caption text-destructive">
               {TRANSLATION_FAILURE_MESSAGES[translationFailure]}

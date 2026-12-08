@@ -7,7 +7,7 @@
  */
 import { setTimeout as sleep } from 'node:timers/promises';
 import { connectionPool } from '../db/database-client.ts';
-import { feedDefinitions } from '../feed-definitions.ts';
+import { feedDefinitions, findFeedDefinition } from '../feed-definitions.ts';
 import { insertMissingFeeds, runDueFeeds, runFeedOnce } from './feed-scheduler.ts';
 import { markInterruptedAttemptsFailed } from './fetch-attempt.ts';
 import { startCollectorHeartbeat } from './collector-heartbeat.ts';
@@ -20,10 +20,10 @@ await insertMissingFeeds(feedDefinitions);
 const onceFlagIndex = process.argv.indexOf('--once');
 if (onceFlagIndex !== -1) {
   const feedId = process.argv[onceFlagIndex + 1];
-  const definition = feedDefinitions.find((candidate) => candidate.id === feedId);
+  const definition = findFeedDefinition(feedId);
   if (!definition) throw new Error(`선언되지 않은 Feed입니다: ${feedId}`);
-  const insertedCount = await runFeedOnce(definition);
-  console.log(insertedCount === null ? `[${feedId}] 이미 실행 중` : insertedCount === undefined ? `[${feedId}] 실패` : `[${feedId}] 새 Entry ${insertedCount}건`);
+  const result = await runFeedOnce(definition);
+  console.log(result.status === 'skipped' ? `[${feedId}] 이미 실행 중` : result.status === 'failed' ? `[${feedId}] 실패` : `[${feedId}] 새 Entry ${result.inserted}건`);
 } else {
   await markInterruptedAttemptsFailed();
   const stopHeartbeat = await startCollectorHeartbeat();

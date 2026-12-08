@@ -199,3 +199,26 @@ describe('EntryPanel 복사 버튼', () => {
     expect(screen.getByRole('button', { name: '복사' })).toBeTruthy();
   });
 });
+
+describe('EntryPanel 번역 버튼', () => {
+  it('번역에 실패하면 이유별 안내를 보이고, 다시 눌러 성공하면 안내를 지우고 번역을 보여 준다', async () => {
+    const translateEntry = vi
+      .spyOn(apiClient, 'translateEntry')
+      .mockRejectedValueOnce(new ApiError('quota', 456, 'translation-quota'))
+      .mockResolvedValueOnce({ translatedTitle: '번역된 제목', translatedSummary: '번역된 요약' });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderPanel({ withSelection: true });
+
+    await userEvent.click(screen.getByRole('button', { name: '한국어로 번역' }));
+
+    expect(await screen.findByText('이번 달 DeepL 번역 한도를 다 썼습니다.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '한국어로 번역' })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: '한국어로 번역' }));
+
+    await screen.findByRole('button', { name: '원문 보기' });
+    expect(screen.queryByText('이번 달 DeepL 번역 한도를 다 썼습니다.')).toBeNull();
+    expect(translateEntry).toHaveBeenCalledTimes(2);
+    expect(translateEntry).toHaveBeenCalledWith(entry.id);
+  });
+});

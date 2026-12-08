@@ -5,7 +5,7 @@ import type { AdminAttemptPage, AdminFetchAttempt, AdminOverview, DeepLUsageView
 import { computeNextRunAt } from '../collector/next-run-time.ts';
 import { database } from '../db/database-client.ts';
 import { collectorHeartbeat, feed, fetchAttempt } from '../db/schema.ts';
-import { feedDefinitions } from '../feed-definitions.ts';
+import { feedDefinitions, feedKind, findFeedDefinition } from '../feed-definitions.ts';
 import { describeCollectorStatus } from './collector-status.ts';
 import { fetchDeepLUsage } from './deepl-usage.ts';
 
@@ -56,7 +56,7 @@ export async function registerAdminRoutes(server: FastifyInstance, options: Admi
       collector: describeCollectorStatus(heartbeat, running?.feedId ?? null),
       feeds: feedDefinitions.flatMap((definition) => {
         const row = rowsById.get(definition.id);
-        return row ? [{ ...row, title: definition.title, kind: definition.kind ?? 'stream', wanted: definition.handler === 'wanted',
+        return row ? [{ ...row, title: definition.title, kind: feedKind(definition), scheduledExternally: definition.scheduledExternally === true,
           nextRunAt: row.nextRunAt.toISOString(), manualRequestedAt: row.manualRequestedAt?.toISOString() ?? null,
           latestAttempt: latestById.get(row.id) ?? null, lastSuccessAt: successesById.get(row.id) ?? null }] : [];
       }),
@@ -67,9 +67,9 @@ export async function registerAdminRoutes(server: FastifyInstance, options: Admi
     schema: { params: feedParamsSchema, body: { type: 'object', additionalProperties: false, minProperties: 1,
       properties: { intervalMinutes: { type: 'integer', minimum: 1, maximum: 525600 }, paused: { type: 'boolean' } } } },
   }, async (request, reply) => {
-    const definition = feedDefinitions.find((candidate) => candidate.id === request.params.feedId);
+    const definition = findFeedDefinition(request.params.feedId);
     if (!definition) return reply.code(404).send({ message: '없는 Feed입니다.' });
-    if (definition.handler === 'wanted') return reply.code(409).send({ message: '원티드는 맥에서 수집을 요청하므로 주기·일시정지를 변경하지 않습니다.' });
+    if (definition.scheduledExternally) return reply.code(409).send({ message: '원티드는 맥에서 수집을 요청하므로 주기·일시정지를 변경하지 않습니다.' });
     const updated = await database.transaction(async (transaction) => {
       const [current] = await transaction.select({ intervalMinutes: feed.intervalMinutes, consecutiveFailures: feed.consecutiveFailures, paused: feed.paused,
         nextRunAt: feed.nextRunAt, scheduleRevision: feed.scheduleRevision }).from(feed).where(eq(feed.id, definition.id)).for('update');
@@ -85,7 +85,7 @@ export async function registerAdminRoutes(server: FastifyInstance, options: Admi
   });
 
   server.post<{ Params: { feedId: string } }>('/api/admin/feeds/:feedId/fetch', { schema: { params: feedParamsSchema } }, async (request, reply) => {
-    const definition = feedDefinitions.find((candidate) => candidate.id === request.params.feedId);
+    const definition = findFeedDefinition(request.params.feedId);
     if (!definition) return reply.code(404).send({ message: '없는 Feed입니다.' });
     const result = await database.transaction(async (transaction) => {
       const [current] = await transaction.select({ manualRequestedAt: feed.manualRequestedAt }).from(feed).where(eq(feed.id, definition.id)).for('update');
@@ -106,7 +106,7 @@ export async function registerAdminRoutes(server: FastifyInstance, options: Admi
       before: { type: 'integer', minimum: 1 }, status: { enum: ['success', 'failed'] },
     } } },
   }, async (request, reply): Promise<AdminAttemptPage> => {
-    if (!feedDefinitions.some((definition) => definition.id === request.params.feedId)) return reply.code(404).send({ message: '없는 Feed입니다.' });
+    if (!findFeedDefinition(request.params.feedId)) return reply.code(404).send({ message: '없는 Feed입니다.' });
     const { before, status } = request.query;
     const rows = await database.select(attemptColumns).from(fetchAttempt).where(and(eq(fetchAttempt.feedId, request.params.feedId),
       before === undefined ? undefined : lt(fetchAttempt.id, before), status === undefined ? undefined : eq(fetchAttempt.status, status)))

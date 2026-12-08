@@ -38,7 +38,7 @@ export function AdminFeedControl({ feed, onChanged }: { feed: AdminFeed; onChang
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      {!feed.wanted && <form className="flex flex-wrap items-center gap-2" onSubmit={(event) => {
+      {!feed.scheduledExternally && <form className="flex flex-wrap items-center gap-2" onSubmit={(event) => {
         event.preventDefault();
         if (changed && !pending) void act(() => apiClient.updateAdminFeed(feed.id, { intervalMinutes: minutes }), '주기를 변경했습니다.');
       }}>
@@ -53,7 +53,7 @@ export function AdminFeedControl({ feed, onChanged }: { feed: AdminFeed; onChang
           {feed.paused ? '재개' : '일시정지'}
         </Button>
       </form>}
-      {changed && !feed.wanted && <p className="text-caption text-muted-foreground">
+      {changed && !feed.scheduledExternally && <p className="text-caption text-muted-foreground">
         {feed.paused ? '자동 수집은 재개할 때 시작합니다.' : `저장 시 다음 ${feed.consecutiveFailures ? '재시도' : '수집'} ${formatAdminDate(previewNextRunAt(feed.consecutiveFailures, minutes))} 예상`}
       </p>}
       <div>

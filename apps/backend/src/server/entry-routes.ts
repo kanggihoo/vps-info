@@ -6,7 +6,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { ApiErrorBody, BookmarkedEntryView, FeedTitledEntryView, ReaderView, TranslationView } from '@trendboda/api-types';
 import { database } from '../db/database-client.ts';
 import { entry, entryContent, entryTranslation } from '../db/schema.ts';
-import { feedDefinitions } from '../feed-definitions.ts';
+import { findFeedDefinition } from '../feed-definitions.ts';
 import { type TextTranslator, TranslationFailure } from './deepl-translator.ts';
 import { entryViewColumns, toEntryView, translationJoin } from './entry-view.ts';
 import { type OriginalPageFetcher, ReaderFailure } from './original-page.ts';
@@ -30,7 +30,10 @@ export type EntryRouteOptions = {
   translateTexts: TextTranslator | undefined;
 };
 
-const feedTitlesById = new Map(feedDefinitions.map((definition) => [definition.id, definition.title]));
+/** 선언에 없는 Feed의 Entry는 Feed id를 이름 대신 보인다. */
+function feedTitleOf(feedId: string): string {
+  return findFeedDefinition(feedId)?.title ?? feedId;
+}
 
 const entryNotFound = { message: 'Entry가 없습니다' } satisfies ApiErrorBody;
 
@@ -52,7 +55,7 @@ export async function registerEntryRoutes(server: FastifyInstance, options: Entr
         .leftJoin(entryTranslation, translationJoin)
         .where(eq(entry.id, request.params.entryId));
       if (!row) return reply.code(404).send(entryNotFound);
-      return { ...toEntryView(row), feedTitle: feedTitlesById.get(row.feedId) ?? row.feedId };
+      return { ...toEntryView(row), feedTitle: feedTitleOf(row.feedId) };
     },
   );
 
@@ -95,7 +98,7 @@ export async function registerEntryRoutes(server: FastifyInstance, options: Entr
       .where(isNotNull(entry.bookmarkedAt))
       .orderBy(desc(entry.bookmarkedAt))
       .limit(MAX_BOOKMARK_COUNT);
-    return rows.map((row) => ({ ...toEntryView(row), feedTitle: feedTitlesById.get(row.feedId) ?? row.feedId }));
+    return rows.map((row) => ({ ...toEntryView(row), feedTitle: feedTitleOf(row.feedId) }));
   });
 
   /**

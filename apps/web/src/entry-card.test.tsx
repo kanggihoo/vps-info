@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiClient } from './api-client.ts';
 import { EntryCard } from './entry-card.tsx';
 import { EntryChangesProvider } from './entry-changes.tsx';
+import { getFeedPresentation } from './feed-presentation.ts';
 
 const entry: EntryView = {
   id: 7,
@@ -26,7 +27,7 @@ const entry: EntryView = {
 function renderCard(props: Partial<Parameters<typeof EntryCard>[0]> = {}) {
   return render(
     <EntryChangesProvider>
-      <EntryCard entry={entry} href="#/feeds/hn-best/entries/7" selected={false} {...props} />
+      <EntryCard entry={entry} presentation={getFeedPresentation(entry.feedId)} href="#/feeds/hn-best/entries/7" selected={false} {...props} />
     </EntryChangesProvider>,
   );
 }
@@ -37,30 +38,26 @@ afterEach(() => {
 });
 
 describe('EntryCard Bookmark', () => {
-  it('Bookmark를 누르면 저장하고 눌린 상태로 바꾸며 바뀐 Entry를 알린다', async () => {
+  it('Bookmark를 누르면 저장하고 눌린 상태로 바꾼다', async () => {
     const setBookmarked = vi.spyOn(apiClient, 'setBookmarked').mockResolvedValue(undefined);
-    const onEntryChange = vi.fn();
-    renderCard({ onEntryChange });
+    renderCard();
 
     await userEvent.click(screen.getByRole('button', { name: 'Bookmark' }));
 
     const pressedButton = await screen.findByRole('button', { name: 'Bookmark 해제' });
     expect(pressedButton.getAttribute('aria-pressed')).toBe('true');
     expect(setBookmarked).toHaveBeenCalledWith(entry.id, true);
-    expect(onEntryChange).toHaveBeenCalledWith(expect.objectContaining({ id: entry.id, bookmarkedAt: expect.any(String) }));
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('저장에 실패하면 안내를 보이고 Bookmark 상태는 그대로 두며 알리지 않는다', async () => {
+  it('저장에 실패하면 안내를 보이고 Bookmark 상태는 그대로 둔다', async () => {
     vi.spyOn(apiClient, 'setBookmarked').mockRejectedValue(new Error('network down'));
-    const onEntryChange = vi.fn();
-    renderCard({ onEntryChange });
+    renderCard();
 
     await userEvent.click(screen.getByRole('button', { name: 'Bookmark' }));
 
     expect((await screen.findByRole('alert')).textContent).toBe('Bookmark를 변경하지 못했습니다. 다시 시도하세요.');
     expect(screen.getByRole('button', { name: 'Bookmark' }).getAttribute('aria-pressed')).toBe('false');
-    expect(onEntryChange).not.toHaveBeenCalled();
   });
 
   it('실패 안내가 떠 있을 때 다시 누르면 안내를 지우고, 성공하면 Bookmark가 된다', async () => {

@@ -21,7 +21,9 @@
 
 ### Fetch Attempt 한 번의 흐름
 
-`apps/backend/src/collector/fetch-attempt.ts`의 `runFetchAttempt`가 한다.
+`apps/backend/src/collector/fetch-attempt.ts`의 `runFetchAttempt`가 트랜잭션·실패 기록·INSERT를 맡고,
+Handler가 돌려준 목록을 무엇으로 저장할지의 규칙(2~5번의 자르기·0건 판정·게시일 거르기·정렬·Dedup Key·Rank Snapshot 중복 제거)은
+순수 함수 `planFetchResult`(`collector/fetch-result-plan.ts`)가 한 번에 계산한다. 규칙의 순서가 곧 의미라서 한곳에 묶었다.
 
 1. `fetch_attempt`에 `running` 행을 넣는다.
 2. Feed 선언의 `handler`로 등록된 **Handler**를 부른다. Handler는 **EntryDraft 목록만** 돌려준다.
@@ -41,7 +43,7 @@
 |---|---|
 | **Handler** | 정보원을 호출해 응답을 EntryDraft 목록으로 바꾼다. **이것만** 한다 |
 | **공통 HTTP 클라이언트**(`http-client.ts`) | 타임아웃 10초, 재시도 2회(네트워크 오류·408·425·429·5xx만) |
-| **코어**(`fetch-attempt.ts`) | 0건 판정, Dedup Key 계산, 저장, Rank Snapshot 저장, Fetch Attempt 기록, 다음 실행 시각 |
+| **코어**(`fetch-attempt.ts`, `fetch-result-plan.ts`) | 0건 판정, 게시일 거르기, Dedup Key 계산(`planFetchResult`), 저장, Rank Snapshot 저장, Fetch Attempt 기록, 다음 실행 시각 |
 | **DB 제약** | `UNIQUE(feed_id, dedup_key)`로 중복 방어 |
 
 Handler 안에서 재시도·타임아웃·저장·중복 확인을 직접 구현하지 않는다.
@@ -63,7 +65,7 @@ Handler 안에서 재시도·타임아웃·저장·중복 확인을 직접 구�
 | `raw` | ✅ | 정보원이 준 원본 그대로. 내부 보존용이며 API로 나가지 않는다(ADR-0003) |
 
 화면은 **카드 종류**에 따라 `extra`·`metrics`에서 정해진 이름의 필드를 꺼내 보여 준다(`apps/web/src/entry-meta.tsx`).
-Feed의 카드 종류는 화면 쪽 표 `apps/web/src/card-kind.ts`에 Feed id(또는 Feed Group id)로 적는다. 적지 않으면 글 카드다.
+Feed의 카드 종류는 화면 쪽 표 `apps/web/src/feed-presentation.ts`에 Feed id(또는 Feed Group id)로 적는다. 적지 않으면 글 카드다.
 
 | 카드 종류 | 이런 Feed | 화면이 읽는 필드 |
 |---|---|---|
@@ -129,11 +131,14 @@ export const feedDefinitions: FeedDefinition[] = [
     intervalMinutes: 120,           // 처음 만들 때의 수집 주기(분)
     // allowEmpty: true,            // 새 글이 원래 드물어 0건이 정상인 Feed만
     // publishedSince: '2026-01-01', // 과거 글 전체를 한꺼번에 주는 정보원만. 이보다 먼저 게시된 항목은 저장하지 않는다
+    // scheduledExternally: true,   // VPS가 아니라 외부(맥)가 next_run_at을 바꿔 수집을 깨우는 Feed만(ADR-0014). 관리 화면이 주기 편집·일시정지를 막는다
   },
 ];
 ```
 
 - `id`: 소문자와 `-`로 짓는다. 바꾸면 기존 Entry와 연결이 끊긴 **새 Feed**가 된다.
+- 코드에서 선언을 찾거나 종류를 판정할 때는 `feed-definitions.ts`의 `findFeedDefinition(id)`와 `feedKind(definition)`만 쓴다. `feedDefinitions.find(…)`나 `definition.kind ?? 'stream'`을 직접 쓰지 않는다.
+  선언에 없는 id(DB에만 남은 Feed)를 어떻게 다룰지는 라우트마다 정한다(관리 API는 404, 목록 API는 건너뜀, Entry는 id를 이름 대신 표시).
 - `intervalMinutes`: Feed를 **처음 DB에 넣을 때만** 쓰인다. 이후 주기는 DB 값이 원본이다(7장 참고).
 - 화면 왼쪽 목록은 Stream과 Ranked 두 구역으로 나뉘고, 구역 안에서는 배열 순서대로 놓인다.
 
@@ -334,7 +339,7 @@ Ranked Feed는 순위표로 열리고, 목록에는 속이 빈 NEW 알약이 뜬
 | Ranked Feed가 가져올 순위 수 바꾸기 | `update feed set rank_limit = 50 where id = 'hn-best';` 다음 수집부터 적용된다. 재배포가 필요 없다. 늘리면 늘어난 순위만큼 NEW가, 줄이면 그만큼 빠짐이 한 번 뜬다 |
 | Stream Feed를 Ranked Feed로 바꾸기 | 선언에 `kind: 'ranked'`와 `rankLimit`을 넣는다. 비어 있던 `rank_limit`은 수집기가 시작할 때 선언 값으로 채운다. 주기는 DB에서 따로 바꾼다 |
 | 지금 바로 다시 수집 | `관리` 화면의 `지금 수집 요청`. 기존 collector가 순서대로 처리한다. 일시정지 중에도 가능하다. 개발용 `--once`는 6-2 참고 |
-| 자동 수집 잠시 쉬기·재개 | `관리` 화면의 `일시정지`·`재개`. 진행 중 수집은 마치며 재개하면 한 번 수집한다. 원티드는 조회·수동 요청만 지원한다 |
+| 자동 수집 잠시 쉬기·재개 | `관리` 화면의 `일시정지`·`재개`. 진행 중 수집은 마치며 재개하면 한 번 수집한다. `scheduledExternally`가 선언된 Feed(원티드)는 조회·수동 요청만 지원한다 |
 | Feed 그만 받기 | `feed-definitions.ts`에서 선언을 뺀다. 수집과 화면 표시가 멈추고 데이터는 남는다 |
 | Feed 다시 받기 | 같은 `id`로 선언을 되살린다. 기존 Entry와 읽음 상태가 이어진다 |
 | 망가진 Feed 찾기 | `관리` 화면의 연속 실패 수와 해당 Feed의 수집 이력·오류 상세를 확인한다 |
@@ -384,7 +389,7 @@ Stream Feed를 Ranked Feed로 바꾸면서 주기도 바꾸는 경우가 여기�
 - [ ] `--once`로 N건 저장, 한 번 더 실행해 0건 확인
 - [ ] DB에서 `dedup_key`, `title`, `url`, `published_at`, `extra` 확인
 - [ ] 과거 글 전체를 한꺼번에 주는 정보원이면 `publishedSince`
-- [ ] 글이 아닌 Feed(저장소, 모델, 논문, 릴리스)면 `apps/web/src/card-kind.ts`에 카드 종류를 적음
-- [ ] 원문 페이지가 본문이 아니라 제품·대시보드 화면이면 `apps/web/src/reader-availability.ts`에 읽기 버튼을 비활성으로 둘 Feed로 적음(ADR-0011)
+- [ ] 글이 아닌 Feed(저장소, 모델, 논문, 릴리스)면 `apps/web/src/feed-presentation.ts`의 표에 카드 종류를 적음
+- [ ] 원문 페이지가 본문이 아니라 제품·대시보드 화면이면 `apps/web/src/feed-presentation.ts`의 같은 표에 `readerUnavailable`로 적어 읽기 버튼을 비활성으로 둠(ADR-0011). 표의 id가 backend 선언에 있는지는 `feed-presentation.test.ts`가 검사한다
 - [ ] 화면 왼쪽 목록에 보이고, Entry를 누르면 오른쪽에 펼쳐지며, 읽기 버튼으로 본문이 보임
 - [ ] [docs/feeds.md](../feeds.md)에 이 Feed의 출처·가져오는 방식·주기·새 Entry가 생기는 때를 적음

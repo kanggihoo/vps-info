@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import type { FeedNavigationItem, FeedNavigationOrder } from '@trendboda/api-types';
 import { database } from '../db/database-client.ts';
 import { feed, feedNavigationOrder } from '../db/schema.ts';
-import { feedDefinitions, feedGroupDefinitions } from '../feed-definitions.ts';
+import { feedDefinitions, feedGroupDefinitions, feedKind } from '../feed-definitions.ts';
 
 /** DB에 등록되고 코드에 선언된 Feed에서 화면의 줄 목록을 만든다. */
 async function loadDeclaredOrder(): Promise<FeedNavigationOrder> {
@@ -17,7 +17,7 @@ async function loadDeclaredOrder(): Promise<FeedNavigationOrder> {
     const item: FeedNavigationItem = definition.group && groupIds.has(definition.group.id)
       ? { kind: 'group', id: definition.group.id }
       : { kind: 'feed', id: definition.id };
-    const section = order[definition.kind ?? 'stream'];
+    const section = order[feedKind(definition)];
     if (!section.some((candidate) => candidate.kind === item.kind && candidate.id === item.id)) section.push(item);
   }
   return order;

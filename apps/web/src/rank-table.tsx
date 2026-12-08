@@ -8,10 +8,10 @@ import { useCallback, useEffect, useState } from 'react';
 import type { EntryView, FeedSummary, RankedEntryView, RankSnapshotView } from '@trendboda/api-types';
 import { Badge } from '@/components/ui/badge';
 import { apiClient } from './api-client.ts';
-import { findCardKind, findChangeMetricKey } from './card-kind.ts';
 import { EntryCard } from './entry-card.tsx';
 import type { EntrySelectionProps } from './entry-selection.ts';
 import { readNumber } from './entry-meta.tsx';
+import { getFeedPresentation } from './feed-presentation.ts';
 import { EmptyMessage, EntryListSkeleton, LoadError } from './load-states.tsx';
 
 const takenAtFormatter = new Intl.DateTimeFormat('ko', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -29,8 +29,8 @@ function withLatestMetrics(rankedEntry: RankedEntryView): EntryView {
 export function RankTable({ feed, selectedEntryId, makeEntryHref, onSelectEntry }: RankTableProps) {
   const [snapshot, setSnapshot] = useState<RankSnapshotView | undefined>();
   const [loadFailed, setLoadFailed] = useState(false);
-  const cardKind = findCardKind(feed.id, feed.group?.id);
-  const changeMetricKey = findChangeMetricKey(cardKind);
+  const presentation = getFeedPresentation(feed.id, feed.group);
+  const { changeMetricKey } = presentation;
 
   const loadSnapshot = useCallback(() => {
     apiClient
@@ -79,7 +79,7 @@ export function RankTable({ feed, selectedEntryId, makeEntryHref, onSelectEntry 
                 <div className="min-w-0 flex-1">
                   <EntryCard
                     entry={entry}
-                    cardKind={cardKind}
+                    presentation={presentation}
                     metricChange={metricChange}
                     href={makeEntryHref(entry.id)}
                     selected={entry.id === selectedEntryId}
@@ -104,7 +104,7 @@ export function RankTable({ feed, selectedEntryId, makeEntryHref, onSelectEntry 
                   <div className="min-w-0 flex-1">
                     <EntryCard
                       entry={droppedEntry}
-                      cardKind={cardKind}
+                      presentation={presentation}
                       href={makeEntryHref(droppedEntry.id)}
                       selected={droppedEntry.id === selectedEntryId}
                       onSelect={(selectedEntry) => onSelectEntry({ entry: selectedEntry })}
