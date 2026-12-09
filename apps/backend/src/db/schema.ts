@@ -88,6 +88,7 @@ export const entry = pgTable(
   (table) => [
     unique('entry_feed_id_dedup_key_unique').on(table.feedId, table.dedupKey),
     index('entry_feed_id_id_index').on(table.feedId, table.id),
+    index('entry_first_seen_at_id_index').on(table.firstSeenAt, table.id),
   ],
 );
 
