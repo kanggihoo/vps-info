@@ -3,7 +3,7 @@
  * 이 파일을 바꾼 뒤에는 `npm run db:generate`로 마이그레이션 SQL을 만든다.
  */
 import { sql } from 'drizzle-orm';
-import type { FeedNavigationItem } from '@trendboda/api-types';
+import type { BriefingItem, BriefingKind, FeedNavigationItem } from '@trendboda/api-types';
 import { bigint, boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
 
 /** 개인용 공통 Feed Navigation Order. Group 정의는 코드에 있고 배치만 저장한다(ADR-0016). */
@@ -162,5 +162,35 @@ export const rankSnapshot = pgTable(
   (table) => [
     primaryKey({ columns: [table.fetchAttemptId, table.rank] }),
     unique('rank_snapshot_fetch_attempt_id_entry_id_unique').on(table.fetchAttemptId, table.entryId),
+  ],
+);
+
+/**
+ * 외부 워커가 적재한 불변 브리핑 스냅샷(`briefing.daily`, `briefing.last30days`).
+ * `idempotency_key`로 재전송 중복을 막고, 실패 시 덮어쓰지 않고 직전 스냅샷을 유지한다.
+ */
+export const briefing = pgTable(
+  'briefing',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    kind: text('kind').$type<BriefingKind>().notNull(),
+    /** 워커가 부여한 멱등키. 같은 키로 재전송되면 새 행을 만들지 않는다. */
+    idempotencyKey: text('idempotency_key').notNull(),
+    schemaVersion: integer('schema_version').notNull().default(1),
+    workerId: text('worker_id').notNull(),
+    generatedAt: timestamp('generated_at', { withTimezone: true }).notNull(),
+    receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+    title: text('title').notNull(),
+    summary: text('summary').notNull(),
+    windowStart: timestamp('window_start', { withTimezone: true }),
+    windowEnd: timestamp('window_end', { withTimezone: true }),
+    items: jsonb('items').$type<BriefingItem[]>().notNull(),
+    extra: jsonb('extra').$type<Record<string, unknown>>(),
+  },
+  (table) => [
+    unique('briefing_idempotency_key_unique').on(table.idempotencyKey),
+    index('briefing_kind_generated_at_index').on(table.kind, table.generatedAt),
+    check('briefing_kind_check', sql`${table.kind} in ('briefing.daily', 'briefing.last30days')`),
+    check('briefing_items_array_check', sql`jsonb_typeof(${table.items}) = 'array'`),
   ],
 );

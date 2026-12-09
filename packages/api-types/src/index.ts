@@ -286,3 +286,107 @@ export type DeepLUsageView = {
   periodEnd: string | null;
   checkedAt: string;
 };
+
+/** 외부 워커가 적재하는 브리핑 스냅샷의 종류. */
+export type BriefingKind = 'briefing.daily' | 'briefing.last30days';
+
+/** `POST /api/ingest`가 지원하는 전체 payload 종류. */
+export type IngestKind = BriefingKind | 'feed.entries';
+
+/** 외부 워커의 출처 메타데이터. */
+export type IngestSource = {
+  workerId: string;
+  generatedAt: string;
+};
+
+/** 브리핑 항목에 달리는 근거 링크. 기존 `entry`에 연결되면 `entryId`를 함께 적는다. */
+export type BriefingLink = {
+  title: string;
+  url: string;
+  entryId?: number | null;
+};
+
+/** 브리핑 안의 주제/트렌드 카드 한 건. */
+export type BriefingItem = {
+  title: string;
+  summary: string;
+  tags?: string[];
+  links: BriefingLink[];
+  extra?: Record<string, unknown>;
+};
+
+/** `briefing.daily` / `briefing.last30days` 적재 본문. */
+export type BriefingPayload = {
+  title: string;
+  summary: string;
+  windowStart: string | null;
+  windowEnd: string | null;
+  items: BriefingItem[];
+  extra?: Record<string, unknown>;
+};
+
+/** `feed.entries`로 들어오는 개별 Entry 초안. 서버가 `EntryDraft`로 변환해 `planFetchResult`에 넘긴다. */
+export type IngestEntryDraftInput = {
+  url: string;
+  title: string;
+  externalId?: string;
+  publishedAt?: string;
+  author?: string;
+  summary?: string;
+  extra?: Record<string, unknown>;
+  metrics?: Record<string, unknown>;
+  raw: unknown;
+};
+
+/** `feed.entries` 적재 본문. */
+export type FeedEntriesPayload = {
+  feedId: string;
+  entries: IngestEntryDraftInput[];
+};
+
+/** `POST /api/ingest` 공통 Envelope. 바깥 스키마는 고정하고 안쪽 `payload`만 `kind`로 분기한다. */
+export type IngestRequest =
+  | {
+      schemaVersion: 1;
+      idempotencyKey: string;
+      source: IngestSource;
+      kind: BriefingKind;
+      payload: BriefingPayload;
+    }
+  | {
+      schemaVersion: 1;
+      idempotencyKey: string;
+      source: IngestSource;
+      kind: 'feed.entries';
+      payload: FeedEntriesPayload;
+    };
+
+/** `POST /api/ingest` 응답. */
+export type IngestResponse = {
+  status: 'accepted' | 'duplicate';
+  idempotencyKey: string;
+  kind: IngestKind;
+  briefingId?: number;
+  insertedCount?: number;
+};
+
+/** 화면과 워커가 조회하는 불변 브리핑 스냅샷. */
+export type BriefingView = {
+  id: number;
+  kind: BriefingKind;
+  idempotencyKey: string;
+  workerId: string;
+  generatedAt: string;
+  receivedAt: string;
+  title: string;
+  summary: string;
+  windowStart: string | null;
+  windowEnd: string | null;
+  items: BriefingItem[];
+  extra: Record<string, unknown> | null;
+};
+
+/** `GET /api/briefings` 응답. */
+export type BriefingListView = {
+  briefings: BriefingView[];
+};

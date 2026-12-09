@@ -13,6 +13,7 @@ import { createDeepLTranslator, type TextTranslator } from './deepl-translator.t
 import { registerEntryRoutes } from './entry-routes.ts';
 import { registerFeedRoutes } from './feed-routes.ts';
 import { registerFeedNavigationRoutes } from './feed-navigation-routes.ts';
+import { type IngestStore, registerIngestRoutes } from './ingest-routes.ts';
 import { fetchOriginalPage, type OriginalPageFetcher } from './original-page.ts';
 import { registerAdminRoutes, type AdminRouteOptions } from './admin-routes.ts';
 import { SERVER_LOGGER_OPTIONS } from './server-logger.ts';
@@ -30,6 +31,10 @@ export type BuildServerOptions = AdminRouteOptions & {
   translateTexts?: TextTranslator | null;
   /** 생략하면 `LLM_URL`의 `llm` 서비스로 보낸다(ADR-0015). `null`이면 Entry 대화를 끈다. */
   requestLlm?: LlmRequester | null;
+  /** 생략하면 `INGEST_TOKEN` 환경변수를 읽는다. `null`이면 ingest를 끈다. */
+  ingestToken?: string | null;
+  /** 생략하면 실제 Drizzle + `runFetchAttempt` 저장소를 쓴다. */
+  ingestStore?: IngestStore;
 };
 
 /** `DEEPL_API_KEY`가 있으면 DeepL 번역 함수를, 없으면 `undefined`를 돌려준다. 키가 없는 환경(로컬 개발)에서는 번역만 빠진다. */
@@ -58,6 +63,11 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
 
   await server.register(registerConversationRoutes, {
     requestLlm: options.requestLlm === undefined ? makeLlmRequester(process.env.LLM_URL?.trim()) : (options.requestLlm ?? undefined),
+  });
+
+  await server.register(registerIngestRoutes, {
+    ingestToken: options.ingestToken === undefined ? process.env.INGEST_TOKEN?.trim() : (options.ingestToken ?? undefined),
+    ingestStore: options.ingestStore,
   });
 
   if (existsSync(WEB_BUILD_DIRECTORY)) {
