@@ -10,7 +10,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { database } from '../db/database-client.ts';
 import { type LlmRequester, makeLlmRequester, registerConversationRoutes } from './conversation-routes.ts';
 import { createDeepLTranslator, type TextTranslator } from './deepl-translator.ts';
-import { registerEntryRoutes } from './entry-routes.ts';
+import { registerEntryRoutes, type EntryRouteOptions } from './entry-routes.ts';
 import { registerFeedRoutes } from './feed-routes.ts';
 import { registerFeedNavigationRoutes } from './feed-navigation-routes.ts';
 import { type IngestStore, registerIngestRoutes } from './ingest-routes.ts';
@@ -35,6 +35,8 @@ export type BuildServerOptions = AdminRouteOptions & {
   ingestToken?: string | null;
   /** 생략하면 실제 Drizzle + `runFetchAttempt` 저장소를 쓴다. */
   ingestStore?: IngestStore;
+  /** 생략하면 실제 DB에서 기간 범위 Entry를 조회한다. */
+  listEntriesByRange?: EntryRouteOptions['listEntriesByRange'];
 };
 
 /** `DEEPL_API_KEY`가 있으면 DeepL 번역 함수를, 없으면 `undefined`를 돌려준다. 키가 없는 환경(로컬 개발)에서는 번역만 빠진다. */
@@ -59,6 +61,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   await server.register(registerEntryRoutes, {
     fetchOriginalPage: options.fetchOriginalPage ?? fetchOriginalPage,
     translateTexts: options.translateTexts === undefined ? makeDefaultTranslator() : (options.translateTexts ?? undefined),
+    listEntriesByRange: options.listEntriesByRange,
   });
 
   await server.register(registerConversationRoutes, {

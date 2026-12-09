@@ -121,6 +121,12 @@ export type FeedTitledEntryView = EntryView & { feedTitle: string };
 /** `GET /api/bookmarks`의 항목 하나. */
 export type BookmarkedEntryView = FeedTitledEntryView;
 
+/** `GET /api/entries` 기간 범위 조회 응답. `nextAfterId`가 있으면 다음 페이지를 `afterId`로 이어 받는다. */
+export type EntryRangePage = {
+  entries: FeedTitledEntryView[];
+  nextAfterId: number | null;
+};
+
 /** `GET /api/entries/:entryId/reader`의 성공 응답. 원문 페이지에서 뽑은 본문이며 저장하지 않는다(ADR-0011). */
 export type ReaderView = {
   /** 원문 페이지의 제목. 페이지에서 찾지 못하면 `null`. */

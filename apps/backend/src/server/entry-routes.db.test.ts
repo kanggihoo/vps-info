@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ApiErrorBody, BookmarkedEntryView, EntryView, FeedTitledEntryView, ReaderView, TranslationView } from '@trendboda/api-types';
+import type { ApiErrorBody, BookmarkedEntryView, EntryRangePage, EntryView, FeedTitledEntryView, ReaderView, TranslationView } from '@trendboda/api-types';
 import { runFetchAttempt } from '../collector/fetch-attempt.ts';
 import { connectionPool, database } from '../db/database-client.ts';
 import { entry, entryContent, entryTranslation, feed } from '../db/schema.ts';
@@ -316,4 +316,80 @@ describe('Entry 응답의 번역 필드', () => {
   function fakeTranslator(): TextTranslator {
     return async (texts) => texts.map((text) => `번역: ${text}`);
   }
+});
+
+describe('GET /api/entries (기간 범위 조회)', () => {
+  it('반열린 구간 [from, to)으로 선언된 Feed만 조회하고 feedId 필터와 afterId 페이지네이션을 지원한다', async () => {
+    await database.insert(feed).values([
+      { id: 'openai-news', intervalMinutes: 360 },
+      { id: 'removed-feed', intervalMinutes: 360 },
+    ]);
+    await database.insert(entry).values([
+      {
+        feedId: 'geeknews',
+        dedupKey: 'ext:before',
+        url: 'https://example.com/before',
+        title: '구간 이전',
+        firstSeenAt: new Date('2026-12-07T23:59:59.000Z'),
+        raw: {},
+      },
+      {
+        feedId: 'openai-news',
+        dedupKey: 'ext:in-1',
+        url: 'https://example.com/in-1',
+        title: '구간 시작 경계',
+        firstSeenAt: new Date('2026-12-08T00:00:00.000Z'),
+        raw: {},
+      },
+      {
+        feedId: 'geeknews',
+        dedupKey: 'ext:in-2',
+        url: 'https://example.com/in-2',
+        title: '구간 내부',
+        firstSeenAt: new Date('2026-12-08T12:00:00.000Z'),
+        raw: {},
+      },
+      {
+        feedId: 'removed-feed',
+        dedupKey: 'ext:removed',
+        url: 'https://example.com/removed',
+        title: '선언에서 빠진 Feed',
+        firstSeenAt: new Date('2026-12-08T12:00:00.000Z'),
+        raw: {},
+      },
+      {
+        feedId: 'geeknews',
+        dedupKey: 'ext:end',
+        url: 'https://example.com/end',
+        title: '구간 끝 경계 제외',
+        firstSeenAt: new Date('2026-12-09T00:00:00.000Z'),
+        raw: {},
+      },
+    ]);
+
+    const app = await useServer({});
+    const firstPageResponse = await app.inject(
+      '/api/entries?from=2026-12-08T00:00:00.000Z&to=2026-12-09T00:00:00.000Z&limit=1',
+    );
+    expect(firstPageResponse.statusCode).toBe(200);
+    const firstPage = firstPageResponse.json<EntryRangePage>();
+    expect(firstPage.entries.map((item: FeedTitledEntryView) => [item.feedId, item.title])).toEqual([
+      ['openai-news', '구간 시작 경계'],
+    ]);
+    expect(firstPage.nextAfterId).not.toBeNull();
+
+    const secondPageResponse = await app.inject(
+      `/api/entries?from=2026-12-08T00:00:00.000Z&to=2026-12-09T00:00:00.000Z&limit=10&afterId=${firstPage.nextAfterId}`,
+    );
+    const secondPage = secondPageResponse.json<EntryRangePage>();
+    expect(secondPage.entries.map((item: FeedTitledEntryView) => [item.feedId, item.title])).toEqual([
+      ['geeknews', '구간 내부'],
+    ]);
+    expect(secondPage.nextAfterId).toBeNull();
+
+    const filteredResponse = await app.inject(
+      '/api/entries?from=2026-12-08T00:00:00.000Z&to=2026-12-09T00:00:00.000Z&feedId=geeknews',
+    );
+    expect(filteredResponse.json<EntryRangePage>().entries.map((item: FeedTitledEntryView) => item.title)).toEqual(['구간 내부']);
+  });
 });
