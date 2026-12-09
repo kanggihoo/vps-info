@@ -41,7 +41,25 @@ describe('parseIngestRequest', () => {
     const daily = parseIngestRequest(validBriefingEnvelope());
     expect(daily.ok).toBe(true);
 
-    const last30 = parseIngestRequest(validBriefingEnvelope({ kind: 'briefing.last30days' }));
+    const last30 = parseIngestRequest(
+      validBriefingEnvelope({
+        kind: 'briefing.last30days',
+        payload: {
+          ...validBriefingEnvelope().payload,
+          topic: 'ai-agents',
+          status: 'partial',
+          items: [
+            {
+              title: '트렌드',
+              summary: '요약',
+              signals: { xEngagement: 420, worthiness: 'high' },
+              highlights: [{ label: 'podcast', text: '핵심 포인트' }],
+              links: [{ title: 'X', url: 'https://x.com/example/1', source: 'x' }],
+            },
+          ],
+        },
+      }),
+    );
     expect(last30.ok).toBe(true);
   });
 
@@ -95,6 +113,13 @@ describe('parseIngestRequest', () => {
     expect(parseIngestRequest(validBriefingEnvelope({ payload: { ...validBriefingEnvelope().payload, items: [{ title: 't', summary: 's', links: [{ title: 'l', url: 'not-url' }] }] } })).ok).toBe(false);
     expect(parseIngestRequest(validBriefingEnvelope({ payload: { ...validBriefingEnvelope().payload, items: [{ title: 't', summary: 's', links: [{ title: 'l', url: 'https://example.com', entryId: '1' }] }] } })).ok).toBe(false);
     expect(parseIngestRequest(validBriefingEnvelope({ payload: { ...validBriefingEnvelope().payload, extra: [] } })).ok).toBe(false);
+    expect(parseIngestRequest(validBriefingEnvelope({ payload: { ...validBriefingEnvelope().payload, topic: '' } })).ok).toBe(false);
+    expect(parseIngestRequest(validBriefingEnvelope({ payload: { ...validBriefingEnvelope().payload, status: 'bad' } })).ok).toBe(false);
+    expect(parseIngestRequest(validBriefingEnvelope({ payload: { ...validBriefingEnvelope().payload, items: [{ title: 't', summary: 's', signals: { bad: Number.POSITIVE_INFINITY }, links: [] }] } })).ok).toBe(false);
+    expect(parseIngestRequest(validBriefingEnvelope({ payload: { ...validBriefingEnvelope().payload, items: [{ title: 't', summary: 's', signals: { bad: {} }, links: [] }] } })).ok).toBe(false);
+    expect(parseIngestRequest(validBriefingEnvelope({ payload: { ...validBriefingEnvelope().payload, items: [{ title: 't', summary: 's', highlights: 'bad', links: [] }] } })).ok).toBe(false);
+    expect(parseIngestRequest(validBriefingEnvelope({ payload: { ...validBriefingEnvelope().payload, items: [{ title: 't', summary: 's', highlights: [{ label: '', text: 'x' }], links: [] }] } })).ok).toBe(false);
+    expect(parseIngestRequest(validBriefingEnvelope({ payload: { ...validBriefingEnvelope().payload, items: [{ title: 't', summary: 's', links: [{ title: 'l', url: 'https://x.com', source: '' }] }] } })).ok).toBe(false);
   });
 
   it('feed.entries payload 내부 필드가 잘못되면 실패한다', () => {

@@ -3,10 +3,12 @@
  * 공통 Envelope(`schemaVersion`, `idempotencyKey`, `source`, `kind`)를 먼저 확인한 뒤 `kind`별 payload를 검증한다.
  */
 import type {
+  BriefingHighlight,
   BriefingItem,
   BriefingKind,
   BriefingLink,
   BriefingPayload,
+  BriefingStatus,
   FeedEntriesPayload,
   IngestEntryDraftInput,
   IngestRequest,
@@ -14,6 +16,8 @@ import type {
 
 const MAX_IDEMPOTENCY_KEY_LENGTH = 200;
 const MAX_WORKER_ID_LENGTH = 100;
+const MAX_TOPIC_LENGTH = 100;
+const BRIEFING_STATUSES: ReadonlySet<string> = new Set<BriefingStatus>(['ok', 'partial', 'empty']);
 
 /** 검증 결과. 성공 시 좁혀진 `IngestRequest`를 돌려준다. */
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; message: string };
@@ -72,6 +76,12 @@ function parseBriefingLink(value: unknown, indexLabel: string): ValidationResult
   if (!title.ok) return title;
   const url = readHttpUrl(value.url, `${indexLabel}.url`);
   if (!url.ok) return url;
+  let source: string | undefined;
+  if (value.source !== undefined) {
+    const sourceResult = readNonEmptyString(value.source, `${indexLabel}.source`);
+    if (!sourceResult.ok) return sourceResult;
+    source = sourceResult.value;
+  }
   if (value.entryId !== undefined && value.entryId !== null && (typeof value.entryId !== 'number' || !Number.isInteger(value.entryId))) {
     return { ok: false, message: `${indexLabel}.entryId는 정수 또는 null이어야 합니다.` };
   }
@@ -80,9 +90,43 @@ function parseBriefingLink(value: unknown, indexLabel: string): ValidationResult
     value: {
       title: title.value,
       url: url.value,
+      ...(source !== undefined ? { source } : {}),
       ...(value.entryId !== undefined ? { entryId: value.entryId } : {}),
     },
   };
+}
+
+function parseSignals(value: unknown, field: string): ValidationResult<Record<string, number | string> | undefined> {
+  if (value === undefined) return { ok: true, value: undefined };
+  if (!isPlainObject(value)) return { ok: false, message: `${field}는 객체여야 합니다.` };
+  const parsed: Record<string, number | string> = {};
+  for (const [key, entryValue] of Object.entries(value)) {
+    if (typeof entryValue === 'number') {
+      if (!Number.isFinite(entryValue)) return { ok: false, message: `${field}.${key}는 유한한 숫자여야 합니다.` };
+      parsed[key] = entryValue;
+    } else if (typeof entryValue === 'string' && entryValue.trim().length > 0) {
+      parsed[key] = entryValue.trim();
+    } else {
+      return { ok: false, message: `${field}.${key}는 숫자 또는 비어 있지 않은 문자열이어야 합니다.` };
+    }
+  }
+  return { ok: true, value: parsed };
+}
+
+function parseHighlights(value: unknown, field: string): ValidationResult<BriefingHighlight[] | undefined> {
+  if (value === undefined) return { ok: true, value: undefined };
+  if (!Array.isArray(value)) return { ok: false, message: `${field}는 배열이어야 합니다.` };
+  const parsed: BriefingHighlight[] = [];
+  for (const [index, rawHighlight] of value.entries()) {
+    const itemLabel = `${field}[${index}]`;
+    if (!isPlainObject(rawHighlight)) return { ok: false, message: `${itemLabel}은 객체여야 합니다.` };
+    const labelResult = readNonEmptyString(rawHighlight.label, `${itemLabel}.label`);
+    if (!labelResult.ok) return labelResult;
+    const textResult = readNonEmptyString(rawHighlight.text, `${itemLabel}.text`);
+    if (!textResult.ok) return textResult;
+    parsed.push({ label: labelResult.value, text: textResult.value });
+  }
+  return { ok: true, value: parsed };
 }
 
 function parseBriefingItem(value: unknown, index: number): ValidationResult<BriefingItem> {
@@ -109,6 +153,12 @@ function parseBriefingItem(value: unknown, index: number): ValidationResult<Brie
     links.push(parsedLink.value);
   }
 
+  const signals = parseSignals(value.signals, `${label}.signals`);
+  if (!signals.ok) return signals;
+
+  const highlights = parseHighlights(value.highlights, `${label}.highlights`);
+  if (!highlights.ok) return highlights;
+
   const extra = readOptionalRecord(value.extra, `${label}.extra`);
   if (!extra.ok) return extra;
 
@@ -119,6 +169,8 @@ function parseBriefingItem(value: unknown, index: number): ValidationResult<Brie
       summary: summary.value,
       ...(tags !== undefined ? { tags } : {}),
       links,
+      ...(signals.value !== undefined ? { signals: signals.value } : {}),
+      ...(highlights.value !== undefined ? { highlights: highlights.value } : {}),
       ...(extra.value !== undefined ? { extra: extra.value } : {}),
     },
   };
@@ -126,6 +178,24 @@ function parseBriefingItem(value: unknown, index: number): ValidationResult<Brie
 
 function parseBriefingPayload(value: unknown): ValidationResult<BriefingPayload> {
   if (!isPlainObject(value)) return { ok: false, message: 'payload는 객체여야 합니다.' };
+
+  let topic: string | null | undefined;
+  if (value.topic === null) {
+    topic = null;
+  } else if (value.topic !== undefined) {
+    const topicResult = readNonEmptyString(value.topic, 'payload.topic', MAX_TOPIC_LENGTH);
+    if (!topicResult.ok) return topicResult;
+    topic = topicResult.value;
+  }
+
+  let status: BriefingStatus | undefined;
+  if (value.status !== undefined) {
+    if (typeof value.status !== 'string' || !BRIEFING_STATUSES.has(value.status)) {
+      return { ok: false, message: 'payload.status는 ok, partial, empty 중 하나여야 합니다.' };
+    }
+    status = value.status as BriefingStatus;
+  }
+
   const title = readNonEmptyString(value.title, 'payload.title');
   if (!title.ok) return title;
   const summary = readNonEmptyString(value.summary, 'payload.summary');
@@ -149,6 +219,8 @@ function parseBriefingPayload(value: unknown): ValidationResult<BriefingPayload>
   return {
     ok: true,
     value: {
+      ...(topic !== undefined ? { topic } : {}),
+      ...(status !== undefined ? { status } : {}),
       title: title.value,
       summary: summary.value,
       windowStart: windowStart.value,

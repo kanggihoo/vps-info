@@ -33,11 +33,22 @@ describe('POST /api/ingest & GET /api/briefings (DB)', () => {
       source: { workerId: 'minipc', generatedAt: '2026-12-09T06:00:00.000Z' },
       kind: 'briefing.last30days',
       payload: {
+        topic: 'ai-agents',
+        status: 'partial',
         title: 'AI 에이전트 30일 트렌드',
         summary: '요약입니다.',
         windowStart: '2026-11-09T00:00:00.000Z',
         windowEnd: '2026-12-09T00:00:00.000Z',
-        items: [{ title: '주제 1', summary: '설명 1', tags: ['agents'], links: [{ title: '글', url: 'https://example.com/a' }] }],
+        items: [
+          {
+            title: '주제 1',
+            summary: '설명 1',
+            tags: ['agents'],
+            signals: { xEngagement: 150, worthiness: 'high' },
+            highlights: [{ label: 'x_article', text: '핵심 각도' }],
+            links: [{ title: '글', url: 'https://example.com/a', source: 'x' }],
+          },
+        ],
       },
     };
 
@@ -55,13 +66,29 @@ describe('POST /api/ingest & GET /api/briefings (DB)', () => {
     const [{ count }] = await database.select({ count: sql<number>`count(*)::int` }).from(briefing);
     expect(count).toBe(1);
 
-    const list = await server.inject('/api/briefings?kind=briefing.last30days');
+    await server.inject({
+      method: 'POST',
+      url: '/api/ingest',
+      headers,
+      payload: {
+        ...payload,
+        idempotencyKey: 'last30days:backend:2026-12-09',
+        payload: { ...payload.payload, topic: 'backend', status: 'ok', title: '백엔드 30일 트렌드' },
+      },
+    });
+
+    const list = await server.inject('/api/briefings?kind=briefing.last30days&topic=ai-agents');
     expect(list.statusCode).toBe(200);
     expect(list.json<BriefingListView>().briefings).toHaveLength(1);
 
-    const latest = await server.inject('/api/briefings/latest');
+    const latest = await server.inject('/api/briefings/latest?kind=briefing.last30days&topic=ai-agents');
     expect(latest.statusCode).toBe(200);
-    expect(latest.json<BriefingView>().idempotencyKey).toBe('last30days:ai-agents:2026-12-09');
+    const latestBody = latest.json<BriefingView>();
+    expect(latestBody.idempotencyKey).toBe('last30days:ai-agents:2026-12-09');
+    expect(latestBody.topic).toBe('ai-agents');
+    expect(latestBody.status).toBe('partial');
+    expect(latestBody.items[0]?.signals).toEqual({ xEngagement: 150, worthiness: 'high' });
+    expect(latestBody.items[0]?.highlights).toEqual([{ label: 'x_article', text: '핵심 각도' }]);
   });
 
   it('feed.entries 적재 시 planFetchResult와 Dedup Key로 중복 없이 저장하고 fetch_attempt를 남긴다', async () => {
