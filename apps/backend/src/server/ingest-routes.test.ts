@@ -35,6 +35,8 @@ function makeFakeStore(overrides: Partial<IngestStore> = {}): IngestStore {
       saved.set(input.idempotencyKey, {
         id,
         kind: input.kind,
+        topic: input.payload.topic ?? null,
+        status: input.payload.status ?? 'ok',
         idempotencyKey: input.idempotencyKey,
         workerId: input.source.workerId,
         generatedAt: input.source.generatedAt,
@@ -48,14 +50,14 @@ function makeFakeStore(overrides: Partial<IngestStore> = {}): IngestStore {
       });
       return { status: 'accepted', briefingId: id };
     },
-    async listBriefings({ kind, limit }) {
+    async listBriefings({ kind, topic, limit }) {
       return [...saved.values()]
-        .filter((item) => !kind || item.kind === kind)
+        .filter((item) => (!kind || item.kind === kind) && (!topic || item.topic === topic))
         .reverse()
         .slice(0, limit);
     },
-    async getLatestBriefing(kind) {
-      return [...saved.values()].filter((item) => !kind || item.kind === kind).at(-1) ?? null;
+    async getLatestBriefing({ kind, topic }) {
+      return [...saved.values()].filter((item) => (!kind || item.kind === kind) && (!topic || item.topic === topic)).at(-1) ?? null;
     },
     async ingestFeedEntries() {
       return { status: 'success', inserted: 2 };
@@ -172,9 +174,30 @@ describe('GET /api/briefings & /api/briefings/latest (unit)', () => {
 
     expect((await server.inject('/api/briefings/latest')).statusCode).toBe(404);
     expect((await server.inject('/api/briefings?kind=invalid')).statusCode).toBe(400);
+    expect((await server.inject('/api/briefings?topic=')).statusCode).toBe(400);
     expect((await server.inject('/api/briefings?limit=0')).statusCode).toBe(400);
     expect((await server.inject('/api/briefings?limit=abc')).statusCode).toBe(400);
     expect((await server.inject('/api/briefings/latest?kind=invalid')).statusCode).toBe(400);
+    expect((await server.inject('/api/briefings/latest?topic=')).statusCode).toBe(400);
+
+    await server.inject({
+      method: 'POST',
+      url: '/api/ingest',
+      headers: { authorization: `Bearer ${TEST_TOKEN}` },
+      payload: {
+        ...makeBriefingPayload('last30:ai:2026-12-09'),
+        kind: 'briefing.last30days',
+        payload: { ...makeBriefingPayload().payload, topic: 'ai-agents', status: 'partial' },
+      },
+    });
+
+    const byTopic = await server.inject('/api/briefings?kind=briefing.last30days&topic=ai-agents&limit=5');
+    expect(byTopic.statusCode).toBe(200);
+    expect(byTopic.json<BriefingListView>().briefings[0]?.status).toBe('partial');
+
+    const latestByTopic = await server.inject('/api/briefings/latest?kind=briefing.last30days&topic=ai-agents');
+    expect(latestByTopic.statusCode).toBe(200);
+    expect(latestByTopic.json<BriefingView>().topic).toBe('ai-agents');
 
     await server.inject({
       method: 'POST',

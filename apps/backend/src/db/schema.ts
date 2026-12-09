@@ -3,7 +3,7 @@
  * 이 파일을 바꾼 뒤에는 `npm run db:generate`로 마이그레이션 SQL을 만든다.
  */
 import { sql } from 'drizzle-orm';
-import type { BriefingItem, BriefingKind, FeedNavigationItem } from '@trendboda/api-types';
+import type { BriefingItem, BriefingKind, BriefingStatus, FeedNavigationItem } from '@trendboda/api-types';
 import { bigint, boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
 
 /** 개인용 공통 Feed Navigation Order. Group 정의는 코드에 있고 배치만 저장한다(ADR-0016). */
@@ -175,6 +175,10 @@ export const briefing = pgTable(
   {
     id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
     kind: text('kind').$type<BriefingKind>().notNull(),
+    /** 토픽별 브리핑(예: `ai-agents`)일 때의 토픽 식별자. 전체 일일 브리핑은 비어 있다. */
+    topic: text('topic'),
+    /** 브리핑 생성 상태(`ok` | `partial` | `empty`). 일부 소스 실패나 빈 결과를 구분한다. */
+    status: text('status').$type<BriefingStatus>().notNull().default('ok'),
     /** 워커가 부여한 멱등키. 같은 키로 재전송되면 새 행을 만들지 않는다. */
     idempotencyKey: text('idempotency_key').notNull(),
     schemaVersion: integer('schema_version').notNull().default(1),
@@ -191,7 +195,9 @@ export const briefing = pgTable(
   (table) => [
     unique('briefing_idempotency_key_unique').on(table.idempotencyKey),
     index('briefing_kind_generated_at_index').on(table.kind, table.generatedAt),
-    check('briefing_kind_check', sql`${table.kind} in ('briefing.daily', 'briefing.last30days')`),
+    index('briefing_kind_topic_generated_at_index').on(table.kind, table.topic, table.generatedAt),
+    check('briefing_kind_check', sql`char_length(trim(${table.kind})) > 0`),
+    check('briefing_status_check', sql`${table.status} in ('ok', 'partial', 'empty')`),
     check('briefing_items_array_check', sql`jsonb_typeof(${table.items}) = 'array'`),
   ],
 );

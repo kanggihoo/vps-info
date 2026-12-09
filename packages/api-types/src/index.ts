@@ -296,6 +296,9 @@ export type DeepLUsageView = {
 /** 외부 워커가 적재하는 브리핑 스냅샷의 종류. */
 export type BriefingKind = 'briefing.daily' | 'briefing.last30days';
 
+/** 브리핑 생성 상태. 일부 소스 실패(`partial`)나 유의미한 항목 없음(`empty`)을 구분한다. */
+export type BriefingStatus = 'ok' | 'partial' | 'empty';
+
 /** `POST /api/ingest`가 지원하는 전체 payload 종류. */
 export type IngestKind = BriefingKind | 'feed.entries';
 
@@ -309,7 +312,15 @@ export type IngestSource = {
 export type BriefingLink = {
   title: string;
   url: string;
+  /** 출처 식별자(예: `x`, `reddit`, `geeknews`). */
+  source?: string;
   entryId?: number | null;
+};
+
+/** 브리핑 카드 안의 강조 문구(예: `last30days`의 `podcast`, `x_article` 각도나 핵심 인용). */
+export type BriefingHighlight = {
+  label: string;
+  text: string;
 };
 
 /** 브리핑 안의 주제/트렌드 카드 한 건. */
@@ -318,11 +329,19 @@ export type BriefingItem = {
   summary: string;
   tags?: string[];
   links: BriefingLink[];
+  /** 정량 지표(예: `hnScore`, `starsGained`, `xEngagement`, `worthiness`). */
+  signals?: Record<string, number | string>;
+  /** 구조화된 강조 문구 목록. */
+  highlights?: BriefingHighlight[];
   extra?: Record<string, unknown>;
 };
 
 /** `briefing.daily` / `briefing.last30days` 적재 본문. */
 export type BriefingPayload = {
+  /** 토픽별 브리핑(예: `ai-agents`, `backend`)일 때의 토픽 식별자. 전체 일일 브리핑은 `null`이다. */
+  topic?: string | null;
+  /** 브리핑 생성 상태. 생략하면 `ok`다. */
+  status?: BriefingStatus;
   title: string;
   summary: string;
   windowStart: string | null;
@@ -380,6 +399,8 @@ export type IngestResponse = {
 export type BriefingView = {
   id: number;
   kind: BriefingKind;
+  topic: string | null;
+  status: BriefingStatus;
   idempotencyKey: string;
   workerId: string;
   generatedAt: string;

@@ -2,7 +2,7 @@
  * 외부 워커(`minipc`, `mac` 등)용 ingest 및 브리핑 조회 API.
  * `POST /api/ingest`는 `tbi_` Bearer 토큰으로 인증하고, `kind`별로 브리핑 스냅샷 또는 `planFetchResult` 기반 Feed 적재를 수행한다.
  */
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type {
   BriefingKind,
@@ -24,6 +24,7 @@ import { isBriefingKind, parseIngestRequest } from './ingest-validation.ts';
 const INGEST_BODY_LIMIT_BYTES = 2 * 1024 * 1024;
 const DEFAULT_BRIEFING_LIMIT = 20;
 const MAX_BRIEFING_LIMIT = 100;
+const MAX_TOPIC_QUERY_LENGTH = 100;
 
 /** 브리핑 저장 입력. */
 export type SaveBriefingInput = {
@@ -37,8 +38,8 @@ export type SaveBriefingInput = {
 /** `ingest-routes`가 사용하는 저장소 추상화. 단위 테스트에서는 가짜 구현을 주입한다. */
 export type IngestStore = {
   saveBriefing: (input: SaveBriefingInput) => Promise<{ status: 'accepted' | 'duplicate'; briefingId: number }>;
-  listBriefings: (options: { kind?: BriefingKind; limit: number }) => Promise<BriefingView[]>;
-  getLatestBriefing: (kind?: BriefingKind) => Promise<BriefingView | null>;
+  listBriefings: (options: { kind?: BriefingKind; topic?: string; limit: number }) => Promise<BriefingView[]>;
+  getLatestBriefing: (options: { kind?: BriefingKind; topic?: string }) => Promise<BriefingView | null>;
   ingestFeedEntries: (feedId: string, drafts: EntryDraft[]) => Promise<FetchAttemptResult | 'not-found'>;
 };
 
@@ -53,6 +54,8 @@ export type IngestRouteOptions = {
 const briefingColumns = {
   id: briefing.id,
   kind: briefing.kind,
+  topic: briefing.topic,
+  status: briefing.status,
   idempotencyKey: briefing.idempotencyKey,
   workerId: briefing.workerId,
   generatedAt: briefing.generatedAt,
@@ -69,6 +72,8 @@ function toBriefingView(row: typeof briefing.$inferSelect | Omit<typeof briefing
   return {
     id: row.id,
     kind: row.kind,
+    topic: row.topic ?? null,
+    status: row.status,
     idempotencyKey: row.idempotencyKey,
     workerId: row.workerId,
     generatedAt: row.generatedAt.toISOString(),
@@ -82,6 +87,14 @@ function toBriefingView(row: typeof briefing.$inferSelect | Omit<typeof briefing
   };
 }
 
+function buildBriefingFilter(kind?: BriefingKind, topic?: string) {
+  const conditions = [
+    ...(kind ? [eq(briefing.kind, kind)] : []),
+    ...(topic ? [eq(briefing.topic, topic)] : []),
+  ];
+  return conditions.length > 0 ? and(...conditions) : undefined;
+}
+
 /** 실제 PostgreSQL과 `runFetchAttempt`를 사용하는 기본 저장소를 만든다. */
 export function createDrizzleIngestStore(): IngestStore {
   return {
@@ -90,6 +103,8 @@ export function createDrizzleIngestStore(): IngestStore {
         .insert(briefing)
         .values({
           kind: input.kind,
+          topic: input.payload.topic ?? null,
+          status: input.payload.status ?? 'ok',
           idempotencyKey: input.idempotencyKey,
           schemaVersion: input.schemaVersion,
           workerId: input.source.workerId,
@@ -113,17 +128,19 @@ export function createDrizzleIngestStore(): IngestStore {
       return { status: 'duplicate', briefingId: existing.id };
     },
 
-    async listBriefings({ kind, limit }) {
+    async listBriefings({ kind, topic, limit }) {
+      const filter = buildBriefingFilter(kind, topic);
       const baseQuery = database.select(briefingColumns).from(briefing);
-      const rows = await (kind ? baseQuery.where(eq(briefing.kind, kind)) : baseQuery)
+      const rows = await (filter ? baseQuery.where(filter) : baseQuery)
         .orderBy(desc(briefing.generatedAt), desc(briefing.id))
         .limit(limit);
       return rows.map(toBriefingView);
     },
 
-    async getLatestBriefing(kind) {
+    async getLatestBriefing({ kind, topic }) {
+      const filter = buildBriefingFilter(kind, topic);
       const baseQuery = database.select(briefingColumns).from(briefing);
-      const [row] = await (kind ? baseQuery.where(eq(briefing.kind, kind)) : baseQuery)
+      const [row] = await (filter ? baseQuery.where(filter) : baseQuery)
         .orderBy(desc(briefing.generatedAt), desc(briefing.id))
         .limit(1);
       return row ? toBriefingView(row) : null;
@@ -155,6 +172,16 @@ function parseOptionalBriefingKind(rawKind: unknown): { ok: true; kind: Briefing
   if (rawKind === undefined) return { ok: true, kind: undefined };
   if (!isBriefingKind(rawKind)) return { ok: false, message: '지원하지 않는 브리핑 kind입니다.' };
   return { ok: true, kind: rawKind };
+}
+
+function parseOptionalTopic(rawTopic: unknown): { ok: true; topic: string | undefined } | { ok: false; message: string } {
+  if (rawTopic === undefined) return { ok: true, topic: undefined };
+  if (typeof rawTopic !== 'string') return { ok: false, message: 'topic은 문자열이어야 합니다.' };
+  const trimmed = rawTopic.trim();
+  if (trimmed.length === 0 || trimmed.length > MAX_TOPIC_QUERY_LENGTH) {
+    return { ok: false, message: `topic은 1~${MAX_TOPIC_QUERY_LENGTH}자여야 합니다.` };
+  }
+  return { ok: true, topic: trimmed };
 }
 
 function parseLimitQuery(rawLimit: unknown): { ok: true; limit: number } | { ok: false; message: string } {
@@ -224,22 +251,26 @@ export async function registerIngestRoutes(server: FastifyInstance, options: Ing
     return reply.code(saved.status === 'accepted' ? 201 : 200).send(response);
   });
 
-  server.get<{ Querystring: { kind?: unknown; limit?: unknown } }>('/api/briefings', async (request, reply) => {
+  server.get<{ Querystring: { kind?: unknown; topic?: unknown; limit?: unknown } }>('/api/briefings', async (request, reply) => {
     const kindResult = parseOptionalBriefingKind(request.query.kind);
     if (!kindResult.ok) return reply.code(400).send({ message: kindResult.message });
+    const topicResult = parseOptionalTopic(request.query.topic);
+    if (!topicResult.ok) return reply.code(400).send({ message: topicResult.message });
     const limitResult = parseLimitQuery(request.query.limit);
     if (!limitResult.ok) return reply.code(400).send({ message: limitResult.message });
 
-    const briefings = await store.listBriefings({ kind: kindResult.kind, limit: limitResult.limit });
+    const briefings = await store.listBriefings({ kind: kindResult.kind, topic: topicResult.topic, limit: limitResult.limit });
     const body: BriefingListView = { briefings };
     return body;
   });
 
-  server.get<{ Querystring: { kind?: unknown } }>('/api/briefings/latest', async (request, reply) => {
+  server.get<{ Querystring: { kind?: unknown; topic?: unknown } }>('/api/briefings/latest', async (request, reply) => {
     const kindResult = parseOptionalBriefingKind(request.query.kind);
     if (!kindResult.ok) return reply.code(400).send({ message: kindResult.message });
+    const topicResult = parseOptionalTopic(request.query.topic);
+    if (!topicResult.ok) return reply.code(400).send({ message: topicResult.message });
 
-    const latest = await store.getLatestBriefing(kindResult.kind);
+    const latest = await store.getLatestBriefing({ kind: kindResult.kind, topic: topicResult.topic });
     if (!latest) return reply.code(404).send({ message: '저장된 브리핑이 없습니다.' });
     return latest;
   });
