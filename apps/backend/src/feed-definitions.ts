@@ -334,6 +334,7 @@ export const feedDefinitions: FeedDefinition[] = [
   ...makeHelloGithubRankingFeedDefinitions(),
   { id: 'indiehackers-top-week', title: 'Indie Hackers 주간 인기글', handler: 'indiehackers', params: {}, intervalMinutes: 720 },
   { id: 'anthropic-news', title: 'Anthropic News', handler: 'anthropic-news', params: {}, intervalMinutes: 360 },
+  { id: 'higgsfield-blogs', title: 'Higgsfield 블로그', handler: 'higgsfield-blogs', params: {}, intervalMinutes: 360 },
   ...makeWantedFeedDefinitions(),
   { id: 'jumpit-backend', title: '점핏 백엔드 신입', handler: 'jumpit', params: {}, intervalMinutes: 360 },
   { id: 'saramin-backend', title: '사람인 백엔드 신입', handler: 'saramin', params: {}, intervalMinutes: 360 },

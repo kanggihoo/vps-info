@@ -37,6 +37,9 @@ export type OriginalPage = {
 /** 원문 페이지를 가져오는 함수. 테스트에서는 가짜로 바꿔 넣는다. */
 export type OriginalPageFetcher = (url: string) => Promise<OriginalPage>;
 
+/** 원문 페이지가 참조하는 바이너리 본문(예: Higgsfield `.bin`)을 가져오는 함수. 테스트에서는 가짜로 바꿔 넣는다. */
+export type OriginalBytesFetcher = (url: string) => Promise<Uint8Array>;
+
 /** 원문 읽기가 실패한 이유를 담은 오류. 서버는 이 이유를 502 응답의 `reason`으로 돌려준다. */
 export class ReaderFailure extends Error {
   readonly reason: ReaderFailureReason;
@@ -117,12 +120,8 @@ async function readLimitedBody(body: AsyncIterable<Buffer> & { destroy: () => vo
   return Buffer.concat(chunks);
 }
 
-/**
- * 원문 페이지를 가져온다. 리다이렉트는 직접 따라가며 매번 주소를 검사한다.
- *
- * @throws {ReaderFailure} 타임아웃(`timeout`), 5MB 초과(`too-large`), 연결 실패·내부망 주소(`unreachable`)
- */
-export const fetchOriginalPage: OriginalPageFetcher = async (url) => {
+/** 리다이렉트와 내부망 차단을 거쳐 응답 상태·헤더·원본 바이트를 받는다. */
+async function fetchOriginalResponse(url: string): Promise<{ status: number; contentType: string; bytes: Buffer; finalUrl: string }> {
   const signal = AbortSignal.timeout(TIMEOUT_MILLISECONDS);
   let currentUrl = new URL(url);
   try {
@@ -142,11 +141,32 @@ export const fetchOriginalPage: OriginalPageFetcher = async (url) => {
       }
       const contentType = String(response.headers['content-type'] ?? '');
       const bytes = await readLimitedBody(response.body, Number(response.headers['content-length'] ?? 0));
-      return { status: response.statusCode, contentType, html: decodeBody(bytes, contentType), finalUrl: currentUrl.href };
+      return { status: response.statusCode, contentType, bytes, finalUrl: currentUrl.href };
     }
   } catch (error) {
     if (error instanceof ReaderFailure) throw error;
     if (signal.aborted) throw new ReaderFailure('timeout', `${TIMEOUT_MILLISECONDS / 1000}초 안에 원문을 받지 못했습니다`);
     throw new ReaderFailure('unreachable', `원문에 연결하지 못했습니다: ${String(error)}`);
   }
+}
+
+/**
+ * 원문 페이지를 가져온다. 리다이렉트는 직접 따라가며 매번 주소를 검사한다.
+ *
+ * @throws {ReaderFailure} 타임아웃(`timeout`), 5MB 초과(`too-large`), 연결 실패·내부망 주소(`unreachable`)
+ */
+export const fetchOriginalPage: OriginalPageFetcher = async (url) => {
+  const response = await fetchOriginalResponse(url);
+  return { status: response.status, contentType: response.contentType, html: decodeBody(response.bytes, response.contentType), finalUrl: response.finalUrl };
+};
+
+/**
+ * 원문 페이지가 참조하는 바이너리 리소스를 가져온다. 2xx가 아니면 `upstream-status`로 실패한다.
+ *
+ * @throws {ReaderFailure} 2xx가 아니거나(`upstream-status`) 타임아웃·용량 초과·연결 실패일 때
+ */
+export const fetchOriginalBytes: OriginalBytesFetcher = async (url) => {
+  const response = await fetchOriginalResponse(url);
+  if (response.status < 200 || response.status >= 300) throw new ReaderFailure('upstream-status', `원문이 ${response.status}로 응답했습니다`);
+  return new Uint8Array(response.bytes);
 };

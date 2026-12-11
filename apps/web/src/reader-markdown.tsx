@@ -11,8 +11,27 @@
  */
 import ReactMarkdown, { type Components } from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
-import rehypeSanitize from 'rehype-sanitize';
+import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
+
+/**
+ * 원문 읽기용 sanitize 허용 목록. GitHub 기본 허용 목록에 `<video>`·`<source>`만 안전 속성으로 추가한다.
+ * 이벤트 핸들러와 `javascript:` 스킴은 기본 규칙이 그대로 차단한다.
+ */
+const readerSanitizeSchema = {
+  ...defaultSchema,
+  tagNames: [...(defaultSchema.tagNames ?? []), 'video', 'source'],
+  attributes: {
+    ...defaultSchema.attributes,
+    video: ['src', 'controls', 'preload', 'poster', 'playsInline', 'muted', 'loop'],
+    source: ['src', 'type'],
+  },
+  protocols: {
+    ...defaultSchema.protocols,
+    src: ['http', 'https'],
+    poster: ['http', 'https'],
+  },
+};
 
 /** 본문의 링크는 새 탭에서 연다. 펼친 화면을 잃지 않게 하려는 것이다. */
 const components: Components = {
@@ -32,8 +51,8 @@ export function AnswerMarkdown({ markdown }: { markdown: string }) {
 
 export function ReaderMarkdown({ markdown }: { markdown: string }) {
   return (
-    <div className="prose prose-sm max-w-none wrap-anywhere prose-a:underline-offset-2 prose-img:h-auto prose-img:max-w-full prose-img:rounded-md prose-pre:rounded-md prose-pre:whitespace-pre-wrap [&_table]:table-fixed [&_table]:w-full">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw, rehypeSanitize]} components={components}>
+    <div className="prose prose-sm max-w-none wrap-anywhere prose-a:underline-offset-2 prose-img:h-auto prose-img:max-w-full prose-img:rounded-md prose-pre:rounded-md prose-pre:whitespace-pre-wrap [&_table]:table-fixed [&_table]:w-full [&_video]:max-w-full [&_video]:rounded-md">
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw, [rehypeSanitize, readerSanitizeSchema]]} components={components}>
         {markdown}
       </ReactMarkdown>
     </div>

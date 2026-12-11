@@ -7,6 +7,7 @@ import { daconHandler } from './dacon-handler.ts';
 import { devtoHandler } from './devto-handler.ts';
 import { hackernewsHandler } from './hackernews-handler.ts';
 import { hellogithubHandler } from './hellogithub-handler.ts';
+import { higgsfieldBlogsHandler } from './higgsfield-blogs-handler.ts';
 import { huggingfacePapersHandler } from './huggingface-papers-handler.ts';
 import { indiehackersHandler } from './indiehackers-handler.ts';
 import { jumpitHandler } from './jumpit-handler.ts';
@@ -31,6 +32,7 @@ export const handlers = {
   trendshift: trendshiftHandler,
   indiehackers: indiehackersHandler,
   'anthropic-news': anthropicNewsHandler,
+  'higgsfield-blogs': higgsfieldBlogsHandler,
   wanted: wantedHandler,
   jumpit: jumpitHandler,
   saramin: saraminHandler,
