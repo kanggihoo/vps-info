@@ -1,13 +1,14 @@
 /**
  * Entry 단위 API: Entry 하나 조회, Opened At 기록, Bookmark 토글, Bookmark 목록, 원문 읽기, 번역(ADR-0011, ADR-0019).
  */
-import { desc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lt, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import type { ApiErrorBody, BookmarkedEntryView, FeedTitledEntryView, ReaderView, TranslationView } from '@trendboda/api-types';
+import type { ApiErrorBody, BookmarkedEntryView, EntryRangePage, FeedTitledEntryView, ReaderView, TranslationView } from '@trendboda/api-types';
 import { database } from '../db/database-client.ts';
 import { entry, entryContent, entryTranslation } from '../db/schema.ts';
-import { findFeedDefinition } from '../feed-definitions.ts';
+import { feedDefinitions, findFeedDefinition } from '../feed-definitions.ts';
 import { type TextTranslator, TranslationFailure } from './deepl-translator.ts';
+import { type EntryRangeQuery, parseEntryRangeQuery } from './entry-range-query.ts';
 import { entryViewColumns, toEntryView, translationJoin } from './entry-view.ts';
 import { type OriginalPageFetcher, ReaderFailure } from './original-page.ts';
 import { readOriginal } from './readable-content.ts';
@@ -28,7 +29,30 @@ export type EntryRouteOptions = {
   fetchOriginalPage: OriginalPageFetcher;
   /** DeepL 번역 함수. 키가 없으면 비워 두고, 번역 요청에 503으로 응답한다. */
   translateTexts: TextTranslator | undefined;
+  /** 기간 범위 조회 구현. 생략하면 DB를 직접 조회한다. */
+  listEntriesByRange?: (query: EntryRangeQuery) => Promise<EntryRangePage>;
 };
+
+async function queryEntriesByRange(query: EntryRangeQuery): Promise<EntryRangePage> {
+  if (query.feedIds.length === 0) return { entries: [], nextAfterId: null };
+  const conditions = [
+    gte(entry.firstSeenAt, query.from),
+    lt(entry.firstSeenAt, query.to),
+    inArray(entry.feedId, query.feedIds),
+    ...(query.afterId !== undefined ? [gt(entry.id, query.afterId)] : []),
+  ];
+  const rows = await database
+    .select(entryViewColumns)
+    .from(entry)
+    .leftJoin(entryTranslation, translationJoin)
+    .where(and(...conditions))
+    .orderBy(asc(entry.id))
+    .limit(query.limit + 1);
+  const hasMore = rows.length > query.limit;
+  const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
+  const entries = pageRows.map((row) => ({ ...toEntryView(row), feedTitle: feedTitleOf(row.feedId) }));
+  return { entries, nextAfterId: hasMore ? (entries.at(-1)?.id ?? null) : null };
+}
 
 /** 선언에 없는 Feed의 Entry는 Feed id를 이름 대신 보인다. */
 function feedTitleOf(feedId: string): string {
@@ -44,6 +68,16 @@ function replyByUpdatedCount(reply: FastifyReply, updatedCount: number) {
 
 /** Entry 관련 라우트를 등록한다. */
 export async function registerEntryRoutes(server: FastifyInstance, options: EntryRouteOptions): Promise<void> {
+  const listEntriesByRange = options.listEntriesByRange ?? queryEntriesByRange;
+  const declaredFeedIds = feedDefinitions.map((definition) => definition.id);
+
+  /** 전체 또는 지정된 Feed의 Entry를 First Seen 기간(`[from, to)`)으로 한 번에 조회한다. */
+  server.get<{ Querystring: Record<string, unknown> }>('/api/entries', async (request, reply) => {
+    const parsed = parseEntryRangeQuery(request.query, declaredFeedIds);
+    if (!parsed.ok) return reply.code(400).send({ message: parsed.message } satisfies ApiErrorBody);
+    return listEntriesByRange(parsed.value);
+  });
+
   /** Entry 하나를 Feed 이름과 함께 돌려준다. 화면 주소로 Entry를 바로 펼칠 때 쓴다. */
   server.get<EntryIdRequest>(
     '/api/entries/:entryId',
