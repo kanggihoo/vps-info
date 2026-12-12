@@ -4,7 +4,7 @@
  */
 import type { LlmEngine, LlmModelsView } from '@trendboda/api-types';
 import { cn } from 'cn';
-import type { LlmChoice } from './use-llm-choice.ts';
+import type { LlmChoice } from '@/hooks/use-llm-choice';
 
 type LlmChoiceSelectProps = {
   models: LlmModelsView | undefined;

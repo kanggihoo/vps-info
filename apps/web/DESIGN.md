@@ -393,7 +393,7 @@ components:
   - **지나간 Entry** (`entry-row-passed`): 이번에 Feed를 열기 전에 Read Cursor가 지나간 Entry는 제목을 `body-sm-medium`으로 줄이고 요약을 감춘다. 읽는 동안 지나간 Entry는 줄이지 않는다. 높이가 바뀌면 읽던 자리가 흔들리기 때문이다.
   - 릴리스는 요약을 4줄까지 보이고, 지나간 뒤에도 1줄은 남긴다.
 - **Bookmark 목록**: Feed View별로 묶고 묶음 머리에 아이콘, 이름, 개수를 둔다. 줄에 Feed 이름(`foreground`)을 함께 적는다. 순위와 변동은 보이지 않는다. Bookmark API가 주지 않는 값이다. 선언에서 빠진 Feed의 Entry는 읽을거리에 묶는다.
-- **Entry 메타** (`entry-meta`): 제목 아래 한 줄. `text-caption`, 사이 간격 12px(`gap-x-3`), 숫자는 `font-mono`. 카드 종류(`src/feed-presentation.ts`)마다 보이는 것이 다르다.
+- **Entry 메타** (`entry-meta`): 제목 아래 한 줄. `text-caption`, 사이 간격 12px(`gap-x-3`), 숫자는 `font-mono`. 카드 종류(`src/feed/feed-presentation.ts`)마다 보이는 것이 다르다.
   - 글(`article`): 호스트 · 작성자 · 시각 · 점수(`ArrowUp`) · 댓글(`MessageSquare`)
   - 저장소(`repository`): 언어(`foreground`) · 전체 스타(`Star`) · 기간 동안 늘어난 스타(`TrendingUp`, `+4.2K`) · 포크(`GitFork`) · HelloGitHub 조회 수(`Eye`) · 댓글 수(`MessageSquare`) · 정보원 페이지 링크. 요약 아래에 태그 4개까지(`Tag` 아이콘 + 글자)
   - 모델(`model`): 시각 · 컨텍스트 길이 · 입력·출력 가격(1M 토큰당 달러, 0이면 "무료")

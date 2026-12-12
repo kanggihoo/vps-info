@@ -2,8 +2,8 @@
  * URL 해시와 화면을 서로 바꾼다. 해시에 화면, 펼친 Entry, 순위표를 보는 방식을 두어 새로고침해도 보던 화면이 유지된다(ADR-0021).
  * 예: `#/feeds/trendshift-weekly/entries/12?view=period`, `#/rankings`, `#/bookmarks?feedView=jobs`
  */
-import type { FeedView } from './feed-view.ts';
-import { RANK_FILTERS, RANK_SORTS, type RankFilter, type RankSort } from './rank-order.ts';
+import type { FeedView } from '@/feed/feed-view';
+import { RANK_FILTERS, RANK_SORTS, type RankFilter, type RankSort } from '@/rank/rank-order';
 
 /** 순위표를 보는 방식. 비교표의 기본값이면 비운다. */
 export type RankOptions = {

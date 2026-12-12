@@ -9,23 +9,23 @@
 import { Activity, useCallback, useEffect, useMemo, useState } from 'react';
 import type { FeedGroupView, FeedSummary } from '@trendboda/api-types';
 import { cn } from 'cn';
-import { AdminPanel } from './admin-panel.tsx';
+import { AdminPanel } from '@/admin/admin-panel';
 import { apiClient } from './api-client.ts';
-import { EntryPanel, EntryPanelPlaceholder } from './entry-panel.tsx';
-import type { EntrySelection } from './entry-selection.ts';
-import { buildSidebarSections, hasNewRank, pickRowFeed, rowFeeds, saveLastFeedId, sumUnread, type SidebarRow } from './feed-group.ts';
-import { FeedSidebar } from './feed-sidebar.tsx';
-import { type FeedView, feedViewOf, feedViewOfId, rowFeedView, VIEW_TABS, type ViewTab } from './feed-view.ts';
-import type { ViewSummary } from './feed-view-switcher.tsx';
-import { FeedViewList, type ListScreen } from './feed-view-list.tsx';
+import { EntryPanel, EntryPanelPlaceholder } from '@/entry/entry-panel';
+import type { EntrySelection } from '@/entry/entry-selection';
+import { buildSidebarSections, hasNewRank, pickRowFeed, rowFeeds, saveLastFeedId, sumUnread, type SidebarRow } from '@/feed/feed-group';
+import { FeedSidebar } from '@/feed/feed-sidebar';
+import { type FeedView, feedViewOf, feedViewOfId, rowFeedView, VIEW_TABS, type ViewTab } from '@/feed/feed-view';
+import type { ViewSummary } from '@/feed/feed-view-switcher';
+import { FeedViewList, type ListScreen } from '@/feed/feed-view-list';
 import { KeyboardHelp } from './keyboard-help.tsx';
 import { EmptyMessage, LoadError } from './load-states.tsx';
 import { makeScreenHash, readScreenFromHash, type Screen } from './screen-route.ts';
-import { useBookmarks } from './use-bookmarks.ts';
-import { useFeedNavigationOrder } from './use-feed-navigation-order.ts';
-import { describeLlmChoice, useLlmChoice } from './use-llm-choice.ts';
-import { useMediaQuery } from './use-media-query.ts';
-import { useReadingPanels } from './use-reading-panels.ts';
+import { useBookmarks } from '@/feed/use-bookmarks';
+import { useFeedNavigationOrder } from '@/feed/use-feed-navigation-order';
+import { describeLlmChoice, useLlmChoice } from '@/hooks/use-llm-choice';
+import { useMediaQuery } from '@/hooks/use-media-query';
+import { useReadingPanels } from '@/hooks/use-reading-panels';
 
 /** 사이드바가 늘 보이는 화면 너비. CSS의 `md` 기준과 같다. 이보다 좁으면 Feed 목록을 버튼으로 연다. */
 const SIDEBAR_QUERY = '(min-width: 768px)';
