@@ -2,7 +2,10 @@
 import { createHash } from 'node:crypto';
 
 /** 추적용이라 같은 글을 가리키는 데 영향이 없는 쿼리 파라미터의 접두사. */
-const TRACKING_PARAMETER_PREFIXES = ['utm_', 'fbclid', 'gclid', 'ref'];
+const TRACKING_PARAMETER_PREFIXES = ['utm_', 'fbclid', 'gclid', 'ref_'];
+
+/** 추적용 파라미터인지. `reference=1`처럼 글을 가리키는 값까지 지우지 않도록 `ref`는 이름이 정확히 같을 때만 본다. */
+const isTrackingParameter = (name: string) => name === 'ref' || TRACKING_PARAMETER_PREFIXES.some((prefix) => name.startsWith(prefix));
 
 /**
  * 같은 글을 가리키는 URL이 같은 문자열이 되도록 정규화한다.
@@ -13,7 +16,7 @@ export function normalizeUrl(url: string): string {
   const parsed = new URL(url);
   parsed.hash = '';
   for (const name of [...parsed.searchParams.keys()]) {
-    if (TRACKING_PARAMETER_PREFIXES.some((prefix) => name.startsWith(prefix))) parsed.searchParams.delete(name);
+    if (isTrackingParameter(name)) parsed.searchParams.delete(name);
   }
   parsed.searchParams.sort();
   return parsed.toString();
