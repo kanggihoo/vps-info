@@ -8,7 +8,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from 'cn';
 
 export type ToolbarButtonProps = {
+  /** 도구 단축키 글자. 누르면 이 버튼이 눌린다. */
   shortcut?: string;
+  /** 툴팁에만 보일 키. 키 처리는 다른 곳이 맡는다(`J`·`K`·`Esc`). */
+  keyHint?: string;
   label: string;
   pressed?: boolean;
   disabled?: boolean;
@@ -24,7 +27,7 @@ export type ToolbarButtonProps = {
  * 쓸 수 없는 버튼은 숨기지 않고 흐리게 둔다. 도구줄의 개수와 위치가 Feed마다 달라지지 않게 하려는 것이다.
  * `disabled`는 마우스 이벤트를 막아 툴팁이 뜨지 않으므로, 이 경우는 `aria-disabled`로 두고 클릭만 무시한다.
  */
-export function ToolbarButton({ shortcut, label, pressed, disabled, unavailableReason, className, onClick, children }: ToolbarButtonProps) {
+export function ToolbarButton({ shortcut, keyHint = shortcut, label, pressed, disabled, unavailableReason, className, onClick, children }: ToolbarButtonProps) {
   const unavailable = unavailableReason !== undefined;
   return (
     <Tooltip>
@@ -44,7 +47,7 @@ export function ToolbarButton({ shortcut, label, pressed, disabled, unavailableR
           {children}
         </Button>
       </TooltipTrigger>
-      <TooltipContent className="flex items-center gap-2">{unavailable ? unavailableReason : label}{shortcut && !unavailable && <Kbd className="text-caption">{shortcut}</Kbd>}</TooltipContent>
+      <TooltipContent className="flex items-center gap-2">{unavailable ? unavailableReason : label}{keyHint && !unavailable && <Kbd className="text-caption">{keyHint}</Kbd>}</TooltipContent>
     </Tooltip>
   );
 }

@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { EntryView } from '@trendboda/api-types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiClient } from './api-client.ts';
-import { EntryCard } from './entry-card.tsx';
+import { EntryRow } from './entry-row.tsx';
 import { EntryChangesProvider } from './entry-changes.tsx';
 import { getFeedPresentation } from './feed-presentation.ts';
 
@@ -12,7 +12,7 @@ const entry: EntryView = {
   id: 7,
   feedId: 'hn-best',
   url: 'https://example.com/7',
-  title: '카드 제목',
+  title: '줄 제목',
   publishedAt: null,
   author: null,
   summary: null,
@@ -24,10 +24,10 @@ const entry: EntryView = {
   translatedSummary: null,
 };
 
-function renderCard(props: Partial<Parameters<typeof EntryCard>[0]> = {}) {
+function renderRow(props: Partial<Parameters<typeof EntryRow>[0]> = {}) {
   return render(
     <EntryChangesProvider>
-      <EntryCard entry={entry} presentation={getFeedPresentation(entry.feedId)} href="#/feeds/hn-best/entries/7" selected={false} {...props} />
+      <EntryRow entry={entry} presentation={getFeedPresentation(entry.feedId)} href="#/feeds/hn-best/entries/7" selected={false} {...props} />
     </EntryChangesProvider>,
   );
 }
@@ -37,10 +37,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('EntryCard Bookmark', () => {
+describe('EntryRow Bookmark', () => {
   it('Bookmark를 누르면 저장하고 눌린 상태로 바꾼다', async () => {
     const setBookmarked = vi.spyOn(apiClient, 'setBookmarked').mockResolvedValue(undefined);
-    renderCard();
+    renderRow();
 
     await userEvent.click(screen.getByRole('button', { name: 'Bookmark' }));
 
@@ -52,7 +52,7 @@ describe('EntryCard Bookmark', () => {
 
   it('저장에 실패하면 안내를 보이고 Bookmark 상태는 그대로 둔다', async () => {
     vi.spyOn(apiClient, 'setBookmarked').mockRejectedValue(new Error('network down'));
-    renderCard();
+    renderRow();
 
     await userEvent.click(screen.getByRole('button', { name: 'Bookmark' }));
 
@@ -62,7 +62,7 @@ describe('EntryCard Bookmark', () => {
 
   it('실패 안내가 떠 있을 때 다시 누르면 안내를 지우고, 성공하면 Bookmark가 된다', async () => {
     vi.spyOn(apiClient, 'setBookmarked').mockRejectedValueOnce(new Error('network down')).mockResolvedValueOnce(undefined);
-    renderCard();
+    renderRow();
 
     await userEvent.click(screen.getByRole('button', { name: 'Bookmark' }));
     await screen.findByRole('alert');
@@ -76,7 +76,7 @@ describe('EntryCard Bookmark', () => {
 
   it('다시 눌렀을 때도 실패하면 안내를 계속 보여 준다', async () => {
     vi.spyOn(apiClient, 'setBookmarked').mockRejectedValue(new Error('still down'));
-    renderCard();
+    renderRow();
 
     await userEvent.click(screen.getByRole('button', { name: 'Bookmark' }));
     await screen.findByRole('alert');
@@ -86,9 +86,9 @@ describe('EntryCard Bookmark', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Bookmark를 변경하지 못했습니다');
   });
 
-  it('Bookmark한 카드를 누르면 해제를 요청한다', async () => {
+  it('Bookmark한 줄을 누르면 해제를 요청한다', async () => {
     const setBookmarked = vi.spyOn(apiClient, 'setBookmarked').mockResolvedValue(undefined);
-    renderCard({ entry: { ...entry, bookmarkedAt: '2026-11-18T01:00:00.000Z' } });
+    renderRow({ entry: { ...entry, bookmarkedAt: '2026-11-18T01:00:00.000Z' } });
 
     await userEvent.click(screen.getByRole('button', { name: 'Bookmark 해제' }));
 
@@ -97,13 +97,31 @@ describe('EntryCard Bookmark', () => {
   });
 });
 
-describe('EntryCard 선택', () => {
+describe('EntryRow 선택', () => {
   it('제목 링크를 누르면 그 Entry로 알린다', async () => {
     const onSelect = vi.fn();
-    renderCard({ onSelect });
+    renderRow({ onSelect });
 
-    await userEvent.click(screen.getByRole('link', { name: '카드 제목' }));
+    await userEvent.click(screen.getByRole('link', { name: '줄 제목' }));
 
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: entry.id }));
+  });
+});
+
+describe('EntryRow 지나간 Entry', () => {
+  it('안 읽은 줄에는 점과 요약을, 지나간 줄에는 제목과 메타만 보인다', () => {
+    const { unmount } = renderRow({ entry: { ...entry, summary: '요약' }, unread: true });
+    expect(screen.getByText('안 읽음')).toBeTruthy();
+    expect(screen.getByText('요약')).toBeTruthy();
+    unmount();
+
+    renderRow({ entry: { ...entry, summary: '요약' }, passed: true });
+    expect(screen.queryByText('안 읽음')).toBeNull();
+    expect(screen.queryByText('요약')).toBeNull();
+  });
+
+  it('릴리스는 요약이 변경 사항이라 지나간 뒤에도 남긴다', () => {
+    renderRow({ entry: { ...entry, summary: '변경 사항' }, presentation: getFeedPresentation('claude-code-releases'), passed: true });
+    expect(screen.getByText('변경 사항')).toBeTruthy();
   });
 });

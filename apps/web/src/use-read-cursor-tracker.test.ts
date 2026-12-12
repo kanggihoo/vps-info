@@ -68,6 +68,20 @@ describe('useReadCursorTracker', () => {
     expect(onSaved).not.toHaveBeenCalled();
   });
 
+  it('저장이 실패한 위치는 다시 옮기려 하면 다시 보낸다', async () => {
+    const moveReadCursor = vi.spyOn(apiClient, 'moveReadCursor').mockRejectedValueOnce(new Error('network down')).mockResolvedValueOnce({ readCursorEntryId: 4 });
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const onSaved = vi.fn();
+    const { result } = renderTracker(0, onSaved);
+    act(() => result.current.jumpTo(4));
+    await waitFor(() => expect(consoleError).toHaveBeenCalled());
+
+    act(() => result.current.jumpTo(4));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(moveReadCursor.mock.calls).toEqual([[FEED_ID, 4], [FEED_ID, 4]]);
+  });
+
   it('페이지를 떠나면(pagehide) 지나간 위치를 한 번 저장한다', () => {
     const moveReadCursor = vi.spyOn(apiClient, 'moveReadCursor').mockResolvedValue({ readCursorEntryId: 6 });
     vi.useFakeTimers();

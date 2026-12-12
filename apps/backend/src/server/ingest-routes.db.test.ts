@@ -1,4 +1,4 @@
-import type { BriefingListView, BriefingView, IngestResponse } from '@trendboda/api-types';
+import type { BriefingKind, BriefingListView, BriefingView, IngestResponse } from '@trendboda/api-types';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
@@ -64,6 +64,19 @@ describe('POST /api/ingest & GET /api/briefings (DB)', () => {
     expect(latest.json<BriefingView>().idempotencyKey).toBe('last30days:ai-agents:2026-12-09');
   });
 
+  it('브리핑 목록과 최신 브리핑은 kind로 거르고 만든 시각이 늦은 것부터 준다', async () => {
+    const row = (kind: BriefingKind, day: string) => ({ idempotencyKey: `${kind}:${day}`, kind, workerId: 'minipc', generatedAt: new Date(`2026-12-${day}T00:00:00Z`), title: day, summary: '요약', items: [] });
+    // 저장한 순서(id)와 만든 시각의 순서를 다르게 둔다.
+    await database.insert(briefing).values([row('briefing.daily', '09'), row('briefing.daily', '07'), row('briefing.last30days', '10')]);
+    const listKeys = async (query: string) => (await server.inject(`/api/briefings${query}`)).json<BriefingListView>().briefings.map((item) => item.idempotencyKey);
+    const latestKey = async (query: string) => (await server.inject(`/api/briefings/latest${query}`)).json<BriefingView>().idempotencyKey;
+
+    expect(await listKeys('')).toEqual(['briefing.last30days:10', 'briefing.daily:09', 'briefing.daily:07']);
+    expect(await listKeys('?kind=briefing.daily')).toEqual(['briefing.daily:09', 'briefing.daily:07']);
+    expect(await latestKey('')).toBe('briefing.last30days:10');
+    expect(await latestKey('?kind=briefing.daily')).toBe('briefing.daily:09');
+  });
+
   it('feed.entries 적재 시 planFetchResult와 Dedup Key로 중복 없이 저장하고 fetch_attempt를 남긴다', async () => {
     const headers = { authorization: `Bearer ${TEST_TOKEN}` };
     const payload = {
@@ -79,6 +92,10 @@ describe('POST /api/ingest & GET /api/briefings (DB)', () => {
             title: '새 소식',
             externalId: 'gn-1',
             publishedAt: '2026-12-09T05:00:00.000Z',
+            author: '작성자',
+            summary: '요약',
+            extra: { commentsUrl: 'https://example.com/news/1#comments' },
+            metrics: { score: 12 },
             raw: { id: 'gn-1' },
           },
         ],
@@ -92,6 +109,19 @@ describe('POST /api/ingest & GET /api/briefings (DB)', () => {
     const second = await server.inject({ method: 'POST', url: '/api/ingest', headers, payload });
     expect(second.statusCode).toBe(201);
     expect(second.json<IngestResponse>().insertedCount).toBe(0);
+
+    const [stored] = await database.select().from(entry);
+    expect(stored).toMatchObject({
+      feedId: 'geeknews',
+      dedupKey: 'ext:gn-1',
+      url: 'https://example.com/news/1',
+      title: '새 소식',
+      publishedAt: new Date('2026-12-09T05:00:00.000Z'),
+      author: '작성자',
+      summary: '요약',
+      extra: { commentsUrl: 'https://example.com/news/1#comments', score: 12 },
+      raw: { id: 'gn-1' },
+    });
 
     const [{ entryCount }] = await database.select({ entryCount: sql<number>`count(*)::int` }).from(entry);
     const [{ attemptCount }] = await database.select({ attemptCount: sql<number>`count(*)::int` }).from(fetchAttempt);

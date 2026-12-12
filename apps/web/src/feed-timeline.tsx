@@ -4,18 +4,22 @@
  * 열면 Read Cursor 바로 다음(첫 안 읽음)에서 시작하고, 그 위에 "여기부터 새 글" 구분선을 둔다.
  * 위로 끝까지 올리면 더 오래된 Entry를, 아래로 끝까지 내리면 더 새로운 Entry를 불러온다.
  *
- * Read Cursor는 Entry가 화면 위쪽 밖으로 나가거나, 그 Entry를 펼칠 때 움직인다(CONTEXT.md).
- * 마지막 Entry도 위로 밀어 올릴 수 있도록 목록 끝에 화면 높이만큼 빈 공간을 둔다.
+ * Read Cursor는 Entry가 화면 위쪽 밖으로 나가거나, 그 Entry를 펼칠 때 움직인다(GLOSSARY.md).
+ * 마지막 화면의 Entry는 스크롤만으로 지나갈 수 없으므로 목록 머리의 `모두 읽음`으로 커서를 끝까지 옮긴다(ADR-0021).
+ *
+ * 다른 Feed View에 다녀오면 React `Activity`가 이 화면을 그대로 되살린다. 그래서 처음 불러오기는 한 번만 하고, 구분선과 줄 모양을 다시 계산하지 않는다.
  */
-import { ArrowDown } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AlignLeft, CheckCheck } from 'lucide-react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { EntryView, FeedSummary } from '@trendboda/api-types';
 import { Button } from '@/components/ui/button';
 import { apiClient } from './api-client.ts';
-import { EntryCard } from './entry-card.tsx';
+import { EntryRow } from './entry-row.tsx';
 import type { EntrySelectionProps } from './entry-selection.ts';
 import { getFeedPresentation } from './feed-presentation.ts';
+import { ListHeader } from './list-header.tsx';
 import { EmptyMessage, EntryListSkeleton, LoadError } from './load-states.tsx';
+import { ToolbarButton } from './toolbar-button.tsx';
 import { useReadCursorTracker } from './use-read-cursor-tracker.ts';
 
 /** 커서 위쪽에 맥락으로 보여 줄 이미 읽은 Entry 수. */
@@ -27,13 +31,17 @@ const nextRunFormatter = new Intl.DateTimeFormat('ko', { hour: '2-digit', minute
 
 type FeedTimelineProps = EntrySelectionProps & {
   feed: FeedSummary;
+  /** 목록 머리의 제목. Feed Group에 든 Feed면 Group 이름이다. */
+  title?: string;
+  /** 목록 머리 아래에 둘 변형 선택 줄(Feed Group). */
+  groupBar?: ReactNode;
   onReadCursorSaved: () => void;
 };
 
 /** 다음 렌더 직후에 할 스크롤 동작. */
 type PendingScroll = { kind: 'to-divider' } | { kind: 'to-bottom' } | { kind: 'keep-position-after-prepend'; previousScrollHeight: number };
 
-export function FeedTimeline({ feed, onReadCursorSaved, selectedEntryId, makeEntryHref, onSelectEntry }: FeedTimelineProps) {
+export function FeedTimeline({ feed, title = feed.title, groupBar, onReadCursorSaved, selectedEntryId, makeEntryHref, onSelectEntry }: FeedTimelineProps) {
   const presentation = getFeedPresentation(feed.id, feed.group);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   // 화면을 연 순간의 커서를 기준으로 삼는다. 읽는 동안 Feed 목록이 갱신돼도 구분선 위치는 바뀌지 않는다.
@@ -45,16 +53,23 @@ export function FeedTimeline({ feed, onReadCursorSaved, selectedEntryId, makeEnt
   const [loadFailed, setLoadFailed] = useState(false);
   /** 처음 불러오기를 다시 시도할 때 올려서 아래 effect를 다시 돌린다. */
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const loadedAttemptRef = useRef<number | undefined>(undefined);
+  /** 지나간 Entry의 요약을 펼쳐 볼지. */
+  const [passedExpanded, setPassedExpanded] = useState(false);
   const pendingScrollRef = useRef<PendingScroll | undefined>(undefined);
   const loadingRef = useRef(false);
+  /** 목록을 통째로 바꿀 때마다 커진다. 그전에 보낸 이전·다음 페이지 요청의 늦은 응답을 버리는 데 쓴다. */
+  const listVersionRef = useRef(0);
   const { trackPassedEntries, jumpTo } = useReadCursorTracker(feed.id, scrollAreaRef, openedCursorEntryId, onReadCursorSaved);
 
   // 처음 열 때: 커서 위쪽 맥락 몇 개 + 커서 뒤의 안 읽음.
   useEffect(() => {
+    if (loadedAttemptRef.current === loadAttempt) return;
     const olderRequest =
       openedCursorEntryId > 0 ? apiClient.listEntriesBefore(feed.id, openedCursorEntryId + 1, CONTEXT_ENTRY_COUNT) : Promise.resolve([]);
     Promise.all([olderRequest, apiClient.listEntriesAfter(feed.id, openedCursorEntryId, PAGE_SIZE)])
       .then(([older, newer]) => {
+        loadedAttemptRef.current = loadAttempt;
         setLoadFailed(false);
         setEntries([...older, ...newer]);
         setFirstUnreadEntryId(newer[0]?.id);
@@ -84,14 +99,16 @@ export function FeedTimeline({ feed, onReadCursorSaved, selectedEntryId, makeEnt
   const loadOlder = useCallback(async () => {
     if (loadingRef.current || !entries?.length) return;
     loadingRef.current = true;
+    const listVersion = listVersionRef.current;
     try {
       const older = await apiClient.listEntriesBefore(feed.id, entries[0].id, PAGE_SIZE);
+      if (listVersion !== listVersionRef.current) return;
       pendingScrollRef.current = { kind: 'keep-position-after-prepend', previousScrollHeight: scrollAreaRef.current?.scrollHeight ?? 0 };
       setEntries((current) => [...older, ...(current ?? [])]);
       setHasOlder(older.length === PAGE_SIZE);
     } catch (error) {
       console.error(error);
-      setLoadFailed(true);
+      if (listVersion === listVersionRef.current) setLoadFailed(true);
     } finally {
       loadingRef.current = false;
     }
@@ -100,23 +117,26 @@ export function FeedTimeline({ feed, onReadCursorSaved, selectedEntryId, makeEnt
   const loadNewer = useCallback(async () => {
     if (loadingRef.current || !entries?.length) return;
     loadingRef.current = true;
+    const listVersion = listVersionRef.current;
     try {
       const newer = await apiClient.listEntriesAfter(feed.id, entries[entries.length - 1].id, PAGE_SIZE);
+      if (listVersion !== listVersionRef.current) return;
       setEntries((current) => [...(current ?? []), ...newer]);
       setHasNewer(newer.length === PAGE_SIZE);
     } catch (error) {
       console.error(error);
-      setLoadFailed(true);
+      if (listVersion === listVersionRef.current) setLoadFailed(true);
     } finally {
       loadingRef.current = false;
     }
   }, [entries, feed.id]);
 
-  /** "↓ 안 읽음" 버튼: 커서를 마지막 Entry로 옮기고 맨 아래를 보여 준다. */
-  const jumpToLatest = async () => {
+  /** `모두 읽음` 버튼: 커서를 마지막 Entry로 옮기고 맨 아래를 보여 준다. */
+  const markAllRead = async () => {
     if (!feed.latestEntryId) return;
     jumpTo(feed.latestEntryId);
     const latest = await apiClient.listEntriesBefore(feed.id, feed.latestEntryId + 1, PAGE_SIZE);
+    listVersionRef.current += 1;
     pendingScrollRef.current = { kind: 'to-bottom' };
     setEntries(latest);
     setFirstUnreadEntryId(undefined);
@@ -124,40 +144,62 @@ export function FeedTimeline({ feed, onReadCursorSaved, selectedEntryId, makeEnt
     setHasNewer(false);
   };
 
-  if (loadFailed) return <LoadError message="Entry를 불러오지 못했습니다." onRetry={() => { setLoadFailed(false); setLoadAttempt((attempt) => attempt + 1); }} />;
-  if (!entries) return <EntryListSkeleton />;
-  if (entries.length === 0)
-    return (
-      <EmptyMessage>
-        아직 수집된 Entry가 없습니다. 다음 수집은{' '}
-        <span className="font-mono tabular-nums">{nextRunFormatter.format(new Date(feed.nextRunAt))}</span>입니다.
-      </EmptyMessage>
-    );
+  const nextRun = <span className="font-mono tabular-nums">{nextRunFormatter.format(new Date(feed.nextRunAt))}</span>;
+  const readCursorEntryId = feed.readCursorEntryId ?? 0;
+  const hasPassedEntries = openedCursorEntryId > 0;
 
   return (
-    <div className="relative h-full">
-      {/* 위에 이전 Entry를 붙일 때 스크롤 위치는 keep-position-after-prepend가 직접 맞춘다.
-          브라우저의 스크롤 앵커링(overflow-anchor)까지 켜 두면 두 번 보정되어 화면이 아래로 튄다. */}
-      <div className="h-full overflow-y-auto [overflow-anchor:none]" ref={scrollAreaRef} onScroll={trackPassedEntries}>
-        <div className="mx-auto flex max-w-[760px] flex-col gap-2 p-4">
+    <div className="flex h-full min-h-0 flex-col">
+      <ListHeader
+        title={title}
+        status={<>안 읽음 <span className="font-mono tabular-nums">{feed.unreadCount}</span>개 · 다음 수집 {nextRun}</>}
+        actions={
+          <>
+            {hasPassedEntries && (
+              <ToolbarButton label={passedExpanded ? '지나간 글의 요약 접기' : '지나간 글의 요약 펼치기'} pressed={passedExpanded} onClick={() => setPassedExpanded((current) => !current)}>
+                <AlignLeft />
+              </ToolbarButton>
+            )}
+            {feed.unreadCount > 0 && (
+              <Button variant="outline" size="sm" className="rounded-full px-3 max-md:h-11" onClick={() => { markAllRead().catch(() => setLoadFailed(true)); }}>
+                <CheckCheck strokeWidth={1.5} aria-hidden />
+                모두 읽음
+              </Button>
+            )}
+          </>
+        }
+      />
+      {groupBar}
+      {loadFailed ? (
+        <LoadError message="Entry를 불러오지 못했습니다." onRetry={() => { listVersionRef.current += 1; setLoadFailed(false); setEntries(undefined); setLoadAttempt((attempt) => attempt + 1); }} />
+      ) : !entries ? (
+        <EntryListSkeleton />
+      ) : entries.length === 0 ? (
+        <EmptyMessage>아직 수집된 Entry가 없습니다. 다음 수집은 {nextRun}입니다.</EmptyMessage>
+      ) : (
+        // 위에 이전 Entry를 붙일 때 스크롤 위치는 keep-position-after-prepend가 직접 맞춘다.
+        // 브라우저의 스크롤 앵커링(overflow-anchor)까지 켜 두면 두 번 보정되어 화면이 아래로 튄다.
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none]" ref={scrollAreaRef} onScroll={trackPassedEntries}>
           {hasOlder && <LoadTrigger scrollAreaRef={scrollAreaRef} onVisible={loadOlder} />}
           {entries.map((entry) => (
             <div key={entry.id} data-entry-id={entry.id}>
               {entry.id === firstUnreadEntryId && (
                 <div
                   data-unread-divider
-                  className="my-2 flex items-center gap-2 text-caption-bold text-brand-ink before:flex-1 before:border-t before:border-brand after:flex-1 after:border-t after:border-brand"
+                  className="flex items-center gap-2 border-b py-2.5 pr-4 pl-5 text-caption-bold text-brand-ink before:flex-1 before:border-t before:border-brand after:flex-1 after:border-t after:border-brand"
                 >
                   여기부터 새 글
                 </div>
               )}
-              <EntryCard
+              <EntryRow
                 entry={entry}
                 presentation={presentation}
                 href={makeEntryHref(entry.id)}
                 selected={entry.id === selectedEntryId}
+                unread={entry.id > readCursorEntryId}
+                passed={entry.id <= openedCursorEntryId && !passedExpanded}
                 onSelect={(selectedEntry) => {
-                  // 아래 Entry를 펼쳤다면 위 Entry는 이미 훑었다(CONTEXT.md의 Read Cursor).
+                  // 아래 Entry를 펼쳤다면 위 Entry는 이미 훑었다(GLOSSARY.md의 Read Cursor).
                   jumpTo(selectedEntry.id);
                   onSelectEntry({ entry: selectedEntry });
                 }}
@@ -167,21 +209,9 @@ export function FeedTimeline({ feed, onReadCursorSaved, selectedEntryId, makeEnt
           {hasNewer ? (
             <LoadTrigger scrollAreaRef={scrollAreaRef} onVisible={loadNewer} />
           ) : (
-            // 마지막 Entry도 화면 위쪽 밖으로 밀어 올려 지나갈 수 있게 하는 빈 공간.
-            <p className="h-dvh pt-6 text-center text-caption text-muted-foreground">
-              마지막 Entry입니다. 다음 수집은 <span className="font-mono tabular-nums">{nextRunFormatter.format(new Date(feed.nextRunAt))}</span>입니다.
-            </p>
+            <p className="px-5 pt-6 pb-10 text-center text-caption text-muted-foreground">마지막 Entry입니다. 다음 수집은 {nextRun}입니다.</p>
           )}
         </div>
-      </div>
-      {feed.unreadCount > 0 && (
-        <Button
-          className="absolute right-4 bottom-4 h-10 rounded-full px-4 text-button-md shadow-md md:right-6 md:bottom-6"
-          onClick={() => { jumpToLatest().catch(() => setLoadFailed(true)); }}
-        >
-          <ArrowDown strokeWidth={1.5} aria-hidden />
-          안 읽음 <span className="font-mono tabular-nums">{feed.unreadCount}</span>개
-        </Button>
       )}
     </div>
   );

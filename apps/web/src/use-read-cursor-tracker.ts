@@ -35,17 +35,23 @@ export function useReadCursorTracker(
     window.clearTimeout(saveTimerRef.current);
     const entryId = passedEntryIdRef.current;
     if (entryId <= savedEntryIdRef.current) return;
+    const previousEntryId = savedEntryIdRef.current;
     savedEntryIdRef.current = entryId;
     apiClient
       .moveReadCursor(feedId, entryId)
       .then(() => onSavedRef.current())
-      .catch(console.error);
+      .catch((error: unknown) => {
+        console.error(error);
+        // 저장하지 못한 위치를 다음 기회(스크롤, `모두 읽음`, 화면 이동)에 다시 보낼 수 있게 되돌린다.
+        if (savedEntryIdRef.current === entryId) savedEntryIdRef.current = previousEntryId;
+      });
   }, [feedId]);
 
   useEffect(() => {
     window.addEventListener('pagehide', saveNow);
     return () => {
       window.cancelAnimationFrame(measureFrameRef.current ?? 0);
+      measureFrameRef.current = undefined; // 다른 Feed View에 다녀오면 같은 화면이 다시 이어지므로 재는 일을 다시 시작할 수 있어야 한다.
       window.removeEventListener('pagehide', saveNow);
       saveNow(); // 다른 Feed로 옮길 때 마지막 위치를 저장한다.
     };
@@ -70,7 +76,7 @@ export function useReadCursorTracker(
     });
   }, [saveNow, scrollAreaRef]);
 
-  /** "안 읽음" 버튼과 원문 열기용. 커서를 바로 옮기고 기다리지 않고 저장한다. */
+  /** `모두 읽음` 버튼과 Entry 펼치기용. 커서를 바로 옮기고 기다리지 않고 저장한다. */
   const jumpTo = useCallback(
     (entryId: number) => {
       passedEntryIdRef.current = Math.max(passedEntryIdRef.current, entryId);

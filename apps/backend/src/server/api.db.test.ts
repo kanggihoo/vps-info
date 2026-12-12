@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { BookmarkedEntryView, EntryView, FeedGroupView, FeedSummary, RankSnapshotView } from '@trendboda/api-types';
@@ -57,6 +58,12 @@ describe('GET /api/feeds', () => {
       ['geeknews', 'stream', 3, 2, 5],
       ['openai-news', 'stream', 2, null, 7],
     ]);
+  });
+
+  it('Ranked Feed는 Entry가 쌓여도 안 읽음으로 세지 않는다 (ADR-0009)', async () => {
+    await insertEntries('hn-best', 3);
+    const feeds = (await server.inject('/api/feeds')).json<FeedSummary[]>();
+    expect(feeds.find((summary) => summary.id === 'hn-best')).toMatchObject({ unreadCount: 0, latestEntryId: 10 });
   });
 
   it('Feed Group에 든 Feed는 Group과 축 위의 값을 함께 준다 (ADR-0010)', async () => {
@@ -129,6 +136,7 @@ describe('Entry 상태 API', () => {
   it('Bookmark 목록은 여러 Feed를 최근 Bookmark 순으로 모으고, 해제하면 빠진다 (Q46)', async () => {
     await server.inject({ method: 'PUT', url: '/api/entries/1/bookmark' });
     await server.inject({ method: 'PUT', url: '/api/entries/6/bookmark' });
+    await server.inject({ method: 'PUT', url: '/api/entries/1/bookmark' }); // 이미 한 Bookmark는 처음 시각을 지킨다
     const bookmarks = (await server.inject('/api/bookmarks')).json<BookmarkedEntryView[]>();
     expect(bookmarks.map((item) => [item.id, item.feedTitle])).toEqual([
       [6, 'OpenAI News'],
@@ -160,20 +168,20 @@ describe('GET /api/feeds/:feedId/rank-snapshot (ADR-0009)', () => {
   const readSnapshot = async () => (await server.inject('/api/feeds/hn-best/rank-snapshot')).json<RankSnapshotView>();
 
   it('Snapshot이 아직 없으면 빈 순위표를 준다', async () => {
-    expect(await readSnapshot()).toEqual({ takenAt: null, previousTakenAt: null, entries: [], droppedEntries: [] });
+    expect(await readSnapshot()).toEqual({ snapshotId: null, takenAt: null, previousTakenAt: null, previousViewedAt: null, entries: [], droppedEntries: [] });
   });
 
-  it('첫 Snapshot은 처음 발견한 Entry만 NEW로 표시한다', async () => {
+  it('첫 Snapshot은 비교할 것이 없어 변동을 표시하지 않는다 (ADR-0022)', async () => {
     await collect([story('a', 300), story('b', 250)]);
     const snapshot = await readSnapshot();
     expect(snapshot.previousTakenAt).toBeNull();
     expect(snapshot.entries.map((item) => [item.title, item.rank, item.movement, item.previousRank])).toEqual([
-      ['글 a', 1, 'new', null],
-      ['글 b', 2, 'new', null],
+      ['글 a', 1, null, null],
+      ['글 b', 2, null, null],
     ]);
   });
 
-  it('직전 Snapshot과 비교해 순위 변동, NEW, 재진입, 빠짐을 준다', async () => {
+  it('본 적이 없으면 직전 Snapshot과 비교해 순위 변동, NEW, 재진입, 빠짐을 준다', async () => {
     await collect([story('a', 300), story('b', 250), story('c', 200)]);
     await collect([story('c', 500), story('a', 400), story('d', 150)]);
     const second = await readSnapshot();
@@ -184,8 +192,7 @@ describe('GET /api/feeds/:feedId/rank-snapshot (ADR-0009)', () => {
     ]);
     expect(second.entries[0]).toMatchObject({ metrics: { score: 500 }, previousMetrics: { score: 200 } });
     expect(second.droppedEntries.map((item) => [item.title, item.previousRank])).toEqual([['글 b', 2]]);
-    const [hnBestSummary] = (await server.inject('/api/feeds')).json<FeedSummary[]>();
-    expect(hnBestSummary.rankSnapshotNewCount).toBe(1);
+    expect(second.previousViewedAt).toBeNull();
 
     await collect([story('b', 260), story('c', 520)]);
     const third = await readSnapshot();
@@ -195,21 +202,110 @@ describe('GET /api/feeds/:feedId/rank-snapshot (ADR-0009)', () => {
     ]);
   });
 
-  it('Feed 목록의 NEW 수는 순위표에서 NEW로 표시한 Entry 수와 늘 같다', async () => {
-    const readNewCount = async () => (await server.inject('/api/feeds')).json<FeedSummary[]>().find((summary) => summary.id === 'hn-best')?.rankSnapshotNewCount;
-    const countNewInTable = async () => (await readSnapshot()).entries.filter((item) => item.movement === 'new').length;
+  const recordView = (snapshotId: number | null, feedId = 'hn-best') =>
+    server.inject({ method: 'PUT', url: `/api/feeds/${feedId}/rank-view`, payload: { snapshotId } });
+  /** 지금 순위표를 열어 본다. 화면처럼 받은 Snapshot을 본 것으로 기록한다. */
+  const viewLatest = async () => {
+    const snapshot = await readSnapshot();
+    expect((await recordView(snapshot.snapshotId)).statusCode).toBe(204);
+    return snapshot;
+  };
+  const readNewCount = async () => (await server.inject('/api/feeds')).json<FeedSummary[]>().find((summary) => summary.id === 'hn-best')?.rankSnapshotNewCount;
+  const countNewInTable = async () => (await readSnapshot()).entries.filter((item) => item.movement === 'new').length;
 
-    await collect([story('a', 300), story('b', 250)]); // 첫 Snapshot: 모두 NEW
+  it('Feed 목록의 NEW 수는 다시 볼 순위표에서 NEW로 표시할 Entry 수와 같고, 보면 0이 된다 (ADR-0022)', async () => {
+    await collect([story('a', 300), story('b', 250)]);
+    expect(await readNewCount()).toBe(0); // 한 번도 보지 않은 순위표
+    await viewLatest();
+
+    await collect([story('a', 310), story('b', 240), story('c', 100)]);
+    await collect([story('c', 120), story('a', 320), story('d', 90)]); // 보지 않은 사이에 c와 d가 들어왔다
     expect([await readNewCount(), await countNewInTable()]).toEqual([2, 2]);
 
-    await collect([story('a', 310), story('b', 240), story('c', 100)]); // c만 NEW
+    await viewLatest();
+    expect(await readNewCount()).toBe(0);
+    await collect([story('b', 260), story('c', 130)]); // b는 전에 발견한 적이 있어 재진입이다
+    expect([await readNewCount(), await countNewInTable()]).toEqual([0, 0]);
+  });
+
+  it('사이에 여러 번 수집해도 지난번에 본 순위표와 비교한다 (ADR-0022)', async () => {
+    await collect([story('a', 300), story('b', 250), story('c', 200)]);
+    const firstView = await viewLatest();
+    await collect([story('b', 310), story('a', 305), story('c', 210)]);
+    await collect([story('c', 500), story('b', 320), story('a', 310)]);
+
+    const snapshot = await readSnapshot();
+    expect(snapshot.previousTakenAt).toBe(firstView.takenAt);
+    expect(snapshot.previousViewedAt).not.toBeNull();
+    expect(snapshot.entries.map((item) => [item.title, item.rank, item.previousRank])).toEqual([
+      ['글 c', 1, 3],
+      ['글 b', 2, 2],
+      ['글 a', 3, 1],
+    ]);
+  });
+
+  it('본 것을 기록하기 전과 후, 같은 순위표를 다시 봤을 때의 결과가 같다 (ADR-0022)', async () => {
+    await collect([story('a', 300), story('b', 250)]);
+    const beforeFirstView = await viewLatest();
+    expect(await readSnapshot()).toEqual(beforeFirstView);
+
+    await collect([story('b', 310), story('a', 305)]);
+    const beforeView = await viewLatest();
+    expect(beforeView.entries.map((item) => item.previousRank)).toEqual([2, 1]);
+    expect(await readSnapshot()).toEqual(beforeView);
+    await viewLatest();
+    expect(await readSnapshot()).toEqual(beforeView);
+  });
+
+  it('같은 순위표를 다시 보면 마지막으로 본 시각이 비교 기준의 시각이 된다 (ADR-0022)', async () => {
+    await collect([story('a', 300)]);
+    await viewLatest();
+    const betweenViews = new Date();
+    await sleep(5); // 두 번 본 시각이 같은 밀리초가 되지 않게 한다
+    await viewLatest();
+    await collect([story('a', 310)]);
+
+    expect(new Date((await readSnapshot()).previousViewedAt!).getTime()).toBeGreaterThan(betweenViews.getTime());
+  });
+
+  it('수집이 실패해도 마지막으로 성공한 순위표, 비교 기준, NEW 수를 지킨다', async () => {
+    const failToCollect = () => runFetchAttempt(hnBest, async () => { throw new Error('수집 실패'); });
+    await collect([story('a', 300)]);
+    await failToCollect();
+    const afterFailure = await readSnapshot();
+    expect(afterFailure.snapshotId).toBe(1);
+    expect(afterFailure.entries.map((item) => item.title)).toEqual(['글 a']);
+
+    await collect([story('b', 400), story('a', 310)]);
+    const compared = await readSnapshot();
+    expect(compared.previousTakenAt).toBe(afterFailure.takenAt);
+    expect(compared.entries.map((item) => [item.title, item.movement])).toEqual([['글 b', 'new'], ['글 a', 'stayed']]);
+
+    await viewLatest();
+    await collect([story('c', 500), story('b', 410), story('a', 320)]);
+    await failToCollect();
     expect([await readNewCount(), await countNewInTable()]).toEqual([1, 1]);
+  });
 
-    await collect([story('c', 120), story('a', 320)]); // 새로 발견한 Entry 없음
-    expect([await readNewCount(), await countNewInTable()]).toEqual([0, 0]);
+  it('이미 본 것보다 오래된 순위표를 봤다고 하면 무시한다 (ADR-0022)', async () => {
+    await collect([story('a', 300), story('b', 250)]);
+    const first = await viewLatest();
+    await collect([story('b', 310), story('a', 305)]);
+    const second = await viewLatest();
 
-    await collect([story('b', 260), story('c', 130)]); // b는 재진입이라 NEW가 아니다
-    expect([await readNewCount(), await countNewInTable()]).toEqual([0, 0]);
+    expect((await recordView(first.snapshotId)).statusCode).toBe(204);
+
+    expect(await readSnapshot()).toEqual(second);
+  });
+
+  it('그 Feed의 순위표가 아닌 것은 기록하지 않는다 (ADR-0022)', async () => {
+    await runFetchAttempt(hnBest, async () => { throw new Error('수집 실패'); });
+    expect((await recordView(1)).statusCode).toBe(404); // 실패한 수집은 Snapshot이 없다
+    await collect([story('a', 300)]);
+    expect((await recordView(2, 'geeknews')).statusCode).toBe(404);
+    expect((await recordView(99)).statusCode).toBe(404);
+    expect((await recordView(null)).statusCode).toBe(400);
+    expect((await recordView(2)).statusCode).toBe(204);
   });
 
   it('Stream Feed와 선언되지 않은 Feed는 404다', async () => {

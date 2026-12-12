@@ -81,9 +81,24 @@ export function findVariantFeed(groupFeeds: FeedSummary[], current: FeedSummary,
   return sameOtherAxes ?? groupFeeds.find((feed) => feed.group?.variant[axisKey] === value);
 }
 
-/** Feed에 새로 볼 것이 있는지. Stream Feed는 안 읽음, Ranked Feed는 최신 Rank Snapshot의 NEW다. */
-export function hasSomethingNew(feed: FeedSummary): boolean {
-  return feed.kind === 'ranked' ? feed.rankSnapshotNewCount > 0 : feed.unreadCount > 0;
+/** 왼쪽 목록의 한 줄에 든 Feed. */
+export function rowFeeds(row: SidebarRow): FeedSummary[] {
+  return row.kind === 'feed' ? [row.feed] : row.feeds;
+}
+
+/** 왼쪽 목록의 한 줄과 그 화면 머리에 쓰는 이름. */
+export function rowTitle(row: SidebarRow): string {
+  return row.kind === 'feed' ? row.feed.title : row.group.title;
+}
+
+/** 읽을거리·모집 Feed의 안 읽음 합계. */
+export function sumUnread(feeds: FeedSummary[]): number {
+  return feeds.reduce((sum, feed) => sum + feed.unreadCount, 0);
+}
+
+/** 순위 Feed 가운데 마지막으로 본 뒤 NEW가 생긴 것이 있는지(ADR-0022). */
+export function hasNewRank(feeds: FeedSummary[]): boolean {
+  return feeds.some((feed) => feed.rankSnapshotNewCount > 0);
 }
 
 /** 마지막으로 본 Group 안의 Feed를 남긴다. 저장소가 막힌 브라우저에서는 조용히 넘긴다. */

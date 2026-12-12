@@ -7,6 +7,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { ApiError, apiClient } from './api-client.ts';
 import { EntryChangesProvider } from './entry-changes.tsx';
 import { EntryPanel } from './entry-panel.tsx';
+import { makeRankedEntry } from './test-fixtures.ts';
 
 const entry: EntryView = {
   id: 7,
@@ -38,7 +39,7 @@ function makeDeferred<Value>() {
 }
 
 /** `selection`을 주면 목록에서 고른 것이고, 주지 않으면 화면 주소로 바로 연 것이다. */
-function renderPanel({ withSelection }: { withSelection: boolean }) {
+function renderPanel({ withSelection, ...props }: { withSelection: boolean } & Partial<Parameters<typeof EntryPanel>[0]>) {
   return render(
     <TooltipProvider>
       <EntryChangesProvider>
@@ -47,8 +48,10 @@ function renderPanel({ withSelection }: { withSelection: boolean }) {
           selection={withSelection ? { entry } : undefined}
           feeds={[]}
           onClose={() => {}}
+          onStep={() => {}}
           llmChoice={undefined}
           llmChoiceTitle=""
+          {...props}
         />
       </EntryChangesProvider>
     </TooltipProvider>,
@@ -170,14 +173,13 @@ describe('EntryPanel Bookmark 버튼', () => {
 
 describe('EntryPanel 복사 버튼', () => {
   it('누르면 제목·출처·요약을 담은 Markdown을 클립보드에 쓰고 복사됨을 알린다', async () => {
-    const user = userEvent.setup();
+    userEvent.setup(); // jsdom에 없는 navigator.clipboard를 만든다.
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
     renderPanel({ withSelection: true });
 
-    await user.click(screen.getByRole('button', { name: '복사' }));
     // "복사됨"은 1.5초 뒤 사라진다. findBy*로 polling하면 느린 CI에서 찾기 전에 사라지므로,
-    // act로 클립보드 쓰기 뒤의 상태 변경을 끝낸 다음 기다리지 않고 바로 찾는다.
-    await act(async () => {});
+    // 클릭부터 act 안에서 해서 클립보드 쓰기 뒤의 상태 변경까지 끝낸 다음 기다리지 않고 바로 찾는다.
+    await act(async () => { screen.getByRole('button', { name: '복사' }).click(); });
 
     screen.getByRole('button', { name: '복사됨' });
     expect(screen.getByRole('status').textContent).toBe('복사됨');
@@ -200,7 +202,52 @@ describe('EntryPanel 복사 버튼', () => {
   });
 });
 
+describe('EntryPanel 원문 읽기 버튼', () => {
+  it('누르면 요약 대신 본문을 보이고 복사도 본문으로 하며, 다시 누르면 요약으로 돌아간다', async () => {
+    userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    vi.spyOn(apiClient, 'readOriginal').mockResolvedValue({ title: null, markdown: '원문 본문입니다.', siteName: null, byline: null });
+    renderPanel({ withSelection: true });
+
+    await userEvent.click(screen.getByRole('button', { name: '원문 읽기' }));
+
+    expect(await screen.findByText('원문 본문입니다.')).toBeTruthy();
+    expect(screen.queryByText('이 Entry의 요약입니다.')).toBeNull();
+    await act(async () => { screen.getByRole('button', { name: '본문 복사' }).click(); });
+    expect(writeText.mock.calls[0][0]).toContain('원문 본문입니다.');
+
+    await userEvent.click(screen.getByRole('button', { name: '요약으로 돌아가기' }));
+    expect(screen.getByText('이 Entry의 요약입니다.')).toBeTruthy();
+    expect(screen.queryByText('원문 본문입니다.')).toBeNull();
+  });
+
+  it('가져오지 못하면 이유와 원문 링크를 보인다', async () => {
+    vi.spyOn(apiClient, 'readOriginal').mockRejectedValue(new ApiError('timeout', 502, 'timeout'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderPanel({ withSelection: true });
+
+    await userEvent.click(screen.getByRole('button', { name: '원문 읽기' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('15초 안에 응답하지 않았습니다');
+    expect(screen.getByRole('link', { name: '원문 사이트에서 읽기' }).getAttribute('href')).toBe(entry.url);
+  });
+});
+
 describe('EntryPanel 번역 버튼', () => {
+  it('이미 번역이 있으면 다시 요청하지 않고 원제와 번역을 오간다', async () => {
+    const translateEntry = vi.spyOn(apiClient, 'translateEntry');
+    renderPanel({ withSelection: true, selection: { entry: { ...entry, translatedTitle: '번역된 제목', translatedSummary: '번역된 요약' } } });
+    expect(screen.getByRole('heading', { name: '번역된 제목' })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: '원문 보기' }));
+    expect(screen.getByRole('heading', { name: '펼친 Entry 제목' })).toBeTruthy();
+    expect(screen.getByText('이 Entry의 요약입니다.')).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: '번역 보기' }));
+    expect(screen.getByRole('heading', { name: '번역된 제목' })).toBeTruthy();
+    expect(translateEntry).not.toHaveBeenCalled();
+  });
+
   it('번역에 실패하면 이유별 안내를 보이고, 다시 눌러 성공하면 안내를 지우고 번역을 보여 준다', async () => {
     const translateEntry = vi
       .spyOn(apiClient, 'translateEntry')
@@ -220,5 +267,44 @@ describe('EntryPanel 번역 버튼', () => {
     expect(screen.queryByText('이번 달 DeepL 번역 한도를 다 썼습니다.')).toBeNull();
     expect(translateEntry).toHaveBeenCalledTimes(2);
     expect(translateEntry).toHaveBeenCalledWith(entry.id);
+  });
+});
+
+describe('EntryPanel 이동과 닫기', () => {
+  it('이전·다음·닫기 버튼이 목록에 알린다', async () => {
+    const onStep = vi.fn();
+    const onClose = vi.fn();
+    renderPanel({ withSelection: true, onStep, onClose });
+
+    await userEvent.click(screen.getByRole('button', { name: '이전 Entry' }));
+    await userEvent.click(screen.getByRole('button', { name: '다음 Entry' }));
+    await userEvent.click(screen.getByRole('button', { name: '닫기' }));
+
+    expect(onStep.mock.calls).toEqual([[-1], [1]]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('EntryPanel 순위 수치 표', () => {
+  const readRows = () => screen.getAllByRole('row').map((row) => [...row.children].map((cell) => cell.textContent));
+
+  it('지금과 지난번의 순위·점수·댓글을 나눠 보이고 목록에서의 위치를 적는다', () => {
+    const rankedEntry = makeRankedEntry(entry.id, 3, { previousRank: 5, metrics: { score: 12_000, commentCount: 40 }, previousMetrics: { score: 11_500, commentCount: 40 } });
+    renderPanel({ withSelection: true, selection: { entry, rank: { rankedEntry, baselineName: '지난번', position: { index: 3, total: 100 } } } });
+
+    expect(readRows()).toEqual([
+      ['수치', '지금', '지난번', '변화'],
+      ['순위', '3', '5', '2계단 오름'],
+      ['점수', '12,000', '11,500', '+500'],
+      ['댓글', '40', '40', '0'],
+    ]);
+    expect(screen.getByText('3 / 100')).toBeTruthy();
+  });
+
+  it('기준에 없던 Entry는 지금의 값만 보인다', () => {
+    const rankedEntry = makeRankedEntry(entry.id, 3, { movement: 'new', previousRank: null, metrics: { score: 120 } });
+    renderPanel({ withSelection: true, selection: { entry, rank: { rankedEntry, baselineName: '지난번' } } });
+
+    expect(readRows()).toEqual([['수치', '지금'], ['순위', '3'], ['점수', '120']]);
   });
 });

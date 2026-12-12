@@ -24,14 +24,14 @@ Hacker News Best, GitHub Trending처럼 정보원이 순위표를 주는 Feed가
    (`fetch_attempt_id`, `entry_id`, `rank`, `metrics`)을 쌓는다. 순위가 직전과 같아도 저장한다.
 4. **변하는 값과 변하지 않는 값**: `EntryDraft`에 `metrics`(점수, 댓글 수, 오늘 스타 수 등)를 둔다. Handler가 무엇이 변하는 값인지 나눠서 돌려준다.
    `extra`는 변하지 않는 값과 처음 봤을 때의 값만 담는다. Stream Feed는 `metrics`를 저장하지 않는다.
-5. **비교 기준**: 순위 변동은 직전에 성공한 Rank Snapshot과 비교한다. 직전에 없던 Entry 중 이번에 처음 발견한 것은 NEW,
+5. **비교 기준**(ADR-0022가 일부 대체: 사용자가 지난번에 본 Rank Snapshot과 비교한다): 순위 변동은 직전에 성공한 Rank Snapshot과 비교한다. 직전에 없던 Entry 중 이번에 처음 발견한 것은 NEW,
    예전에 발견한 것은 재진입이다. 직전에 있다가 없어진 Entry는 빠짐이다. 첫 Snapshot은 비교할 대상이 없으므로 NEW만 표시한다.
 6. **읽기 상태**: Ranked Feed에는 Read Cursor가 없다. Opened At과 Bookmark는 Entry에 붙으므로 두 종류가 똑같이 쓴다.
-   Feed 목록에는 안 읽음 수 대신 최신 Snapshot의 NEW 수를 다른 모양으로 보여 준다. 이 수는 열어 봐도 줄지 않는다.
+   Feed 목록에는 안 읽음 수 대신 최신 Snapshot의 NEW 수를 다른 모양으로 보여 준다. 이 수는 열어 봐도 줄지 않는다(ADR-0021·0022가 대체: 수 대신 점을 찍고, 열어 보면 사라진다).
 7. **개수(`rank_limit`)**: Ranked Feed가 가져올 개수는 수집 주기와 같은 운영 값이다. 선언의 `rankLimit`은 처음 한 번만 DB `feed.rank_limit`에 넣고,
    이후에는 DB가 원본이다(ADR-0004 결정 3에 항목이 하나 는다). 코어는 `rankLimit`을 Handler context로 넘기고, 돌려받은 목록을 앞에서부터 그 개수로 자른다.
    개수가 고정된 정보원의 Handler는 이 값을 무시해도 된다.
-8. **화면**: Ranked Feed는 최신 Rank Snapshot 하나를 순위순으로 보여 준다. 수집한 개수를 모두 보여 주고, 변동·NEW·재진입과 최신 `metrics`를 표시하며,
+8. **화면**(목록의 모양은 ADR-0021, 변동의 기준은 ADR-0022가 대체): Ranked Feed는 최신 Rank Snapshot 하나를 순위순으로 보여 준다. 수집한 개수를 모두 보여 주고, 변동·NEW·재진입과 최신 `metrics`를 표시하며,
    빠진 Entry는 아래에 접어 둔다. 지난 Snapshot은 고를 수 없다.
 
 ## 검토한 대안들
@@ -65,6 +65,7 @@ Hacker News Best, GitHub Trending처럼 정보원이 순위표를 주는 Feed가
 - 장점: 변동의 의미가 사용자 기준이거나 수집 주기와 무관하게 일정하다.
 - 단점: "마지막으로 본 때"는 Feed마다 읽기 상태가 하나 더 필요하다. "24시간 전"은 가장 가까운 Snapshot을 찾는 조회가 필요하다.
 - 기각 사유: 직전 수집과 비교하는 것이 가장 단순하다. 변동의 폭은 수집 주기로 조정한다.
+- 2026-12-12 ADR-0022가 이 판단을 바꿔 "마지막으로 본 때"를 채택했다.
 
 ### 가져올 개수를 코드(Handler 파라미터)나 환경변수에 둔다
 

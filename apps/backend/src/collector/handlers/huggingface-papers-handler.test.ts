@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HttpClient } from '../http-client.ts';
 import { huggingfacePapersHandler, makePreviousPeriodKey } from './huggingface-papers-handler.ts';
 
@@ -17,7 +17,10 @@ describe('makePreviousPeriodKey', () => {
 });
 
 describe('huggingfacePapersHandler', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
   it('지난 기간의 논문을 추천수와 함께 EntryDraft로 바꾼다', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-05T00:00:00Z') });
     let requestedQuery: unknown;
     const httpClient = (async (_url: string, options: { query: unknown }) => {
       requestedQuery = options.query;
@@ -26,7 +29,7 @@ describe('huggingfacePapersHandler', () => {
 
     const drafts = await huggingfacePapersHandler.fetchEntries({ period: 'month' }, { httpClient });
 
-    expect(requestedQuery).toMatchObject({ month: makePreviousPeriodKey('month', new Date()), limit: 30 });
+    expect(requestedQuery).toMatchObject({ month: '2026-09', limit: 30 });
     expect(drafts[0]).toMatchObject({
       url: 'https://huggingface.co/papers/2609.1',
       externalId: '2609.1',

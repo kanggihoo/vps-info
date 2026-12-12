@@ -47,7 +47,7 @@ export type FeedSummary = {
   group: FeedGroupMembership | null;
   /** Read Cursor보다 새로운 Entry 수. Ranked Feed는 Read Cursor가 없어서 항상 0이다. */
   unreadCount: number;
-  /** 최신 Rank Snapshot의 NEW 수. 열어 봐도 줄지 않고 다음 수집 때 바뀐다. Stream Feed는 0이다. */
+  /** 마지막으로 본 순위표 뒤에 새로 들어온 Entry 수. 순위표를 보면 0이 된다. 한 번도 보지 않은 순위표와 Stream Feed는 0이다(ADR-0022). */
   rankSnapshotNewCount: number;
   /** Read Cursor. 마지막으로 지나간 Entry의 id. 한 번도 읽지 않았으면 `null`. */
   readCursorEntryId: number | null;
@@ -81,10 +81,10 @@ export type EntryView = {
 };
 
 /**
- * Rank Snapshot 안에서 Entry가 직전과 비교해 어떤 상태인지(ADR-0009).
- * - `new`: 직전에 없었고 이번에 처음 발견했다
- * - `reentered`: 직전에 없었지만 예전에 발견한 적이 있다
- * - `stayed`: 직전에도 있었다. 순위 변동은 `previousRank`와 비교한다
+ * Rank Snapshot 안에서 Entry가 비교 기준(Rank Baseline)과 비교해 어떤 상태인지(ADR-0022).
+ * - `new`: 기준에 없었고, 기준을 수집한 뒤에 처음 발견했다
+ * - `reentered`: 기준에 없었지만 그전에 발견한 적이 있다
+ * - `stayed`: 기준에도 있었다. 순위 변동은 `previousRank`와 비교한다
  */
 export type RankMovement = 'new' | 'reentered' | 'stayed';
 
@@ -93,25 +93,29 @@ export type RankedEntryView = EntryView & {
   rank: number;
   /** 이번 수집의 수치(HN의 `score`, `commentCount` 등). */
   metrics: Record<string, unknown> | null;
-  /** 직전 Snapshot의 순위. 직전에 없었으면 `null`. */
+  /** 기준 Snapshot의 순위. 기준에 없었으면 `null`. */
   previousRank: number | null;
   previousMetrics: Record<string, unknown> | null;
-  /** 직전 Snapshot이 없으면(첫 Snapshot) NEW가 아닌 Entry는 `null`이다. */
+  /** 비교할 Snapshot이 없으면(첫 Snapshot) `null`이다. */
   movement: RankMovement | null;
 };
 
-/** 직전 Snapshot에는 있었는데 최신 Snapshot에서 빠진 Entry. */
+/** 기준 Snapshot에는 있었는데 최신 Snapshot에서 빠진 Entry. */
 export type DroppedEntryView = EntryView & { previousRank: number };
 
 /** `GET /api/feeds/:feedId/rank-snapshot`의 응답. */
 export type RankSnapshotView = {
+  /** 최신 Snapshot의 id. 화면이 이 순위표를 봤다고 기록할 때 보낸다. 아직 Snapshot이 없으면 `null`. */
+  snapshotId: number | null;
   /** 최신 Snapshot을 만든 수집의 시작 시각. 아직 Snapshot이 없으면 `null`. */
   takenAt: string | null;
-  /** 비교한 직전 Snapshot의 시각. 없으면 `null`. */
+  /** 비교 기준으로 쓴 Snapshot의 수집 시각. 없으면 `null`. */
   previousTakenAt: string | null;
+  /** 기준 Snapshot을 사용자가 마지막으로 본 시각. `null`이면 본 것이 아니라 직전 수집과 비교했다(처음 보는 순위표, ADR-0022). */
+  previousViewedAt: string | null;
   /** 순위순. */
   entries: RankedEntryView[];
-  /** 직전 순위순. */
+  /** 기준에서의 순위순. */
   droppedEntries: DroppedEntryView[];
 };
 
@@ -237,6 +241,12 @@ export type ApiErrorBody = {
 export type MoveReadCursorRequest = {
   /** 화면에서 마지막으로 지나간 Entry의 id. 현재 커서보다 작으면 무시된다. */
   entryId: number;
+};
+
+/** `PUT /api/feeds/:feedId/rank-view`의 요청 본문. 화면에 나타난 순위표를 본 것으로 기록한다(ADR-0022). */
+export type RecordRankViewRequest = {
+  /** `RankSnapshotView.snapshotId`. 이미 기록한 것보다 오래되면 무시된다. */
+  snapshotId: number;
 };
 
 /** 관리자 화면에 보내는 수집 시도. raw나 Entry 본문은 포함하지 않는다(ADR-0017). */

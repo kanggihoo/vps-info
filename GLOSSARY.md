@@ -19,8 +19,14 @@ _Avoid_: Source, Channel, Provider, Subscription
 묶인 Feed는 종류가 모두 같고, 정보원이 다르면 주제가 같아도 묶지 않는다. 목록이 하나뿐인 정보원은 Group 없이 Feed 하나다.
 _Avoid_: Site, Source, Category
 
+**Feed View**:
+Feed를 읽는 방식에 따라 화면에서 나눈 갈래. 읽을거리(이어 읽는 글), 순위(비교하는 Ranked Feed), 모집(마감이 있는 채용 공고와 공모전) 셋이며, 모든 Feed는 하나에만 속한다.
+Feed의 종류(Stream, Ranked)와 다르다. 사람인은 Stream Feed이면서 모집에 속한다. 주제로 나눈 것도 아니다.
+Bookmark는 여러 Feed View의 Entry를 모아 보는 화면이지 Feed View가 아니다.
+_Avoid_: Feed Type, Category, Section, Tab
+
 **Feed Navigation Order**:
-화면에서 개별 Feed와 Feed Group의 줄을 배치하는 순서. Stream과 Ranked 각 구역 안에서 정하며, Feed Group은 한 줄로 움직이고 모든 기기에서 같은 순서를 쓴다.
+화면에서 개별 Feed와 Feed Group의 줄을 배치하는 순서. 같은 Feed View 안에서 정하며, Feed Group은 한 줄로 움직이고 모든 기기에서 같은 순서를 쓴다.
 _Avoid_: Rank, Feed Rank, Sidebar Order
 
 **Stream Feed**:
@@ -28,7 +34,7 @@ _Avoid_: Rank, Feed Rank, Sidebar Order
 _Avoid_: Timeline, Chronological Feed
 
 **Ranked Feed**:
-정보원이 매기는 순위표를 읽는 Feed. 수집할 때마다 순위를 남기고, 직전 수집과 비교한 순위 변동으로 본다.
+정보원이 매기는 순위표를 읽는 Feed. 수집할 때마다 순위를 남기고, Rank Baseline과 비교한 순위 변동으로 본다.
 Feed의 종류는 Feed를 선언할 때 정하며, 어떤 Handler를 쓰는지와 무관하다.
 _Avoid_: Leaderboard, Chart, Top List
 
@@ -38,9 +44,14 @@ _Avoid_: Position, Order, Score
 
 **Rank Snapshot**:
 Ranked Feed를 한 번 수집해 성공했을 때 본 순위표. Entry마다 Rank와 그 시점의 수치(점수, 댓글 수 등)를 담는다.
-순위가 직전과 같아도 성공할 때마다 하나씩 생긴다. 순위 변동은 직전 Rank Snapshot과 비교한 결과다.
-직전에 없던 Entry 중 이번에 처음 발견한 것은 NEW, 예전에 발견한 것은 재진입이다. 직전에 있다가 없어진 Entry는 빠짐이다.
+순위가 직전과 같아도 성공할 때마다 하나씩 생긴다.
 _Avoid_: Ranking, Standing, Leaderboard
+
+**Rank Baseline**:
+순위 변동을 계산할 때 최신 Rank Snapshot과 비교하는 지난 Rank Snapshot. 사용자가 지난번에 본 순위표이며, 처음 보는 Ranked Feed에서는 직전 Rank Snapshot이다.
+Baseline에 없던 Entry 중 그 뒤에 처음 발견한 것은 NEW, 그전에 발견한 적이 있는 것은 재진입이다. Baseline에 있다가 없어진 Entry는 빠짐이다.
+새 Rank Snapshot이 생긴 뒤 다시 봤을 때만 바뀐다. 같은 순위표를 다시 열어도 그대로다.
+_Avoid_: Previous Rank, Last Visit, Read Cursor
 
 **Entry**:
 Feed에서 발견된 항목 하나. 링크와 메타데이터를 보관하며 원문 본문 자체를 의미하지 않는다.
@@ -71,7 +82,7 @@ _Avoid_: Created At, Collected At
 **Read Cursor**:
 Stream Feed마다 "여기까지 훑었다"를 나타내는 지점. 이보다 새로운 Entry가 안 읽음이다.
 최신 쪽으로만 이동하며, 제목만 보고 넘긴 Entry도 지나간 이상 훑은 것으로 친다.
-Entry가 지나갔다는 것은 스크롤되어 화면 위쪽 밖으로 나갔다는 뜻이다. 화면에 보이기만 한 Entry는 아직 지나가지 않았다.
+Entry가 지나갔다는 것은 스크롤되어 화면 위쪽 밖으로 나갔다는 뜻이다. 화면에 보이기만 한 Entry는 아직 지나가지 않았다. 사용자가 `모두 읽음`을 누르면 최신 Entry까지 지나간 것으로 친다.
 연 Entry(Opened At이 있는 Entry)가 있으면 그 Entry와 그보다 오래된 Entry도 지나간 것으로 친다 — 아래 Entry를 열었다면 위 Entry는 이미 훑었다.
 Ranked Feed에는 없다 — 순위표에서는 새로 들어온 Entry가 어느 자리에 나타날지 정해져 있지 않다.
 _Avoid_: Read Flag, Last Read, Watermark

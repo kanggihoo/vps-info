@@ -159,6 +159,29 @@ describe('runFetchAttempt 실패 (ADR-0005)', () => {
   });
 });
 
+describe('runFetchAttempt 수집하는 동안 바뀐 상태', () => {
+  it('같은 Feed를 수집하는 중이면 다시 수집하지 않는다', async () => {
+    let nested: unknown;
+    const result = await runFetchAttempt(definition, async () => {
+      nested = await runFetchAttempt(definition, fetcherReturning([draft('b', '2026-09-22T10:00:00Z')]));
+      return [draft('a', '2026-09-22T10:00:00Z')];
+    });
+    expect(nested).toEqual({ status: 'skipped' });
+    expect(result).toEqual({ status: 'success', inserted: 1 });
+    expect(await readAttempts()).toHaveLength(1);
+  });
+
+  it('수집하는 동안 바뀐 일정은 수집이 실패해도 덮어쓰지 않는다', async () => {
+    await runFetchAttempt(definition, async () => {
+      await database.update(feed).set({ nextRunAt: new Date(Date.now() + 120 * 60_000), scheduleRevision: 1 }).where(eq(feed.id, definition.id));
+      throw new Error('정보원 응답 없음');
+    });
+    const feedRow = await readFeedRow();
+    expect(feedRow.consecutiveFailures).toBe(1);
+    expect(minutesFromNow(feedRow.nextRunAt)).toBe(120);
+  });
+});
+
 describe('markInterruptedAttemptsFailed', () => {
   it('running으로 남은 시도만 failed로 바꾼다', async () => {
     await database.insert(fetchAttempt).values([

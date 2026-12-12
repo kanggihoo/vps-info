@@ -30,4 +30,24 @@ describe('screen-route', () => {
     expect(readScreenFromHash(makeScreenHash(entryScreen))).toEqual(entryScreen);
     expect(readScreenFromHash(makeScreenHash({ kind: 'bookmarks', entryId: 9 }))).toEqual({ kind: 'bookmarks', entryId: 9 });
   });
+
+  it('모아 보기와 Bookmark의 Feed View를 해석한다', () => {
+    expect(readScreenFromHash('#/rankings')).toEqual({ kind: 'rankings' });
+    expect(readScreenFromHash('#/rankings/entries/5')).toEqual({ kind: 'rankings', entryId: 5 });
+    expect(readScreenFromHash('#/bookmarks?feedView=jobs')).toEqual({ kind: 'bookmarks', feedView: 'jobs' });
+    expect(makeScreenHash({ kind: 'rankings', entryId: 5 })).toBe('#/rankings/entries/5');
+    expect(makeScreenHash({ kind: 'bookmarks', feedView: 'jobs' })).toBe('#/bookmarks?feedView=jobs');
+  });
+
+  it('순위표를 보는 방식은 Entry를 열고 닫아도 쿼리에 남는다', () => {
+    const tableScreen = { kind: 'feed', feedId: 'trendshift-weekly', entryId: 12, view: 'period', show: 'new', sort: 'move' } as const;
+    expect(makeScreenHash(tableScreen)).toBe('#/feeds/trendshift-weekly/entries/12?view=period&show=new&sort=move');
+    expect(readScreenFromHash(makeScreenHash(tableScreen))).toEqual(tableScreen);
+    expect(makeScreenHash({ ...tableScreen, entryId: undefined })).toBe('#/feeds/trendshift-weekly?view=period&show=new&sort=move');
+  });
+
+  it('모르는 쿼리 값은 무시한다', () => {
+    expect(readScreenFromHash('#/feeds/hn-best?show=best&sort=name&page=2')).toEqual({ kind: 'feed', feedId: 'hn-best' });
+    expect(readScreenFromHash('#/bookmarks?feedView=all')).toEqual({ kind: 'bookmarks' });
+  });
 });

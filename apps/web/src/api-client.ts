@@ -19,6 +19,7 @@ import type {
   LlmModelsView,
   MoveReadCursorRequest,
   RankSnapshotView,
+  RecordRankViewRequest,
   ReaderView,
   TranslationView,
 } from '@trendboda/api-types';
@@ -100,8 +101,12 @@ export const apiClient = {
   /** Entry 하나와 Feed 이름. 화면 주소로 Entry를 바로 펼칠 때 쓴다. */
   getEntry: (entryId: number) => requestApi<FeedTitledEntryView>(`/entries/${entryId}`),
 
-  /** Ranked Feed의 최신 Rank Snapshot과 직전 대비 변동. */
+  /** Ranked Feed의 최신 Rank Snapshot과 지난번에 본 순위표 대비 변동(ADR-0022). */
   getRankSnapshot: (feedId: string) => requestApi<RankSnapshotView>(`/feeds/${encodeURIComponent(feedId)}/rank-snapshot`),
+
+  /** 순위표를 본 것을 기록한다. 다음 순위표부터 이 Snapshot과 비교한다(ADR-0022). */
+  recordRankView: (feedId: string, snapshotId: number) =>
+    requestApi<void>(`/feeds/${encodeURIComponent(feedId)}/rank-view`, { method: 'PUT', body: JSON.stringify({ snapshotId } satisfies RecordRankViewRequest) }),
 
   moveReadCursor: (feedId: string, entryId: number) =>
     requestApi<{ readCursorEntryId: number }>(`/feeds/${encodeURIComponent(feedId)}/read-cursor`, {

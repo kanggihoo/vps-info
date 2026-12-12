@@ -1,6 +1,6 @@
 # 새 Feed 추가하기
 
-이 문서만 보고 새 Feed를 연동할 수 있게 쓴 지침서다. 용어는 [CONTEXT.md](../../CONTEXT.md)를 따른다.
+이 문서만 보고 새 Feed를 연동할 수 있게 쓴 지침서다. 용어는 [GLOSSARY.md](../../GLOSSARY.md)를 따른다.
 
 ## 1. 먼저 알아야 할 구조
 
@@ -15,7 +15,7 @@
   일시정지한 Feed는 자동 수집·재시도에서 제외하지만 수동 요청은 허용한다(ADR-0017).
 - Feed 하나를 한 번 수집하는 것을 **Fetch Attempt**라 하고, 성공이든 실패든 `fetch_attempt`에 한 행이 남는다.
 - Feed는 **Stream Feed**(새 글이 쌓이는 목록, 기본)와 **Ranked Feed**(정보원이 매기는 순위표) 둘 중 하나다(ADR-0009).
-  Ranked Feed는 수집할 때마다 순위표를 `rank_snapshot`에 남기고, 화면은 직전 수집과 비교한 순위 변동으로 보여 준다.
+  Ranked Feed는 수집할 때마다 순위표를 `rank_snapshot`에 남기고, 화면은 사용자가 지난번에 본 순위표와 비교한 변동으로 보여 준다(ADR-0022).
 
 그림으로 보려면 [docs/diagrams/](../diagrams/)의 세 다이어그램을 연다.
 
@@ -67,6 +67,16 @@ Handler 안에서 재시도·타임아웃·저장·중복 확인을 직접 구�
 화면은 **카드 종류**에 따라 `extra`·`metrics`에서 정해진 이름의 필드를 꺼내 보여 준다(`apps/web/src/entry-meta.tsx`).
 Feed의 카드 종류는 화면 쪽 표 `apps/web/src/feed-presentation.ts`에 Feed id(또는 Feed Group id)로 적는다. 적지 않으면 글 카드다.
 
+카드 종류는 Feed가 어느 **Feed View**에 놓일지도 정한다(ADR-0021). 따로 적는 곳은 없다.
+
+| 선언 | Feed View |
+|---|---|
+| `kind: 'ranked'` | 순위 |
+| Stream이고 카드 종류가 `job` | 모집 |
+| 그 밖의 Stream | 읽을거리 |
+
+채용 공고나 공모전 Feed에 `job`을 빠뜨리면 읽을거리에 나타난다. 한 Feed Group의 Feed는 같은 Feed View에 놓여야 하므로 카드 종류는 Group id로 적는다.
+
 | 카드 종류 | 이런 Feed | 화면이 읽는 필드 |
 |---|---|---|
 | `article` (기본) | 뉴스·글 | `score`(인기도: 추천수, 좋아요), `commentCount`, `commentsUrl` |
@@ -77,7 +87,8 @@ Feed의 카드 종류는 화면 쪽 표 `apps/web/src/feed-presentation.ts`에 F
 | `job` | 채용 공고·공모전(마감이 있는 모집 글) | `author`(회사), `location`, `career`, `deadline`(`YYYY-MM-DD`), `alwaysOpen`, `tags`(기술스택·직무). 채용 Handler는 `job-posting.ts`의 변환을 함께 쓴다 |
 
 Stream Feed는 `extra`와 `metrics`가 합쳐진 처음 값을, Ranked Feed 순위표는 최신 Snapshot의 `metrics`를 보여 준다.
-순위표의 직전 대비 증감은 저장소 카드면 `starsGained`, 나머지는 `score`로 계산한다.
+순위표의 대표 수치와 그 변화는 저장소 카드면 `starsGained`, 나머지는 `score`로 계산한다.
+그 수치를 주지 않는 정보원은 `feed-presentation.ts`의 규칙에 `changeMetricKey`를 적는다. HelloGitHub 순위는 `starsGained`가 없어 `clicks`를 쓴다.
 두 곳 중 어디에 넣을지 헷갈리면 "다음 수집 때 값이 바뀌는가"로 정한다. 표에 없는 필드를 화면에 보이려면 `entry-meta.tsx`를 고친다.
 
 ## 3. 어떤 경우인가
@@ -140,13 +151,13 @@ export const feedDefinitions: FeedDefinition[] = [
 - 코드에서 선언을 찾거나 종류를 판정할 때는 `feed-definitions.ts`의 `findFeedDefinition(id)`와 `feedKind(definition)`만 쓴다. `feedDefinitions.find(…)`나 `definition.kind ?? 'stream'`을 직접 쓰지 않는다.
   선언에 없는 id(DB에만 남은 Feed)를 어떻게 다룰지는 라우트마다 정한다(관리 API는 404, 목록 API는 건너뜀, Entry는 id를 이름 대신 표시).
 - `intervalMinutes`: Feed를 **처음 DB에 넣을 때만** 쓰인다. 이후 주기는 DB 값이 원본이다(7장 참고).
-- 화면 왼쪽 목록은 Stream과 Ranked 두 구역으로 나뉘고, 구역 안에서는 배열 순서대로 놓인다.
+- 화면 왼쪽 목록에서 새 Feed는 Stream 또는 Ranked 목록의 끝에 배열 순서대로 붙는다. 사용자가 순서를 바꾼 뒤에는 저장된 순서가 우선한다(ADR-0016).
 
 ### 한 정보원이 기간·언어별 목록을 여러 개 주면: Feed Group
 
 변형(주간·월간, 언어별) 하나마다 Feed를 따로 선언하고, 화면에서는 Feed Group으로 한 줄에 묶는다(ADR-0010).
 
-1. `feedGroupDefinitions`에 Group과 축을 선언한다. 첫 번째 축이 가운데 위쪽 탭, 나머지 축이 드롭다운이 된다. `values` 순서가 탭·선택지 순서다.
+1. `feedGroupDefinitions`에 Group과 축을 선언한다. Stream Feed의 Group은 첫 번째 축이 가운데 위쪽 탭, 나머지 축이 드롭다운이 된다. Ranked Feed의 Group은 모든 축이 비교표 위의 선택 줄이 된다(ADR-0021). `values` 순서가 탭·선택지 순서다.
 2. 각 Feed 선언에 `group: { id: '<Group id>', variant: { <축 key>: '<값>' } }`을 넣는다. 모든 축의 값을 빠짐없이 적는다.
 3. 한 Group의 Feed는 종류(`kind`)가 같아야 한다. `feed-definitions.test.ts`가 축·값·종류가 어긋나면 실패한다.
 4. Bookmark 목록처럼 Feed 이름이 따로 보이는 곳이 있으므로 `title`에는 변형까지 적는다(`Trendshift 주간 · Python`).
@@ -159,7 +170,7 @@ RSS나 API가 몇 년 치 글·모델 전체를 매번 준다면(OpenAI News, Op
 이때만 `publishedSince: 'YYYY-MM-DD'`(UTC)를 선언한다. 수집 코어가 그보다 먼저 게시된 항목을 버린다. 게시 시각이 없는 항목은 버리지 않는다.
 
 - Handler는 고치지 않는다. 거르는 것은 저장 정책이라 코어의 일이다(ADR-0006).
-- 몇 주 전 게시일이 섞여 오는 정보원(Product Hunt)에는 쓰지 않는다. 오늘 처음 나타난 옛 글도 오늘의 새 Entry다(CONTEXT.md First Seen).
+- 몇 주 전 게시일이 섞여 오는 정보원(Product Hunt)에는 쓰지 않는다. 오늘 처음 나타난 옛 글도 오늘의 새 Entry다(GLOSSARY.md First Seen).
 - 이미 저장된 옛 Entry는 선언만으로 지워지지 않는다. 지우려면 마이그레이션을 쓴다(`drizzle/0004_remove_entries_before_published_since.sql` 참고).
 
 ### 순위표를 주는 정보원이면: Ranked Feed
@@ -172,7 +183,7 @@ RSS나 API가 몇 년 치 글·모델 전체를 매번 준다면(OpenAI News, Op
     title: 'Hacker News Best',
     handler: 'hackernews',
     params: { section: 'best' },
-    intervalMinutes: 360,           // 주기가 곧 "직전과 비교"의 시간 폭이다
+    intervalMinutes: 360,           // 순위표를 얼마나 자주 새로 받을지
     kind: 'ranked',
     rankLimit: 100,                 // 처음 만들 때 가져올 순위 수. 이후에는 DB feed.rank_limit이 원본
   },
@@ -181,7 +192,7 @@ RSS나 API가 몇 년 치 글·모델 전체를 매번 준다면(OpenAI News, Op
 - 정보원이 준 목록 순서가 그대로 Rank다. Handler는 순서를 바꾸지 않는다(점수로 다시 정렬하지 않는다).
 - 개수가 정해져 있는 정보원(Trendshift 25개 등)도 `rankLimit`은 적는다. 코어가 그 개수로 자를 뿐이다.
 - 끝난 기간의 확정 목록(지난주 인기 논문 등)은 순위가 바뀌지 않으므로 Stream Feed로 둔다.
-- Ranked Feed에는 Read Cursor가 없다. 왼쪽 목록에는 안 읽음 수 대신 최신 Snapshot의 NEW 수가 뜬다.
+- Ranked Feed에는 Read Cursor가 없다. 왼쪽 목록에는 안 읽음 수 대신 새것 점을 찍는다(ADR-0021·0022).
 
 수집기가 시작할 때 DB에 없는 Feed만 `feed` 테이블에 넣는다(`insertMissingFeeds`). 그래서 DB 작업이 필요 없다.
 막 추가한 Feed의 `next_run_at`은 "지금"이라서 수집기가 곧바로 첫 수집을 한다.
@@ -389,7 +400,7 @@ Stream Feed를 Ranked Feed로 바꾸면서 주기도 바꾸는 경우가 여기�
 - [ ] `--once`로 N건 저장, 한 번 더 실행해 0건 확인
 - [ ] DB에서 `dedup_key`, `title`, `url`, `published_at`, `extra` 확인
 - [ ] 과거 글 전체를 한꺼번에 주는 정보원이면 `publishedSince`
-- [ ] 글이 아닌 Feed(저장소, 모델, 논문, 릴리스)면 `apps/web/src/feed-presentation.ts`의 표에 카드 종류를 적음
+- [ ] 글이 아닌 Feed(저장소, 모델, 논문, 릴리스, 채용·공모전)면 `apps/web/src/feed-presentation.ts`의 표에 카드 종류를 적음. 채용·공모전의 `job`은 Feed View도 정한다
 - [ ] 원문 페이지가 본문이 아니라 제품·대시보드 화면이면 `apps/web/src/feed-presentation.ts`의 같은 표에 `readerUnavailable`로 적어 읽기 버튼을 비활성으로 둠(ADR-0011). 표의 id가 backend 선언에 있는지는 `feed-presentation.test.ts`가 검사한다
 - [ ] 화면 왼쪽 목록에 보이고, Entry를 누르면 오른쪽에 펼쳐지며, 읽기 버튼으로 본문이 보임
 - [ ] [docs/feeds.md](../feeds.md)에 이 Feed의 출처·가져오는 방식·주기·새 Entry가 생기는 때를 적음

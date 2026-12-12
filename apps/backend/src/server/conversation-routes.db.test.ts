@@ -67,6 +67,13 @@ describe('POST /api/entries/:entryId/conversation', () => {
     expect(response.json()).toEqual(expired);
   });
 
+  it('llm 서비스에 연결하지 못하면 503 llm-unreachable이다', async () => {
+    server = await buildServer({ logger: false, translateTexts: null, requestLlm: async () => { throw new TypeError('fetch failed'); } });
+    const response = await server.inject({ method: 'POST', url: '/api/entries/1/conversation', payload: firstTurn });
+    expect(response.statusCode).toBe(503);
+    expect(response.json<ApiErrorBody>().reason).toBe('llm-unreachable');
+  });
+
   it('llm 서비스 주소가 없으면 503 llm-disabled다', async () => {
     server = await buildServer({ logger: false, translateTexts: null, requestLlm: null });
     const response = await server.inject({ method: 'POST', url: '/api/entries/1/conversation', payload: firstTurn });

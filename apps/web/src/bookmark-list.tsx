@@ -1,51 +1,66 @@
-/** 여러 Feed의 Bookmark를 최근에 Bookmark한 순서로 모아 보여 준다. 카드 모양은 Entry가 온 Feed를 따른다. */
-import { useCallback, useEffect, useState } from 'react';
-import type { BookmarkedEntryView, FeedSummary } from '@trendboda/api-types';
-import { apiClient } from './api-client.ts';
-import { EntryCard } from './entry-card.tsx';
+/** 여러 Feed의 Bookmark를 Feed View별로 묶고, 묶음 안에서는 최근에 Bookmark한 순서로 보여 준다. 줄 모양은 Entry가 온 Feed를 따른다(ADR-0021). */
+import type { FeedSummary } from '@trendboda/api-types';
+import { EntryRow } from './entry-row.tsx';
 import type { EntrySelectionProps } from './entry-selection.ts';
-import { useEntryChanges } from './entry-changes.tsx';
 import { getFeedPresentation } from './feed-presentation.ts';
+import { feedViewOfId, type FeedView, VIEW_TITLES } from './feed-view.ts';
+import { VIEW_ICONS } from './feed-view-switcher.tsx';
+import { ListHeader } from './list-header.tsx';
 import { EmptyMessage, EntryListSkeleton, LoadError } from './load-states.tsx';
+import type { Bookmarks } from './use-bookmarks.ts';
 
-/** @param feeds - 카드 모양을 정하려고 Entry가 온 Feed의 Feed Group을 찾는 데 쓴다. */
-export function BookmarkList({ feeds, selectedEntryId, makeEntryHref, onSelectEntry }: EntrySelectionProps & { feeds: FeedSummary[] }) {
-  const [bookmarks, setBookmarks] = useState<BookmarkedEntryView[] | undefined>();
-  const [loadFailed, setLoadFailed] = useState(false);
-  const { withChanges } = useEntryChanges();
+type BookmarkListProps = EntrySelectionProps & Bookmarks & {
+  /** 줄 모양과 Feed View를 정하려고 Entry가 온 Feed를 찾는 데 쓴다. */
+  feeds: FeedSummary[];
+  /** 하나의 Feed View만 볼 때. 비우면 전체다. */
+  feedView?: FeedView;
+};
 
-  const loadBookmarks = useCallback(() => {
-    apiClient
-      .listBookmarks()
-      .then((result) => { setBookmarks(result); setLoadFailed(false); })
-      .catch((error: unknown) => {
-        console.error(error);
-        setLoadFailed(true);
-      });
-  }, []);
+const GROUP_ORDER: readonly FeedView[] = ['reading', 'rankings', 'jobs'];
 
-  useEffect(loadBookmarks, [loadBookmarks]);
+export function BookmarkList({ bookmarks, loadFailed, retry, feeds, feedView, selectedEntryId, makeEntryHref, onSelectEntry }: BookmarkListProps) {
+  const groups = GROUP_ORDER
+    .filter((view) => !feedView || view === feedView)
+    .map((view) => ({ view, entries: (bookmarks ?? []).filter((bookmark) => feedViewOfId(bookmark.feedId, feeds) === view) }))
+    .filter((group) => group.entries.length > 0);
+  const count = groups.reduce((sum, group) => sum + group.entries.length, 0);
 
-  if (loadFailed) return <LoadError message="Bookmark를 불러오지 못했습니다." onRetry={() => { setLoadFailed(false); loadBookmarks(); }} />;
-  if (!bookmarks) return <EntryListSkeleton />;
-  // Bookmark를 해제한 Entry는 어디서 해제했든(카드, 펼친 화면, 단축키) 화면에서 바뀐 값으로 걸러 낸다.
-  const visibleBookmarks = bookmarks.map(withChanges).filter((bookmark) => bookmark.bookmarkedAt);
-  if (visibleBookmarks.length === 0) return <EmptyMessage>Entry의 별을 누르면 여기에 모입니다.</EmptyMessage>;
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-[760px] flex-col gap-2 p-4">
-        {visibleBookmarks.map((bookmark) => (
-          <EntryCard
-            key={bookmark.id}
-            entry={bookmark}
-            presentation={getFeedPresentation(bookmark.feedId, feeds.find((feed) => feed.id === bookmark.feedId)?.group)}
-            feedTitle={bookmark.feedTitle}
-            href={makeEntryHref(bookmark.id)}
-            selected={bookmark.id === selectedEntryId}
-            onSelect={(selectedEntry) => onSelectEntry({ entry: selectedEntry })}
-          />
-        ))}
-      </div>
+    <div className="flex h-full min-h-0 flex-col">
+      <ListHeader title="Bookmark" status={bookmarks && <><span className="font-mono tabular-nums">{count}</span>개{feedView && ` · ${VIEW_TITLES[feedView]}`}</>} />
+      {loadFailed ? (
+        <LoadError message="Bookmark를 불러오지 못했습니다." onRetry={retry} />
+      ) : !bookmarks ? (
+        <EntryListSkeleton />
+      ) : groups.length === 0 ? (
+        <EmptyMessage>Entry의 별을 누르면 여기에 모입니다.</EmptyMessage>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          {groups.map(({ view, entries }) => {
+            const Icon = VIEW_ICONS[view];
+            return (
+              <section key={view} aria-labelledby={`bookmark-group-${view}`}>
+                <h3 id={`bookmark-group-${view}`} className="sticky top-0 z-20 flex h-9 items-center gap-2 border-b bg-background pr-4 pl-5 text-caption-bold text-foreground">
+                  <Icon className="size-4 text-muted-foreground" strokeWidth={1.5} aria-hidden />
+                  {VIEW_TITLES[view]}
+                  <span className="font-mono text-numeric-sm tabular-nums text-muted-foreground">{entries.length}</span>
+                </h3>
+                {entries.map((bookmark) => (
+                  <EntryRow
+                    key={bookmark.id}
+                    entry={bookmark}
+                    presentation={getFeedPresentation(bookmark.feedId, feeds.find((feed) => feed.id === bookmark.feedId)?.group)}
+                    feedTitle={bookmark.feedTitle}
+                    href={makeEntryHref(bookmark.id)}
+                    selected={bookmark.id === selectedEntryId}
+                    onSelect={(selectedEntry) => onSelectEntry({ entry: selectedEntry })}
+                  />
+                ))}
+              </section>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
