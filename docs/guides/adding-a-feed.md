@@ -64,8 +64,8 @@ Handler 안에서 재시도·타임아웃·저장·중복 확인을 직접 구�
 | `metrics` | | 수집할 때마다 바뀌는 수치(예: HN의 `score`, `commentCount`). Ranked Feed는 매번 Rank Snapshot에 남긴다 |
 | `raw` | ✅ | 정보원이 준 원본 그대로. 내부 보존용이며 API로 나가지 않는다(ADR-0003) |
 
-화면은 **카드 종류**에 따라 `extra`·`metrics`에서 정해진 이름의 필드를 꺼내 보여 준다(`apps/web/src/entry-meta.tsx`).
-Feed의 카드 종류는 화면 쪽 표 `apps/web/src/feed-presentation.ts`에 Feed id(또는 Feed Group id)로 적는다. 적지 않으면 글 카드다.
+화면은 **카드 종류**에 따라 `extra`·`metrics`에서 정해진 이름의 필드를 꺼내 보여 준다(`apps/web/src/entry/entry-meta.tsx`).
+Feed의 카드 종류는 화면 쪽 표 `apps/web/src/feed/feed-presentation.ts`에 Feed id(또는 Feed Group id)로 적는다. 적지 않으면 글 카드다.
 
 카드 종류는 Feed가 어느 **Feed View**에 놓일지도 정한다(ADR-0021). 따로 적는 곳은 없다.
 
@@ -400,7 +400,7 @@ Stream Feed를 Ranked Feed로 바꾸면서 주기도 바꾸는 경우가 여기�
 - [ ] `--once`로 N건 저장, 한 번 더 실행해 0건 확인
 - [ ] DB에서 `dedup_key`, `title`, `url`, `published_at`, `extra` 확인
 - [ ] 과거 글 전체를 한꺼번에 주는 정보원이면 `publishedSince`
-- [ ] 글이 아닌 Feed(저장소, 모델, 논문, 릴리스, 채용·공모전)면 `apps/web/src/feed-presentation.ts`의 표에 카드 종류를 적음. 채용·공모전의 `job`은 Feed View도 정한다
-- [ ] 원문 페이지가 본문이 아니라 제품·대시보드 화면이면 `apps/web/src/feed-presentation.ts`의 같은 표에 `readerUnavailable`로 적어 읽기 버튼을 비활성으로 둠(ADR-0011). 표의 id가 backend 선언에 있는지는 `feed-presentation.test.ts`가 검사한다
+- [ ] 글이 아닌 Feed(저장소, 모델, 논문, 릴리스, 채용·공모전)면 `apps/web/src/feed/feed-presentation.ts`의 표에 카드 종류를 적음. 채용·공모전의 `job`은 Feed View도 정한다
+- [ ] 원문 페이지가 본문이 아니라 제품·대시보드 화면이면 `apps/web/src/feed/feed-presentation.ts`의 같은 표에 `readerUnavailable`로 적어 읽기 버튼을 비활성으로 둠(ADR-0011). 표의 id가 backend 선언에 있는지는 `feed-presentation.test.ts`가 검사한다
 - [ ] 화면 왼쪽 목록에 보이고, Entry를 누르면 오른쪽에 펼쳐지며, 읽기 버튼으로 본문이 보임
 - [ ] [docs/feeds.md](../feeds.md)에 이 Feed의 출처·가져오는 방식·주기·새 Entry가 생기는 때를 적음

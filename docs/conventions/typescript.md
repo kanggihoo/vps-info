@@ -31,7 +31,7 @@ npm workspaces 모노레포다(ADR-0008). 루트 package.json은 워크스페이
   (`dedup-key.ts`, `fetch-attempt.ts`). `utils.ts`, `helpers.ts`, `common.ts` 같은 이름은 쓰지 않는다.
 - 변수와 함수 이름은 줄여 쓰지 않는다(`def`, `cfg`, `res` 대신 `definition`, `config`, `response`).
   함수는 하는 일을 동사로 시작한다(`runFetchAttempt`, `makeDedupKey`).
-- 도메인 개념은 `CONTEXT.md`의 용어를 그대로 쓴다(Feed, Entry, Handler, Dedup Key, Fetch Attempt).
+- 도메인 개념은 `GLOSSARY.md`의 용어를 그대로 쓴다(Feed, Entry, Handler, Dedup Key, Fetch Attempt).
 
 ## 주석
 
@@ -58,6 +58,20 @@ npm workspaces 모노레포다(ADR-0008). 루트 package.json은 워크스페이
 
 ## 프론트엔드
 
+- `apps/web/src`는 파일 종류(`components/`, `utils/`)가 아니라 기능으로 나눈다. 순위 화면을 고칠 때 컴포넌트·hook·규칙·테스트를 한곳에서 찾기 위해서다.
+
+  | 위치 | 두는 것 |
+  |---|---|
+  | `admin/` | 관리 화면 |
+  | `feed/` | Feed 목록과 묶음, Feed View, 타임라인, 북마크 목록 |
+  | `entry/` | Entry 줄과 상세 패널, 원문·대화, Entry 변경(읽음·북마크) |
+  | `rank/` | 순위표, 모아 보기, 축 나란히, 순위 비교 기준 |
+  | `hooks/` | 특정 기능에 속하지 않는 hook. 한 기능만 쓰는 hook은 그 기능 디렉터리에 둔다 |
+  | `lib/` | 특정 기능에 속하지 않는, 화면을 그리지 않는 함수. 파일 이름은 하는 일로 짓는다 |
+  | `components/ui/` | shadcn 원본 |
+  | `src/` 바로 아래 | 진입점(`main.tsx`, `app.tsx`), API 모듈, 주소 처리, 여러 기능이 함께 쓰는 컴포넌트 |
+
+  hook이나 함수를 어디에 둘지 헷갈리면 "이 기능을 지우면 같이 지워지는가"로 정한다. 지워지면 기능 디렉터리, 남으면 `hooks/`나 `lib/`다.
 - 브라우저의 HTTP 호출과 응답 타입은 프론트엔드의 API 모듈 한 곳에 둔다. 요청 경로는 상대 `/api`를 쓴다.
 - 화면 코드는 `apps/web/tsconfig.json`(bundler 해석)으로, 그 워크스페이스의 설정 파일과 `scripts/`는 `tsconfig.node.json`으로 검사한다. 루트 `npm run typecheck`가 모든 워크스페이스를 돌린다 (ADR-0007).
 - `apps/web/src` 안의 모듈은 `@/` 별칭으로 확장자 없이 import한다(`@/components/ui/button`). 같은 디렉터리의 상대 import는 지금처럼 확장자를 붙인다.
@@ -69,7 +83,7 @@ npm workspaces 모노레포다(ADR-0008). 루트 package.json은 워크스페이
 ### shadcn/ui
 
 - 새 UI 요소가 필요하면 먼저 shadcn 레지스트리에 있는지 확인하고(`npx shadcn@latest view <이름>`) 있으면 `add`로 가져온다. 레지스트리에 있는 것을 화면 코드에서 직접 만들지 않는다.
-- 공통 컴포넌트는 공식 CLI로 받아 `apps/web/src/components/ui/`에 두고, 받은 파일은 고치지 않는다. 이름·주석 규칙도 적용하지 않는다. 화면 전용 컴포넌트는 `apps/web/src/`에 둔다.
+- 공통 컴포넌트는 공식 CLI로 받아 `apps/web/src/components/ui/`에 두고, 받은 파일은 고치지 않는다. 이름·주석 규칙도 적용하지 않는다. 화면 전용 컴포넌트는 위 표의 기능 디렉터리에 둔다.
 - 2026-09부터 레지스트리 파일은 `@/lib/utils`가 아니라 shadcn의 `cn` 패키지를 `import { cn } from "cn"`으로 부른다.
   이 저장소는 Vite·TypeScript 별칭으로 `"cn"`을 `src/lib/class-names.ts`에 연결한다. 그 파일이 DESIGN.md 글자 단계(`text-body-sm` 등)를 등록한 `cn`을 만든다 (ADR-0007).
   `class-names.ts` 안에서는 `"cn"`을 import하지 않는다(자기 자신이 된다). 설정 API는 `cn/config`에서 가져온다.

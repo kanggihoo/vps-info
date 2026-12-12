@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { App } from './app.tsx';
 import { apiClient } from './api-client.ts';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { EntryChangesProvider } from './entry-changes.tsx';
+import { EntryChangesProvider } from '@/entry/entry-changes';
 import { makeEntry, makeFeed, makeRankedEntry as makeComparedEntry, makeSnapshot, trendshiftFeeds, trendshiftGroup } from './test-fixtures.ts';
 
 const WIDE_DETAIL_QUERY = '(min-width: 1024px)';
