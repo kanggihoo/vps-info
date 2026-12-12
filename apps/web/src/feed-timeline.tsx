@@ -58,6 +58,8 @@ export function FeedTimeline({ feed, title = feed.title, groupBar, onReadCursorS
   const [passedExpanded, setPassedExpanded] = useState(false);
   const pendingScrollRef = useRef<PendingScroll | undefined>(undefined);
   const loadingRef = useRef(false);
+  /** 목록을 통째로 바꿀 때마다 커진다. 그전에 보낸 이전·다음 페이지 요청의 늦은 응답을 버리는 데 쓴다. */
+  const listVersionRef = useRef(0);
   const { trackPassedEntries, jumpTo } = useReadCursorTracker(feed.id, scrollAreaRef, openedCursorEntryId, onReadCursorSaved);
 
   // 처음 열 때: 커서 위쪽 맥락 몇 개 + 커서 뒤의 안 읽음.
@@ -97,14 +99,16 @@ export function FeedTimeline({ feed, title = feed.title, groupBar, onReadCursorS
   const loadOlder = useCallback(async () => {
     if (loadingRef.current || !entries?.length) return;
     loadingRef.current = true;
+    const listVersion = listVersionRef.current;
     try {
       const older = await apiClient.listEntriesBefore(feed.id, entries[0].id, PAGE_SIZE);
+      if (listVersion !== listVersionRef.current) return;
       pendingScrollRef.current = { kind: 'keep-position-after-prepend', previousScrollHeight: scrollAreaRef.current?.scrollHeight ?? 0 };
       setEntries((current) => [...older, ...(current ?? [])]);
       setHasOlder(older.length === PAGE_SIZE);
     } catch (error) {
       console.error(error);
-      setLoadFailed(true);
+      if (listVersion === listVersionRef.current) setLoadFailed(true);
     } finally {
       loadingRef.current = false;
     }
@@ -113,13 +117,15 @@ export function FeedTimeline({ feed, title = feed.title, groupBar, onReadCursorS
   const loadNewer = useCallback(async () => {
     if (loadingRef.current || !entries?.length) return;
     loadingRef.current = true;
+    const listVersion = listVersionRef.current;
     try {
       const newer = await apiClient.listEntriesAfter(feed.id, entries[entries.length - 1].id, PAGE_SIZE);
+      if (listVersion !== listVersionRef.current) return;
       setEntries((current) => [...(current ?? []), ...newer]);
       setHasNewer(newer.length === PAGE_SIZE);
     } catch (error) {
       console.error(error);
-      setLoadFailed(true);
+      if (listVersion === listVersionRef.current) setLoadFailed(true);
     } finally {
       loadingRef.current = false;
     }
@@ -130,6 +136,7 @@ export function FeedTimeline({ feed, title = feed.title, groupBar, onReadCursorS
     if (!feed.latestEntryId) return;
     jumpTo(feed.latestEntryId);
     const latest = await apiClient.listEntriesBefore(feed.id, feed.latestEntryId + 1, PAGE_SIZE);
+    listVersionRef.current += 1;
     pendingScrollRef.current = { kind: 'to-bottom' };
     setEntries(latest);
     setFirstUnreadEntryId(undefined);
@@ -164,7 +171,7 @@ export function FeedTimeline({ feed, title = feed.title, groupBar, onReadCursorS
       />
       {groupBar}
       {loadFailed ? (
-        <LoadError message="Entry를 불러오지 못했습니다." onRetry={() => { setLoadFailed(false); setEntries(undefined); setLoadAttempt((attempt) => attempt + 1); }} />
+        <LoadError message="Entry를 불러오지 못했습니다." onRetry={() => { listVersionRef.current += 1; setLoadFailed(false); setEntries(undefined); setLoadAttempt((attempt) => attempt + 1); }} />
       ) : !entries ? (
         <EntryListSkeleton />
       ) : entries.length === 0 ? (

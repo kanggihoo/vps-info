@@ -47,7 +47,7 @@ const EntryChangesContext = createContext<EntryChanges | undefined>(undefined);
 
 /** 앱 전체를 감싼다. */
 export function EntryChangesProvider({ children }: { children: ReactNode }) {
-  const [changesById, setChangesById] = useState<ReadonlyMap<number, EntryChange>>(new Map());
+  const [changesById, setChangesById] = useState<ReadonlyMap<number, Partial<EntryChange>>>(new Map());
   const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(new Set());
   // 진행 중 guard는 클릭이 연달아 올 때 state 갱신을 기다리지 않고 바로 막아야 해서 ref로도 든다.
   const pendingKeysRef = useRef(new Set<string>());
@@ -62,12 +62,9 @@ export function EntryChangesProvider({ children }: { children: ReactNode }) {
     [changesById],
   );
 
+  // 바뀐 필드만 모은다. 나머지 필드까지 담으면 나중에 서버가 준 새 값(자동 번역 등)을 예전 값으로 가린다.
   const applyChange = useCallback((entry: EntryView, change: Partial<EntryChange>) => {
-    setChangesById((current) => {
-      const { openedAt, bookmarkedAt, translatedTitle, translatedSummary, extra } = entry;
-      const previous = current.get(entry.id) ?? { openedAt, bookmarkedAt, translatedTitle, translatedSummary, extra };
-      return new Map(current).set(entry.id, { ...previous, ...change });
-    });
+    setChangesById((current) => new Map(current).set(entry.id, { ...current.get(entry.id), ...change }));
   }, []);
 
   const runExclusive = useCallback(async (kind: PendingKind, entryId: number, save: () => Promise<void>): Promise<boolean> => {

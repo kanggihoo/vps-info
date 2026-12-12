@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { EntryView, FeedSummary } from '@trendboda/api-types';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -68,6 +68,17 @@ function makeEntries(firstId: number, count: number): EntryView[] {
   return Array.from({ length: count }, (_, index) => makeEntry(firstId + index));
 }
 
+/** 화면에 놓인 순서대로 Entry id와, 구분선·안 읽음 점이 붙은 Entry id. */
+function readList() {
+  const rows = [...document.querySelectorAll<HTMLElement>('[data-entry-id]')];
+  const idsWhere = (matches: (row: HTMLElement) => boolean) => rows.filter(matches).map((row) => Number(row.dataset.entryId));
+  return {
+    entryIds: idsWhere(() => true),
+    dividerIds: idsWhere((row) => row.querySelector('[data-unread-divider]') !== null),
+    unreadIds: idsWhere((row) => within(row).queryByText('안 읽음') !== null),
+  };
+}
+
 function renderTimeline(props: Partial<FeedSummary> = {}, onReadCursorSaved = vi.fn()) {
   return render(
     <TooltipProvider>
@@ -109,6 +120,7 @@ describe('FeedTimeline 처음 불러오기', () => {
 
     await screen.findByText('글 1');
     expect(screen.getByText('여기부터 새 글')).toBeTruthy();
+    expect(readList()).toEqual({ entryIds: [1, 2], dividerIds: [1], unreadIds: [1, 2] });
     expect(listEntriesAfter).toHaveBeenCalledExactlyOnceWith(feed.id, 0, 50);
     expect(listEntriesBefore).not.toHaveBeenCalled();
   });
@@ -164,6 +176,7 @@ describe('FeedTimeline 위아래로 더 불러오기', () => {
 
     await screen.findByText('글 1');
     expect(apiClient.listEntriesBefore).toHaveBeenLastCalledWith(feed.id, 11, 50);
+    expect(readList()).toEqual({ entryIds: makeEntries(1, 22).map((entry) => entry.id), dividerIds: [21], unreadIds: [21, 22] });
   });
 
   it('표식이 화면 밖으로 나갔다는 알림에는 불러오지 않는다', async () => {
@@ -213,6 +226,7 @@ describe('FeedTimeline 위아래로 더 불러오기', () => {
 
     await screen.findByText('글 52');
     expect(apiClient.listEntriesAfter).toHaveBeenLastCalledWith(feed.id, 50, 50);
+    expect(readList().entryIds).toEqual(makeEntries(1, 52).map((entry) => entry.id));
     expect(screen.getByText(/마지막 Entry입니다/)).toBeTruthy();
   });
 
@@ -278,12 +292,60 @@ describe('FeedTimeline 모두 읽음 버튼', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('누르기 전에 보낸 다음 페이지 요청이 나중에 끝나도 바뀐 목록에 붙이지 않는다', async () => {
+    let finishNewer: (entries: EntryView[]) => void = () => {};
+    vi.spyOn(apiClient, 'listEntriesAfter')
+      .mockResolvedValueOnce(makeEntries(1, 50))
+      .mockReturnValueOnce(new Promise((resolve) => { finishNewer = resolve; }));
+    vi.spyOn(apiClient, 'listEntriesBefore').mockResolvedValue(makeEntries(21, 50));
+    vi.spyOn(apiClient, 'moveReadCursor').mockResolvedValue({ readCursorEntryId: 70 });
+    renderTimeline({ unreadCount: 70, latestEntryId: 70 });
+    await screen.findByText('글 50');
+    await reportVisibility(true);
+
+    await userEvent.click(screen.getByRole('button', { name: '모두 읽음' }));
+    await screen.findByText('글 70');
+    await act(async () => finishNewer(makeEntries(51, 20)));
+
+    expect(readList().entryIds).toEqual(makeEntries(21, 50).map((entry) => entry.id));
+  });
+
   it('안 읽음이 없으면 버튼을 보이지 않는다', async () => {
     vi.spyOn(apiClient, 'listEntriesAfter').mockResolvedValue(makeEntries(1, 2));
     renderTimeline({ unreadCount: 0, latestEntryId: 2 });
 
     await screen.findByText('글 1');
     expect(screen.queryByRole('button', { name: '모두 읽음' })).toBeNull();
+  });
+});
+
+describe('FeedTimeline Read Cursor', () => {
+  it('Entry를 펼치면 Read Cursor를 그 Entry로 옮긴다', async () => {
+    vi.spyOn(apiClient, 'listEntriesAfter').mockResolvedValue(makeEntries(1, 3));
+    const moveReadCursor = vi.spyOn(apiClient, 'moveReadCursor').mockResolvedValue({ readCursorEntryId: 2 });
+    renderTimeline();
+
+    await userEvent.click(await screen.findByRole('link', { name: '글 2' }));
+
+    expect(moveReadCursor).toHaveBeenCalledExactlyOnceWith(feed.id, 2);
+  });
+
+  it('스크롤로 위쪽 밖으로 나간 Entry까지 Read Cursor를 옮기고, 화면을 떠날 때 저장한다', async () => {
+    vi.spyOn(apiClient, 'listEntriesAfter').mockResolvedValue(makeEntries(1, 3));
+    const moveReadCursor = vi.spyOn(apiClient, 'moveReadCursor').mockResolvedValue({ readCursorEntryId: 2 });
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { callback(0); return 1; });
+    const { unmount } = renderTimeline();
+    const firstRow = (await screen.findByText('글 1')).closest('[data-entry-id]')!;
+    // 1과 2는 스크롤 영역의 위쪽 끝(0)보다 위로 지나갔고, 3은 아직 보인다.
+    const bottoms: Record<string, number> = { 1: -80, 2: -10, 3: 60 };
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return new DOMRect(0, 0, 0, bottoms[(this as HTMLElement).dataset.entryId ?? ''] ?? 0);
+    });
+
+    fireEvent.scroll(firstRow.parentElement!);
+    unmount();
+
+    expect(moveReadCursor).toHaveBeenCalledExactlyOnceWith(feed.id, 2);
   });
 });
 

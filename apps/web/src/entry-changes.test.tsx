@@ -106,6 +106,15 @@ describe('useEntryChanges', () => {
       expect(markOpened).toHaveBeenCalledExactlyOnceWith(7);
     });
 
+    it('연 뒤에 서버가 새로 준 번역을 예전 값으로 가리지 않는다', () => {
+      vi.spyOn(apiClient, 'markOpened').mockResolvedValue(undefined);
+      const { result } = renderChanges();
+
+      act(() => { result.current.markOpened(entry); });
+
+      expect(result.current.withChanges({ ...entry, translatedTitle: '자동 번역' })).toMatchObject({ translatedTitle: '자동 번역', openedAt: expect.any(String) });
+    });
+
     it('이미 연 Entry는 서버에 보내지 않는다', () => {
       const markOpened = vi.spyOn(apiClient, 'markOpened').mockResolvedValue(undefined);
       const { result } = renderChanges();

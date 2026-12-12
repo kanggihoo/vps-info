@@ -35,11 +35,16 @@ export function useReadCursorTracker(
     window.clearTimeout(saveTimerRef.current);
     const entryId = passedEntryIdRef.current;
     if (entryId <= savedEntryIdRef.current) return;
+    const previousEntryId = savedEntryIdRef.current;
     savedEntryIdRef.current = entryId;
     apiClient
       .moveReadCursor(feedId, entryId)
       .then(() => onSavedRef.current())
-      .catch(console.error);
+      .catch((error: unknown) => {
+        console.error(error);
+        // 저장하지 못한 위치를 다음 기회(스크롤, `모두 읽음`, 화면 이동)에 다시 보낼 수 있게 되돌린다.
+        if (savedEntryIdRef.current === entryId) savedEntryIdRef.current = previousEntryId;
+      });
   }, [feedId]);
 
   useEffect(() => {
