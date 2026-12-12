@@ -1,14 +1,14 @@
 /**
- * Feed 단위 API: Feed 목록, Feed Group 목록, Feed의 Entry 조회, Read Cursor 이동, Ranked Feed의 순위표.
+ * Feed 단위 API: Feed 목록, Feed Group 목록, Feed의 Entry 조회, Read Cursor 이동, Ranked Feed의 순위표와 본 기록.
  */
 import { and, asc, desc, eq, exists, gt, lt, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
-import type { EntryView, FeedGroupView, FeedSummary, MoveReadCursorRequest, RankSnapshotView } from '@trendboda/api-types';
+import type { EntryView, FeedGroupView, FeedSummary, MoveReadCursorRequest, RankSnapshotView, RecordRankViewRequest } from '@trendboda/api-types';
 import { database } from '../db/database-client.ts';
 import { entry, entryTranslation, feed } from '../db/schema.ts';
 import { feedDefinitions, feedGroupDefinitions, feedKind, findFeedDefinition } from '../feed-definitions.ts';
 import { entryViewColumns, toEntryView, translationJoin } from './entry-view.ts';
-import { loadRankSnapshotView, rankSnapshotNewCount } from './rank-snapshot-view.ts';
+import { loadRankSnapshotView, rankSnapshotNewCount, recordRankView } from './rank-snapshot-view.ts';
 
 /** 한 번에 돌려주는 Entry 수의 기본값과 상한. */
 const DEFAULT_ENTRY_PAGE_SIZE = 50;
@@ -38,7 +38,7 @@ export async function registerFeedRoutes(server: FastifyInstance): Promise<void>
         // ponytail: Feed마다 하위 쿼리 두 번. Feed가 수백 개가 되면 한 번의 GROUP BY로 바꾼다.
         unreadCount: sql<number>`(select count(*)::int from entry as candidate where candidate.feed_id = "feed"."id" and candidate.id > coalesce("feed"."read_cursor_entry_id", 0))`,
         latestEntryId: sql<number | null>`(select max(candidate.id)::int from entry as candidate where candidate.feed_id = "feed"."id")`,
-        // 최신 Rank Snapshot에서 그 수집 때 처음 발견한 Entry 수(ADR-0009). Stream Feed는 Snapshot이 없어서 0이다.
+        // 마지막으로 본 순위표 뒤에 새로 들어온 Entry 수(ADR-0022).
         rankSnapshotNewCount,
       })
       .from(feed);
@@ -111,7 +111,7 @@ export async function registerFeedRoutes(server: FastifyInstance): Promise<void>
     },
   );
 
-  /** Ranked Feed의 최신 Rank Snapshot을 직전과 비교해 돌려준다(ADR-0009). 선언되지 않았거나 Stream Feed면 404다. */
+  /** Ranked Feed의 최신 Rank Snapshot을 지난번에 본 것과 비교해 돌려준다(ADR-0022). 선언되지 않았거나 Stream Feed면 404다. */
   server.get<{ Params: { feedId: string } }>(
     '/api/feeds/:feedId/rank-snapshot',
     { schema: { params: feedIdParamsSchema } },
@@ -120,6 +120,24 @@ export async function registerFeedRoutes(server: FastifyInstance): Promise<void>
       const definition = findFeedDefinition(feedId);
       if (!definition || feedKind(definition) !== 'ranked') return reply.code(404).send({ message: 'Ranked Feed가 아닙니다' });
       return loadRankSnapshotView(feedId);
+    },
+  );
+
+  /** 사용자가 순위표를 본 것을 기록한다(ADR-0022). Ranked Feed가 아니거나 그 Feed의 Snapshot이 아니면 404다. */
+  server.put<{ Params: { feedId: string }; Body: RecordRankViewRequest }>(
+    '/api/feeds/:feedId/rank-view',
+    {
+      schema: {
+        params: feedIdParamsSchema,
+        body: { type: 'object', required: ['snapshotId'], properties: { snapshotId: { type: 'integer', minimum: 1 } } },
+      },
+    },
+    async (request, reply) => {
+      const { feedId } = request.params;
+      const definition = findFeedDefinition(feedId);
+      const recorded = definition && feedKind(definition) === 'ranked' && await recordRankView(feedId, request.body.snapshotId);
+      if (!recorded) return reply.code(404).send({ message: '해당 Ranked Feed의 순위표가 아닙니다' });
+      return reply.code(204).send();
     },
   );
 

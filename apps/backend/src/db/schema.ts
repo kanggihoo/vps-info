@@ -167,6 +167,29 @@ export const rankSnapshot = pgTable(
 );
 
 /**
+ * Ranked Feed마다 한 행인 읽기 상태(ADR-0022). 순위표를 사용자가 마지막으로 본 Snapshot과, 변동을 비교할 기준 Snapshot(Rank Baseline)을 둔다.
+ * Snapshot은 그것을 만든 Fetch Attempt의 id로 가리킨다. 가리키던 Snapshot이 지워지면 행도 지워져 처음 보는 순위표처럼 직전 Snapshot과 비교한다.
+ */
+export const rankView = pgTable(
+  'rank_view',
+  {
+    feedId: text('feed_id').primaryKey().references(() => feed.id, { onDelete: 'cascade' }),
+    /** 마지막으로 본 Snapshot. 커지기만 한다. */
+    viewedAttemptId: bigint('viewed_attempt_id', { mode: 'number' }).notNull().references(() => fetchAttempt.id, { onDelete: 'cascade' }),
+    /** 그 Snapshot을 마지막으로 본 시각. */
+    viewedAt: timestamp('viewed_at', { withTimezone: true }).notNull(),
+    /** 그보다 먼저 봤던 Snapshot. 하나만 봤으면 비어 있다. */
+    baselineAttemptId: bigint('baseline_attempt_id', { mode: 'number' }).references(() => fetchAttempt.id, { onDelete: 'cascade' }),
+    /** 기준 Snapshot을 마지막으로 본 시각. */
+    baselineViewedAt: timestamp('baseline_viewed_at', { withTimezone: true }),
+  },
+  (table) => [
+    check('rank_view_baseline_check', sql`(${table.baselineAttemptId} is null) = (${table.baselineViewedAt} is null)`),
+    check('rank_view_baseline_older_check', sql`${table.baselineAttemptId} < ${table.viewedAttemptId}`),
+  ],
+);
+
+/**
  * 외부 워커가 적재한 불변 브리핑 스냅샷(`briefing.daily`, `briefing.last30days`).
  * `idempotency_key`로 재전송 중복을 막고, 실패 시 덮어쓰지 않고 직전 스냅샷을 유지한다.
  */

@@ -44,8 +44,10 @@ function makeRankedEntry(id: number, rank: number, title: string): RankedEntryVi
 }
 
 const snapshot: RankSnapshotView = {
+  snapshotId: 1,
   takenAt: '2026-11-18T01:00:00.000Z',
   previousTakenAt: null,
+  previousViewedAt: null,
   entries: [makeRankedEntry(1, 1, '첫 번째 글'), makeRankedEntry(2, 2, '두 번째 글')],
   droppedEntries: [],
 };
