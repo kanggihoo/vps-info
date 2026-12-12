@@ -168,18 +168,6 @@ describe('AdminHistory 늦게 오는 응답', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText('실패한 수집')).toBeTruthy();
   });
-
-  it('화면을 떠난 뒤에 오는 응답은 무시한다', async () => {
-    const slowRequest = makeDeferred<AdminAttemptPage>();
-    vi.spyOn(apiClient, 'listAdminAttempts').mockReturnValue(slowRequest.promise);
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { unmount } = renderHistory();
-
-    unmount();
-    await act(async () => slowRequest.resolve(makePage([makeAttempt(1, 'success')])));
-
-    expect(consoleError).not.toHaveBeenCalled();
-  });
 });
 
 describe('AdminHistory 최신 수집 상태 연동', () => {

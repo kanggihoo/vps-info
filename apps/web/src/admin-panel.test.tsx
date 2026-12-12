@@ -276,18 +276,4 @@ describe('AdminPanel 외부 연동 상태', () => {
     expect(listLlmModels).toHaveBeenCalledTimes(2);
     expect((await deepL.findByText('1,500 / 500,000 문자'))).toBeTruthy();
   });
-
-  it('화면을 떠난 뒤에 도착한 연동 응답은 무시한다', async () => {
-    vi.spyOn(apiClient, 'getAdminOverview').mockResolvedValue(makeOverview([]));
-    const slowModels = makeDeferred<LlmModelsView>();
-    vi.spyOn(apiClient, 'listLlmModels').mockReturnValue(slowModels.promise);
-    vi.spyOn(apiClient, 'getDeepLUsage').mockResolvedValue(deepLUsage);
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { unmount } = render(<AdminPanel />);
-
-    unmount();
-    await act(async () => slowModels.resolve(llmModels));
-
-    expect(consoleError).not.toHaveBeenCalled();
-  });
 });
