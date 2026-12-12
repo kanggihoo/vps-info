@@ -275,10 +275,6 @@ components:
 
 화면(`apps/web`)을 만들거나 고칠 때 따르는 디자인 기준이다. Google Stitch로 새 화면을 생성할 때도 이 문서를 그대로 넣는다.
 
-> **2026-12-12: 구현 전인 화면이 들어 있다.** Feed View([ADR-0021](../../docs/adr/0021-feed-view-with-layout-per-reading-style.md))와
-> Rank Baseline([ADR-0022](../../docs/adr/0022-compare-rank-with-last-viewed-snapshot.md))에 맞춰 Layout과 Components를 먼저 고쳤다.
-> 코드는 아직 Stream·Ranked 두 구역과 Entry 카드 목록이다. 이 차이는 문서가 오래된 것이 아니므로 새 화면은 이 문서를 따른다. 구현이 끝나면 이 안내를 지운다.
-
 ## Overview
 
 조용하고 밀도 있는 읽기 도구. 장식보다 **훑는 속도**와 **안 읽음 위치를 잃지 않는 것**이 우선이다.
@@ -384,7 +380,7 @@ components:
 - **Group 행** (`feed-nav-group`): Feed Group 한 줄(ADR-0010). Feed 행과 같은 모양이다. Stream Feed의 Group은 묶인 Feed의 안 읽음 합계 배지를, Ranked Feed의 Group은 새것 점을 오른쪽 끝에 둔다.
   묶인 Feed가 실패 중이면 가장 큰 연속 실패 수를 경고로 보이고, 툴팁에 실패한 Feed를 한 줄씩 적는다.
 - **새것 점** (`rank-new-dot`): 8px 민트 원(`bg-brand`), 스크린 리더용 글자 "새로 진입 있음". 마지막으로 본 뒤 NEW가 생긴 Ranked Feed에 찍고, 비교표를 열면 사라진다. 한 번도 열지 않은 순위표에는 찍지 않는다(ADR-0022).
-- **Feed Group 탭 줄** (`feed-group-bar`): 읽을거리와 모집에서 Group에 든 Feed를 볼 때 본문 위에 붙는 줄. 아래쪽 1px `border`, 안쪽은 읽기 칼럼 폭.
+- **Feed Group 탭 줄** (`feed-group-bar`): 읽을거리와 모집에서 Group에 든 Feed를 볼 때 본문 위에 붙는 줄. 아래쪽 1px `border`, 목록 칸의 폭을 다 쓴다.
   첫 번째 축(기간, 구역)은 알약 탭(`rounded-full px-3 py-1.5`)이고 선택은 `sidebar-accent` 바탕이다. 탭 글자 옆에 그 Feed의 안 읽음 배지.
   나머지 축은 오른쪽 끝의 알약 모양 기본 `<select>`(1px `input` 테두리)이고, 선택지 글자에 안 읽음 수를 붙인다. 모바일에서는 탭과 드롭다운이 줄을 바꿔 44px 높이가 된다.
 - **안 읽음 배지** (`badge-unread`): 민트 알약 + 검정 Mono 숫자. 0이면 그리지 않는다.
@@ -427,8 +423,8 @@ components:
 - **Bookmark 토글** (`bookmark-toggle`): 32px 원형 탭 영역(모바일 44px). 꺼짐은 `subtle-foreground` 외곽선 별, 켜짐은 `brand-ink` 채운 별. 목록에서 꺼진 별은 줄에 마우스나 포커스가 있을 때만 보이고, hover가 없는 기기에서는 늘 보인다.
 - **선택된 Entry 줄** (`entry-row-selected`): 펼친 Entry의 줄. `sidebar-accent` 바탕. 선택을 민트로 칠하지 않는다. 줄 전체가 눌리는 링크이고, Bookmark와 메타 줄 링크는 그 위에 올린다. 읽을거리, 순위, 모집이 같다.
 - **펼친 Entry** (`entry-panel`): 위쪽 도구줄(아래 1px `border`) + `ScrollArea` 본문. 본문은 읽기 칼럼 폭, `px-4 py-6`(데스크톱 `px-8`).
-  - 도구줄: ghost 아이콘 버튼(`rounded-full`, 18px 아이콘) + `Tooltip`. 오른쪽 끝에 Bookmark(`Star`) · 원문 읽기(`BookOpenText`, 지원하지 않는 Feed에서는 숨기지 않고 흐리게 두어 6개 위치를 고정) · 복사(`Copy`) · 번역(`Languages`) · 대화(`Bot`) · 원문 열기(`ExternalLink`). 왼쪽 끝에 이전·다음 Entry(`ChevronUp`·`ChevronDown`)를 두고 순위에서는 `3 / 100`처럼 위치를 적는다(읽을거리와 모집은 목록을 나눠 불러와 전체 수를 모르므로 적지 않는다). 오른쪽 맨 끝에 닫기(`X`). 좁은 화면에서는 이전·다음 대신 뒤로(`ArrowLeft`). 켜진 상태는 `accent` 바탕, 켜진 Bookmark만 `brand-ink`.
-  - 머리: Ranked Feed에서 열었으면 순위와 변동 표시 → 제목(`panel-title`) → 번역 중이면 원제목(`body-sm` `muted-foreground`) → 메타 줄(Feed 이름 `foreground` + Entry 메타) → Ranked Feed면 수치 표 → `Separator`.
+  - 도구줄: ghost 아이콘 버튼(`rounded-full`, 18px 아이콘) + `Tooltip`. 오른쪽 끝에 Bookmark(`Star`) · 원문 읽기(`BookOpenText`, 지원하지 않는 Feed에서는 숨기지 않고 흐리게 두어 6개 위치를 고정) · 복사(`Copy`) · 번역(`Languages`) · 대화(`Bot`) · 원문 열기(`ExternalLink`). 왼쪽 끝에 이전·다음 Entry(`ChevronUp`·`ChevronDown`)를 두고 순위에서는 `3 / 100`처럼 위치를 적는다(640px 미만에서는 도구가 넘치지 않게 뺀다. 읽을거리와 모집은 목록을 나눠 불러와 전체 수를 모르므로 적지 않는다). 오른쪽 맨 끝에 닫기(`X`). 좁은 화면에서는 이전·다음 대신 뒤로(`ArrowLeft`). 켜진 상태는 `accent` 바탕, 켜진 Bookmark만 `brand-ink`.
+  - 머리: Ranked Feed에서 열었으면 순위와 변동 표시 → 제목(`panel-title`) → 번역 중이면 원제목(`body-sm` `muted-foreground`) → 메타 줄(Feed 이름 `foreground` + Entry 메타) → Ranked Feed면 수치 표. 수치 표가 없으면 `Separator`를 둔다.
   - 수치 표: 순위, 대표 수치, 댓글 등을 줄로, `지금` · `지난번` · `변화`를 열로 둔다. 기준이 직전 수집이면 `지난번` 대신 `직전`이라고 적는다. 기준에 없던 Entry는 `지금`만 보인다.
   - 본문: 요약(`body-sm`) 또는 원문 본문. 원문을 가져오는 동안은 줄 모양 `Skeleton`, 실패하면 `Alert`(destructive)에 이유와 원문 링크.
   - 원문 본문 (`reader-body`): typography 플러그인 `prose prose-sm`. 색은 `index.css`에서 토큰으로 바꿔 쓴다. 이 칸에 한해 플러그인의 제목·목록 크기를 쓴다(토큰에 없는 글자 크기 금지의 예외). 링크는 `foreground` 밑줄.
@@ -472,7 +468,7 @@ components:
 ### Motion
 
 - 상태 전환(hover 바탕, 선택, Bookmark 켜짐)은 `transition-colors duration-150 ease-out`.
-- 768px 미만의 Feed 목록이 열리고 닫힐 때만 `opacity`, 200ms `cubic-bezier(0.2, 0.8, 0.2, 1)`.
+- 768px 미만의 Feed 목록이 열릴 때만 `opacity`, 200ms. 닫을 때는 고른 화면이 바로 보여야 하므로 움직이지 않는다.
 - `motion-reduce:transition-none`으로 `prefers-reduced-motion`을 따른다.
 
 ### Copy & Terminology

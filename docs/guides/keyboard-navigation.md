@@ -3,8 +3,6 @@
 2026-10-02 인터뷰에서 합의하고 구현한 동작을 정리한다. 2026-12-12에 Feed View([ADR-0021](../adr/0021-feed-view-with-layout-per-reading-style.md))에 맞춰 키를 더했다.
 Feed Navigation Order 저장은 [ADR-0016](../adr/0016-persist-feed-navigation-order.md), 화면 모양은 [DESIGN.md](../../apps/web/DESIGN.md)를 따른다.
 
-> `Shift+1`~`Shift+4`, `J`, `K`, `Escape`, `?`와 Feed View별 동작은 **아직 구현 전**이다. 구현이 끝나면 이 안내를 지운다.
-
 ## 고정 단축키
 
 | 키 | 동작 |
@@ -24,7 +22,7 @@ Feed Navigation Order 저장은 [ADR-0016](../adr/0016-persist-feed-navigation-o
 | `?` | 단축키 목록 열기 |
 
 화면에 표시하는 영문 키는 대문자로 표기하지만 Shift를 누를 필요는 없다.
-숫자 키는 Shift를 구분한다. `1`은 패널 이동이고 `Shift+1`은 Feed View 전환이다. 지금 `use-reading-panels.ts`의 `PANEL_KEYS`는 `event.code`만 보고 Shift를 확인하지 않아 `Shift+1`도 `1`로 처리하므로, 전환 키를 넣을 때 함께 고친다.
+숫자 키는 Shift를 구분한다. `1`은 패널 이동이고 `Shift+1`은 Feed View 전환이다(`use-reading-panels.ts`의 `PANEL_KEYS`와 `VIEW_KEYS`).
 영문 키는 물리 키 위치인 `KeyboardEvent.code`를 기준으로 인식하여 한영 전환 상태와 무관하게 같은 키를 쓴다.
 
 - 단축키는 앱의 읽기 패널 내부에 포커스가 있을 때만 동작한다.
@@ -121,7 +119,7 @@ Feed 순서 변경 기준은 768px이고, 상세가 목록을 덮는 기준은 1
 
 ## 구현 경계
 
-- 패널 포커스·좁은 화면의 상세 숨김·숫자·방향·도구 키 처리는 `apps/web/src/use-reading-panels.ts`의 `useReadingPanels` 한 곳이 맡고, `App`은 반환값을 화면에 연결만 한다. 패널은 `data-reading-panel`, 이동 항목은 `data-navigation-item`, 도구 버튼은 `data-tool-code`를 단다.
+- 패널 포커스·좁은 화면의 상세 숨김·숫자·방향·도구 키 처리는 `apps/web/src/use-reading-panels.ts`의 `useReadingPanels` 한 곳이 맡고, `App`은 반환값을 화면에 연결만 한다. 패널은 `data-reading-panel`, 이동 항목은 `data-navigation-item`, 도구 버튼은 `data-tool-code`, 전환 줄의 칸은 `data-view-tab`, 나란히 놓인 카드나 칸은 `data-navigation-column`을 단다. 화면의 단축키 목록은 `keyboard-help.tsx`에 있으므로 키를 바꾸면 함께 고친다.
 - 키 이벤트와 포커스 이동은 브라우저의 keydown과 focus()로 처리한다. 고정 키를 위해 DB·서버 API나 새 단축키 패키지는 추가하지 않는다.
 - 도구 버튼 클릭과 단축키가 기존 동작 함수, 지원 여부, 실행 중 조건을 공유한다.
 - 순서 저장만 ADR-0016의 조회·수정 API를 사용한다.

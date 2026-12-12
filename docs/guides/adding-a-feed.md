@@ -15,7 +15,7 @@
   일시정지한 Feed는 자동 수집·재시도에서 제외하지만 수동 요청은 허용한다(ADR-0017).
 - Feed 하나를 한 번 수집하는 것을 **Fetch Attempt**라 하고, 성공이든 실패든 `fetch_attempt`에 한 행이 남는다.
 - Feed는 **Stream Feed**(새 글이 쌓이는 목록, 기본)와 **Ranked Feed**(정보원이 매기는 순위표) 둘 중 하나다(ADR-0009).
-  Ranked Feed는 수집할 때마다 순위표를 `rank_snapshot`에 남기고, 화면은 사용자가 지난번에 본 순위표와 비교한 변동으로 보여 준다(ADR-0022, 구현 전에는 직전 수집과 비교한다).
+  Ranked Feed는 수집할 때마다 순위표를 `rank_snapshot`에 남기고, 화면은 사용자가 지난번에 본 순위표와 비교한 변동으로 보여 준다(ADR-0022).
 
 그림으로 보려면 [docs/diagrams/](../diagrams/)의 세 다이어그램을 연다.
 
@@ -67,7 +67,7 @@ Handler 안에서 재시도·타임아웃·저장·중복 확인을 직접 구�
 화면은 **카드 종류**에 따라 `extra`·`metrics`에서 정해진 이름의 필드를 꺼내 보여 준다(`apps/web/src/entry-meta.tsx`).
 Feed의 카드 종류는 화면 쪽 표 `apps/web/src/feed-presentation.ts`에 Feed id(또는 Feed Group id)로 적는다. 적지 않으면 글 카드다.
 
-카드 종류는 Feed가 어느 **Feed View**에 놓일지도 정한다(ADR-0021, 화면은 아직 구현 전). 따로 적는 곳은 없다.
+카드 종류는 Feed가 어느 **Feed View**에 놓일지도 정한다(ADR-0021). 따로 적는 곳은 없다.
 
 | 선언 | Feed View |
 |---|---|
@@ -88,7 +88,7 @@ Feed의 카드 종류는 화면 쪽 표 `apps/web/src/feed-presentation.ts`에 F
 
 Stream Feed는 `extra`와 `metrics`가 합쳐진 처음 값을, Ranked Feed 순위표는 최신 Snapshot의 `metrics`를 보여 준다.
 순위표의 대표 수치와 그 변화는 저장소 카드면 `starsGained`, 나머지는 `score`로 계산한다.
-HelloGitHub 순위는 `starsGained`가 없어 `clicks`를 써야 하는데, 지금 `feed-presentation.ts`의 `changeMetricKey`는 모든 저장소 카드에 `starsGained`를 돌려준다. 비교표(ADR-0021)를 만들 때 고친다.
+그 수치를 주지 않는 정보원은 `feed-presentation.ts`의 규칙에 `changeMetricKey`를 적는다. HelloGitHub 순위는 `starsGained`가 없어 `clicks`를 쓴다.
 두 곳 중 어디에 넣을지 헷갈리면 "다음 수집 때 값이 바뀌는가"로 정한다. 표에 없는 필드를 화면에 보이려면 `entry-meta.tsx`를 고친다.
 
 ## 3. 어떤 경우인가
@@ -157,7 +157,7 @@ export const feedDefinitions: FeedDefinition[] = [
 
 변형(주간·월간, 언어별) 하나마다 Feed를 따로 선언하고, 화면에서는 Feed Group으로 한 줄에 묶는다(ADR-0010).
 
-1. `feedGroupDefinitions`에 Group과 축을 선언한다. Stream Feed의 Group은 첫 번째 축이 가운데 위쪽 탭, 나머지 축이 드롭다운이 된다. Ranked Feed의 Group은 모든 축이 비교표 위의 선택 줄이 된다(ADR-0021, 구현 전에는 Stream과 같다). `values` 순서가 탭·선택지 순서다.
+1. `feedGroupDefinitions`에 Group과 축을 선언한다. Stream Feed의 Group은 첫 번째 축이 가운데 위쪽 탭, 나머지 축이 드롭다운이 된다. Ranked Feed의 Group은 모든 축이 비교표 위의 선택 줄이 된다(ADR-0021). `values` 순서가 탭·선택지 순서다.
 2. 각 Feed 선언에 `group: { id: '<Group id>', variant: { <축 key>: '<값>' } }`을 넣는다. 모든 축의 값을 빠짐없이 적는다.
 3. 한 Group의 Feed는 종류(`kind`)가 같아야 한다. `feed-definitions.test.ts`가 축·값·종류가 어긋나면 실패한다.
 4. Bookmark 목록처럼 Feed 이름이 따로 보이는 곳이 있으므로 `title`에는 변형까지 적는다(`Trendshift 주간 · Python`).
@@ -192,7 +192,7 @@ RSS나 API가 몇 년 치 글·모델 전체를 매번 준다면(OpenAI News, Op
 - 정보원이 준 목록 순서가 그대로 Rank다. Handler는 순서를 바꾸지 않는다(점수로 다시 정렬하지 않는다).
 - 개수가 정해져 있는 정보원(Trendshift 25개 등)도 `rankLimit`은 적는다. 코어가 그 개수로 자를 뿐이다.
 - 끝난 기간의 확정 목록(지난주 인기 논문 등)은 순위가 바뀌지 않으므로 Stream Feed로 둔다.
-- Ranked Feed에는 Read Cursor가 없다. 왼쪽 목록에는 안 읽음 수 대신 새것 점을 찍는다(ADR-0021·0022, 구현 전에는 최신 Snapshot의 NEW 수가 뜬다).
+- Ranked Feed에는 Read Cursor가 없다. 왼쪽 목록에는 안 읽음 수 대신 새것 점을 찍는다(ADR-0021·0022).
 
 수집기가 시작할 때 DB에 없는 Feed만 `feed` 테이블에 넣는다(`insertMissingFeeds`). 그래서 DB 작업이 필요 없다.
 막 추가한 Feed의 `next_run_at`은 "지금"이라서 수집기가 곧바로 첫 수집을 한다.
