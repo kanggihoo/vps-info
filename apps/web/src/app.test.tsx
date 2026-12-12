@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { FeedSummary, FeedTitledEntryView, RankedEntryView, RankSnapshotView } from '@trendboda/api-types';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,16 +7,17 @@ import { App } from './app.tsx';
 import { apiClient } from './api-client.ts';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { EntryChangesProvider } from './entry-changes.tsx';
+import { makeEntry, makeFeed, makeRankedEntry as makeComparedEntry, makeSnapshot, trendshiftFeeds, trendshiftGroup } from './test-fixtures.ts';
 
 const WIDE_DETAIL_QUERY = '(min-width: 1024px)';
 
-/** 화면 너비를 테스트가 바꿀 수 있는 matchMedia. 1024px 이상(`lg`)과 768px 이상(`md`)만 구분한다. */
+/** 화면 너비를 테스트가 바꿀 수 있는 matchMedia. 1024px 이상(`lg`)과 그보다 좁은 기준만 구분한다. */
 function stubViewportWidth(initialWide: boolean) {
   let wide = initialWide;
   const listeners = new Set<() => void>();
   vi.stubGlobal('matchMedia', (query: string) => ({
     get matches() {
-      return query === WIDE_DETAIL_QUERY ? wide : query === '(min-width: 768px)';
+      return query === WIDE_DETAIL_QUERY ? wide : true;
     },
     media: query,
     addEventListener: (_type: string, listener: () => void) => { if (query === WIDE_DETAIL_QUERY) listeners.add(listener); },
@@ -78,6 +79,8 @@ function stubApi() {
   vi.spyOn(apiClient, 'listFeedGroups').mockResolvedValue([]);
   vi.spyOn(apiClient, 'getFeedNavigationOrder').mockResolvedValue({ stream: [], ranked: [{ kind: 'feed', id: feed.id }] });
   vi.spyOn(apiClient, 'listLlmModels').mockResolvedValue({ engines: [] });
+  vi.spyOn(apiClient, 'listBookmarks').mockResolvedValue([]);
+  vi.spyOn(apiClient, 'recordRankView').mockResolvedValue(undefined);
   vi.spyOn(apiClient, 'getRankSnapshot').mockResolvedValue(snapshot);
   vi.spyOn(apiClient, 'markOpened').mockResolvedValue(undefined);
   vi.spyOn(apiClient, 'setBookmarked').mockResolvedValue(undefined);
@@ -322,5 +325,186 @@ describe('App 키보드 단축키', () => {
     unmount();
 
     expect(removeEventListener).toHaveBeenCalledWith('keydown', keydownRegistration?.[1]);
+  });
+});
+
+describe('App Feed View', () => {
+  const streamFeeds = [
+    makeFeed({ id: 'geeknews', title: 'GeekNews', unreadCount: 2, latestEntryId: 102 }),
+    makeFeed({ id: 'openai-news', title: 'OpenAI News', unreadCount: 3, consecutiveFailures: 1 }),
+    makeFeed({ id: 'jumpit-backend', title: '점핏', unreadCount: 4, consecutiveFailures: 2 }),
+  ];
+
+  beforeEach(() => {
+    window.location.hash = '';
+    vi.stubGlobal('IntersectionObserver', class { observe = vi.fn(); disconnect = vi.fn(); });
+    vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn(); });
+    vi.spyOn(apiClient, 'listFeeds').mockResolvedValue([...trendshiftFeeds, ...streamFeeds]);
+    vi.spyOn(apiClient, 'listFeedGroups').mockResolvedValue([trendshiftGroup]);
+    vi.spyOn(apiClient, 'getFeedNavigationOrder').mockResolvedValue({ stream: [], ranked: [] });
+    vi.spyOn(apiClient, 'moveReadCursor').mockResolvedValue({ readCursorEntryId: 101 });
+    vi.spyOn(apiClient, 'listEntriesAfter').mockImplementation(async (feedId) => (feedId === 'geeknews' ? [makeEntry(101), makeEntry(102)] : []));
+    vi.spyOn(apiClient, 'listBookmarks').mockResolvedValue([{ ...makeEntry(300, { title: '저장한 글', bookmarkedAt: '2026-12-12T00:00:00.000Z' }), feedTitle: 'GeekNews' }]);
+    vi.spyOn(apiClient, 'getRankSnapshot').mockImplementation(async (feedId) => {
+      const firstId = trendshiftFeeds.findIndex((candidate) => candidate.id === feedId) * 10 + 1;
+      const entries = [0, 1].map((index) => makeComparedEntry(firstId + index, index + 1, { title: `${feedId} ${index + 1}위 저장소`, url: `https://github.com/repository-${index + 1}`, metrics: { starsGained: 100 } }));
+      return makeSnapshot(entries, { snapshotId: firstId });
+    });
+  });
+
+  const switcher = () => screen.getByRole('group', { name: '화면 전환' });
+  const tab = (name: string) => [...switcher().querySelectorAll('a')].find((link) => link.textContent?.startsWith(name))!;
+
+  it('주소가 없으면 읽을거리의 첫 줄을 열고, 고른 Feed View의 줄과 안 읽음 합계만 보인다', async () => {
+    stubViewportWidth(true);
+    renderApp();
+    await screen.findByRole('link', { name: '글 101' });
+
+    expect(tab('읽을거리').getAttribute('aria-current')).toBe('true');
+    expect(tab('읽을거리').textContent).toContain('5개 안 읽음');
+    expect(tab('모집').textContent).toContain('4개 안 읽음');
+    expect(tab('순위').textContent).toContain('새로 진입 있음');
+    expect(tab('Bookmark').textContent).toContain('1개');
+    expect(screen.getByRole('link', { name: /OpenAI News/ })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /점핏/ })).toBeNull();
+    // 다른 Feed View의 실패까지 합친 수를 관리 줄에서 알린다.
+    expect(screen.getByRole('link', { name: /^관리/ }).textContent).toContain('2곳');
+  });
+
+  it('다른 Feed View에 다녀오면 보던 목록과 펼친 Entry로 돌아오고 목록을 다시 받지 않는다', async () => {
+    stubViewportWidth(true);
+    renderApp();
+    await screen.findByRole('link', { name: '글 101' });
+    await openEntry('글 101');
+
+    await userEvent.click(tab('순위'));
+    expect(await screen.findByRole('heading', { name: '모아 보기' })).toBeTruthy();
+    expect(window.location.hash).toBe('#/rankings');
+    expect(document.querySelector('[data-reading-panel="detail"]')).toBeNull();
+    // 순위에서 Feed를 골라도 숨겨 둔 읽을거리 목록은 새로 열리지 않는다.
+    await userEvent.click(document.querySelector('[data-navigation-item="group:trendshift"]')!);
+    await screen.findByRole('link', { name: 'trendshift-weekly 1위 저장소' });
+
+    await userEvent.click(tab('읽을거리'));
+    await waitFor(() => expect(window.location.hash).toBe('#/feeds/geeknews/entries/101'));
+    expect(await screen.findByRole('heading', { name: '글 101' })).toBeTruthy();
+    expect(apiClient.listEntriesAfter).toHaveBeenCalledTimes(1);
+    expect(apiClient.markOpened).toHaveBeenCalledExactlyOnceWith(101);
+  });
+
+  it('이미 보고 있는 Feed를 사이드바에서 다시 고르면 목록을 새로 연다', async () => {
+    stubViewportWidth(true);
+    renderApp();
+    await screen.findByRole('link', { name: '글 101' });
+
+    await userEvent.click(screen.getByRole('link', { name: /^GeekNews/ }));
+
+    await waitFor(() => expect(apiClient.listEntriesAfter).toHaveBeenCalledTimes(2));
+    expect(window.location.hash).toBe('#/feeds/geeknews');
+  });
+
+  it('Shift+숫자로 전환하면 그 Feed View의 고른 줄에 포커스한다', async () => {
+    stubViewportWidth(true);
+    renderApp();
+    (await screen.findByRole('link', { name: '글 101' })).focus();
+
+    fireEvent.keyDown(document.activeElement!, { code: 'Digit2', key: '@', shiftKey: true });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('link', { name: '모아 보기' })));
+
+    fireEvent.keyDown(document.activeElement!, { code: 'Digit4', key: '$', shiftKey: true });
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('전체1'));
+    expect(screen.getByRole('link', { name: '저장한 글' }).getAttribute('href')).toBe('#/bookmarks/entries/300');
+  });
+
+  it('모아 보기는 본 것으로 기록하지 않고, 카드에서 고른 변형을 사이드바와 함께 기억한다', async () => {
+    stubViewportWidth(true);
+    window.location.hash = '#/rankings';
+    renderApp();
+    await screen.findByRole('link', { name: 'trendshift-weekly 1위 저장소' });
+    expect(apiClient.recordRankView).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: /월간/ }));
+
+    expect(await screen.findByRole('link', { name: 'trendshift-monthly 1위 저장소' })).toBeTruthy();
+    const links = screen.getAllByRole('link', { name: /^Trendshift/ });
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['#/feeds/trendshift-monthly', '#/feeds/trendshift-monthly']);
+  });
+
+  it('모아 보기에서 Entry를 골라도 보던 화면에 머물고 순위 정보를 함께 펼친다', async () => {
+    stubViewportWidth(true);
+    window.location.hash = '#/rankings';
+    renderApp();
+    await userEvent.click(await screen.findByRole('link', { name: 'trendshift-weekly 2위 저장소' }));
+
+    await waitFor(() => expect(window.location.hash).toBe('#/rankings/entries/2'));
+    expect(await screen.findByRole('table')).toBeTruthy();
+    expect(screen.getByText('2 / 2')).toBeTruthy();
+
+    await userEvent.keyboard('k');
+    await waitFor(() => expect(window.location.hash).toBe('#/rankings/entries/1'));
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(window.location.hash).toBe('#/rankings'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('link', { name: 'trendshift-weekly 1위 저장소' })));
+  });
+
+  it('축을 고르면 값마다 칸을 나란히 놓고, Entry를 펼치면 그 칸만 남긴다', async () => {
+    stubViewportWidth(true);
+    window.location.hash = '#/feeds/trendshift-weekly';
+    renderApp();
+    await screen.findByRole('link', { name: 'trendshift-weekly 1위 저장소' });
+    await waitFor(() => expect(apiClient.recordRankView).toHaveBeenCalledWith('trendshift-weekly', 1));
+
+    await userEvent.click(screen.getByRole('link', { name: '기간 나란히' }));
+    const monthlyLink = await screen.findByRole('link', { name: 'trendshift-monthly 1위 저장소' });
+    expect(window.location.hash).toBe('#/feeds/trendshift-weekly?view=period');
+    expect(screen.queryByRole('group', { name: '기간' })).toBeNull();
+
+    // 한 칸의 항목을 가리키면 다른 칸의 같은 항목도 표시한다.
+    const weeklyRow = screen.getByRole('link', { name: 'trendshift-weekly 1위 저장소' }).closest('li')!;
+    expect(weeklyRow.classList.contains('bg-accent')).toBe(false);
+    await userEvent.hover(monthlyLink);
+    expect(weeklyRow.classList.contains('bg-accent')).toBe(true);
+
+    await userEvent.click(monthlyLink);
+    await waitFor(() => expect(window.location.hash).toBe('#/feeds/trendshift-monthly/entries/11?view=period'));
+    expect(screen.queryByRole('link', { name: 'trendshift-weekly 1위 저장소' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'trendshift-monthly 1위 저장소' })).toBeTruthy();
+  });
+
+  it('? 키로 단축키 목록을 열고, 닫으면 보던 줄로 포커스가 돌아온다', async () => {
+    stubViewportWidth(true);
+    renderApp();
+    const firstLink = await screen.findByRole('link', { name: '글 101' });
+    firstLink.focus();
+
+    fireEvent.keyDown(firstLink, { code: 'Slash', key: '?', shiftKey: true });
+    expect((await screen.findByRole('dialog')).textContent).toContain('다음·이전 Entry 열기');
+
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(firstLink);
+  });
+
+  it('없는 Feed면 안내하고 마지막으로 보던 Feed View의 목록을 지킨다', async () => {
+    stubViewportWidth(true);
+    window.location.hash = '#/feeds/removed-feed';
+    renderApp();
+
+    expect(await screen.findByText(/없는 Feed입니다/)).toBeTruthy();
+    expect(tab('읽을거리').getAttribute('href')).toBe('#/feeds/geeknews');
+  });
+
+  it('768px 미만에서는 Feed 목록을 버튼으로 열고, 줄을 고르면 닫는다', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    renderApp();
+    await screen.findByRole('link', { name: '글 101' });
+    expect(screen.queryByRole('link', { name: /^OpenAI News/ })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Feed 목록 열기' }));
+    await userEvent.click(screen.getByRole('link', { name: /^OpenAI News/ }));
+
+    expect(screen.getByRole('button', { name: 'Feed 목록 열기' })).toBeTruthy();
+    await waitFor(() => expect(window.location.hash).toBe('#/feeds/openai-news'));
+    expect(await screen.findByText(/아직 수집된 Entry가 없습니다/)).toBeTruthy();
   });
 });

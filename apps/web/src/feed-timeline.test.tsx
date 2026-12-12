@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import type { EntryView, FeedSummary } from '@trendboda/api-types';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { apiClient } from './api-client.ts';
 import { EntryChangesProvider } from './entry-changes.tsx';
 import { FeedTimeline } from './feed-timeline.tsx';
@@ -69,15 +70,17 @@ function makeEntries(firstId: number, count: number): EntryView[] {
 
 function renderTimeline(props: Partial<FeedSummary> = {}, onReadCursorSaved = vi.fn()) {
   return render(
-    <EntryChangesProvider>
-      <FeedTimeline
-        feed={{ ...feed, ...props }}
-        onReadCursorSaved={onReadCursorSaved}
-        selectedEntryId={undefined}
-        makeEntryHref={(entryId) => `#${entryId}`}
-        onSelectEntry={() => {}}
-      />
-    </EntryChangesProvider>,
+    <TooltipProvider>
+      <EntryChangesProvider>
+        <FeedTimeline
+          feed={{ ...feed, ...props }}
+          onReadCursorSaved={onReadCursorSaved}
+          selectedEntryId={undefined}
+          makeEntryHref={(entryId) => `#${entryId}`}
+          onSelectEntry={() => {}}
+        />
+      </EntryChangesProvider>
+    </TooltipProvider>,
   );
 }
 
@@ -235,7 +238,7 @@ describe('FeedTimeline 위아래로 더 불러오기', () => {
   });
 });
 
-describe('FeedTimeline 안 읽음 버튼', () => {
+describe('FeedTimeline 모두 읽음 버튼', () => {
   const unreadFeed = { unreadCount: 3, latestEntryId: 9, readCursorEntryId: null };
 
   it('누르면 Read Cursor를 마지막 Entry로 옮기고 가장 최근 Entry들로 목록을 바꾼다', async () => {
@@ -246,7 +249,7 @@ describe('FeedTimeline 안 읽음 버튼', () => {
     renderTimeline(unreadFeed, onReadCursorSaved);
     await screen.findByText('글 1');
 
-    await userEvent.click(screen.getByRole('button', { name: /안 읽음/ }));
+    await userEvent.click(screen.getByRole('button', { name: '모두 읽음' }));
 
     await screen.findByText('글 9');
     expect(moveReadCursor).toHaveBeenCalledExactlyOnceWith(feed.id, 9);
@@ -263,7 +266,7 @@ describe('FeedTimeline 안 읽음 버튼', () => {
     renderTimeline(unreadFeed);
     await screen.findByText('글 1');
 
-    await userEvent.click(screen.getByRole('button', { name: /안 읽음/ }));
+    await userEvent.click(screen.getByRole('button', { name: '모두 읽음' }));
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('Entry를 불러오지 못했습니다.');
@@ -280,6 +283,22 @@ describe('FeedTimeline 안 읽음 버튼', () => {
     renderTimeline({ unreadCount: 0, latestEntryId: 2 });
 
     await screen.findByText('글 1');
-    expect(screen.queryByRole('button', { name: /안 읽음/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: '모두 읽음' })).toBeNull();
+  });
+});
+
+describe('FeedTimeline 지나간 Entry', () => {
+  it('이미 지나간 Entry의 요약은 접어 두고 버튼으로 펼친다', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn(); });
+    vi.spyOn(apiClient, 'listEntriesBefore').mockResolvedValue([{ ...makeEntry(1), summary: '지나간 요약' }]);
+    vi.spyOn(apiClient, 'listEntriesAfter').mockResolvedValue([{ ...makeEntry(2), summary: '새 요약' }]);
+    renderTimeline({ readCursorEntryId: 1, unreadCount: 1 });
+    await screen.findByText('새 요약');
+    expect(screen.queryByText('지나간 요약')).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: '지나간 글의 요약 펼치기' }));
+
+    expect(screen.getByText('지나간 요약')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '지나간 글의 요약 접기' }).getAttribute('aria-pressed')).toBe('true');
   });
 });

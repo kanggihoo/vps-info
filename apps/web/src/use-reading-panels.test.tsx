@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useReadingPanels } from './use-reading-panels.ts';
 
@@ -26,7 +27,7 @@ type FixtureProps = { selectedEntryId?: number; selectedFeedId?: string; toolDis
 
 /** 세 패널만 있는 작은 화면. 훅이 읽는 DOM 규약(data-*)을 그대로 지킨다. */
 function Fixture({ selectedEntryId, selectedFeedId = 'feed-a', toolDisabled = false }: FixtureProps) {
-  const { rootRef, onFocusCapture, detailHidden, entriesInert, revealDetail, cancelFocusRequest } = useReadingPanels({ selectedEntryId, selectedFeedId });
+  const { rootRef, onFocusCapture, detailHidden, entriesInert, revealDetail, returnToEntries } = useReadingPanels({ selectedEntryId, selectedFeedId });
   return (
     <div ref={rootRef} onFocusCapture={onFocusCapture}>
       <section aria-label="Feed 목록" data-reading-panel="feeds" tabIndex={-1}>
@@ -38,7 +39,7 @@ function Fixture({ selectedEntryId, selectedFeedId = 'feed-a', toolDisabled = fa
         <a href="#entry-2" data-navigation-item="entry:2">글 2</a>
         <a href="#entry-3" data-navigation-item="entry:3">글 3</a>
         <button type="button" onClick={revealDetail}>글 열기</button>
-        <button type="button" onClick={cancelFocusRequest}>닫기</button>
+        <button type="button" onClick={returnToEntries}>닫기</button>
       </section>
       {selectedEntryId !== undefined && (
         <section aria-label="펼친 Entry" data-reading-panel="detail" tabIndex={-1} hidden={detailHidden} inert={detailHidden}>
@@ -176,7 +177,7 @@ describe('useReadingPanels 좁은 화면의 펼친 Entry 숨김', () => {
     expect(document.activeElement).toBe(panel('펼친 Entry'));
   });
 
-  it('cancelFocusRequest를 부르면 예약된 포커스 이동이 취소된다', async () => {
+  it('returnToEntries를 부르면 예약된 포커스 이동이 취소된다', async () => {
     stubViewportWidth(false);
     const { rerender } = render(<Fixture />);
     const open = screen.getByRole('button', { name: '글 열기' });
@@ -366,5 +367,172 @@ describe('useReadingPanels 단축키를 처리하지 않는 경우', () => {
     unmount();
 
     expect(removeEventListener).toHaveBeenCalledWith('keydown', keydownRegistration?.[1]);
+  });
+});
+
+/** Entry를 주소 대신 상태로 여는 화면. 목록은 한 줄로 세우거나 두 칸으로 나눈다. */
+function SteppingFixture({ initialEntryId, columns = [['1', '2', '3']], dividerBefore, ...options }: { initialEntryId?: number; columns?: string[][]; dividerBefore?: string } & Pick<Parameters<typeof useReadingPanels>[0], 'onSwitchView' | 'onShowHelp' | 'feedList'>) {
+  const [selectedEntryId, setSelectedEntryId] = useState(initialEntryId);
+  const { rootRef, onFocusCapture, entriesInert, returnToEntries } = useReadingPanels({
+    selectedEntryId,
+    selectedFeedId: 'feed-a',
+    onCloseDetail: () => { returnToEntries(); setSelectedEntryId(undefined); },
+    ...options,
+  });
+  return (
+    <div ref={rootRef} onFocusCapture={onFocusCapture}>
+      <section aria-label="Feed 목록" data-reading-panel="feeds" tabIndex={-1}>
+        <a href="#tab" data-view-tab="reading" aria-current="true">읽을거리 칸</a>
+        <a href="#feed-1" data-navigation-item="feed:1">피드 1</a>
+      </section>
+      <section aria-label="Entry 목록" data-reading-panel="entries" tabIndex={-1} inert={entriesInert}>
+        {columns.map((ids) => (
+          <div key={ids[0]} data-navigation-column={columns.length > 1 ? '' : undefined}>
+            {ids.map((id) => (
+              <div key={id}>
+                {id === dividerBefore && <p data-unread-divider>여기부터 새 글</p>}
+                <a href={`#entry-${id}`} data-navigation-item={`entry:${id}`} aria-current={Number(id) === selectedEntryId ? 'true' : undefined} onClick={() => setSelectedEntryId(Number(id))}>{`글 ${id}`}</a>
+              </div>
+            ))}
+          </div>
+        ))}
+      </section>
+      {selectedEntryId !== undefined && (
+        <section aria-label="펼친 Entry" data-reading-panel="detail" tabIndex={-1}>
+          글 {selectedEntryId} 본문
+          <textarea aria-label="대화 입력" />
+        </section>
+      )}
+    </div>
+  );
+}
+
+describe('useReadingPanels Entry 이어서 열기', () => {
+  const opened = () => screen.queryByLabelText('펼친 Entry')?.textContent ?? null;
+
+  it('J는 다음, K는 이전 Entry를 열고 양 끝에서 멈춘다', async () => {
+    stubViewportWidth(true);
+    render(<SteppingFixture initialEntryId={2} />);
+    panel('펼친 Entry').focus();
+
+    await userEvent.keyboard('j');
+    expect(opened()).toBe('글 3 본문');
+    await userEvent.keyboard('j');
+    expect(opened()).toBe('글 3 본문');
+    await userEvent.keyboard('kkk');
+    expect(opened()).toBe('글 1 본문');
+  });
+
+  it('누르고 있는 동안에는 한 번만 연다', () => {
+    stubViewportWidth(true);
+    render(<SteppingFixture initialEntryId={1} />);
+    panel('펼친 Entry').focus();
+
+    expect(fireEvent.keyDown(panel('펼친 Entry'), { code: 'KeyJ', key: 'j', repeat: true })).toBe(false);
+    expect(opened()).toBe('글 1 본문');
+  });
+
+  it('펼친 Entry가 없으면 포커스한 줄, "여기부터 새 글" 다음 줄, 첫 줄 차례로 연다', async () => {
+    stubViewportWidth(true);
+    const { unmount } = render(<SteppingFixture dividerBefore="2" />);
+    link('글 3').focus();
+    await userEvent.keyboard('j');
+    expect(opened()).toBe('글 3 본문');
+    unmount();
+
+    const second = render(<SteppingFixture dividerBefore="2" />);
+    link('피드 1').focus();
+    await userEvent.keyboard('j');
+    expect(opened()).toBe('글 2 본문');
+    second.unmount();
+
+    render(<SteppingFixture />);
+    link('피드 1').focus();
+    await userEvent.keyboard('j');
+    expect(opened()).toBe('글 1 본문');
+  });
+
+  it('나란히 놓인 칸에서는 펼친 Entry가 있는 칸 안에서만 움직이고, 좌우 화살표로 옆 칸에 간다', async () => {
+    stubViewportWidth(true);
+    render(<SteppingFixture initialEntryId={2} columns={[['1', '2'], ['3']]} />);
+    link('글 2').focus();
+
+    await userEvent.keyboard('j');
+    expect(opened()).toBe('글 2 본문');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(link('글 2'));
+    await userEvent.keyboard('{ArrowRight}');
+    expect(document.activeElement).toBe(link('글 3'));
+    await userEvent.keyboard('{ArrowRight}');
+    expect(document.activeElement).toBe(link('글 3'));
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(document.activeElement).toBe(link('글 1'));
+  });
+});
+
+describe('useReadingPanels Escape', () => {
+  it('펼친 Entry를 닫고 목록의 그 줄로 포커스를 돌린다', async () => {
+    stubViewportWidth(true);
+    render(<SteppingFixture initialEntryId={2} />);
+    panel('펼친 Entry').focus();
+
+    await userEvent.keyboard('{Escape}');
+
+    expect(screen.queryByLabelText('펼친 Entry')).toBeNull();
+    expect(document.activeElement).toBe(link('글 2'));
+  });
+
+  it('대화 입력창에서는 닫지 않고 펼친 Entry로 나온다. 한글 조합 중에는 아무것도 하지 않는다', async () => {
+    stubViewportWidth(true);
+    render(<SteppingFixture initialEntryId={2} />);
+    const input = screen.getByLabelText('대화 입력');
+    input.focus();
+
+    fireEvent.keyDown(input, { key: 'Escape', code: 'Escape', isComposing: true });
+    expect(document.activeElement).toBe(input);
+
+    await userEvent.keyboard('{Escape}');
+    expect(document.activeElement).toBe(panel('펼친 Entry'));
+  });
+
+  it('좁은 화면에서 Feed 목록이 열려 있으면 목록만 닫는다', async () => {
+    stubViewportWidth(true);
+    const setOpen = vi.fn();
+    render(<SteppingFixture initialEntryId={2} feedList={{ open: true, setOpen }} />);
+    link('피드 1').focus();
+
+    await userEvent.keyboard('{Escape}');
+
+    expect(setOpen).toHaveBeenCalledExactlyOnceWith(false);
+    expect(screen.getByLabelText('펼친 Entry')).toBeTruthy();
+  });
+});
+
+describe('useReadingPanels 화면 전환과 도움말', () => {
+  it('Shift+숫자는 패널 이동 대신 화면을 바꾸고, ?는 단축키 목록을 연다', () => {
+    stubViewportWidth(true);
+    const onSwitchView = vi.fn();
+    const onShowHelp = vi.fn();
+    render(<SteppingFixture onSwitchView={onSwitchView} onShowHelp={onShowHelp} />);
+    link('글 1').focus();
+
+    fireEvent.keyDown(link('글 1'), { code: 'Digit4', key: '$', shiftKey: true });
+    fireEvent.keyDown(link('글 1'), { code: 'Digit4', key: '$', shiftKey: true, repeat: true });
+    fireEvent.keyDown(link('글 1'), { code: 'Slash', key: '?', shiftKey: true });
+
+    expect(onSwitchView).toHaveBeenCalledExactlyOnceWith(3);
+    expect(onShowHelp).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(link('글 1'));
+  });
+
+  it('좁은 화면에서 1번 키는 닫힌 Feed 목록을 연다', async () => {
+    stubViewportWidth(true);
+    const setOpen = vi.fn();
+    render(<SteppingFixture feedList={{ open: false, setOpen }} />);
+    link('글 1').focus();
+
+    await userEvent.keyboard('1');
+
+    expect(setOpen).toHaveBeenCalledExactlyOnceWith(true);
   });
 });

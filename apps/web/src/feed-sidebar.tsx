@@ -1,31 +1,41 @@
 /**
- * 왼쪽 Feed 목록. Stream과 Ranked 두 구역으로 나누고, Feed Group은 한 줄로 보인다(ADR-0010).
- * Feed 줄에는 안 읽음 수(Ranked Feed는 NEW 수)를, Group 줄에는 새로 볼 것이 있다는 점만 보여 준다. 연속 실패는 경고로 알린다.
- * 아래쪽에 대화 엔진·모델 드롭다운(ADR-0015)과 Bookmark를, 위쪽 모서리에 테마 토글을 둔다. 768px 미만에서는 위쪽 가로 탭 줄이 되고, 그 줄 안에서만 가로로 스크롤한다(DESIGN.md).
+ * 왼쪽 사이드바(ADR-0021). 맨 위 전환 줄에서 읽을거리·순위·모집·Bookmark를 고르고, 그 아래에는 고른 화면의 줄만 보인다.
+ * Feed 줄에는 안 읽음 수(순위는 새것 점)를 보이고, 연속 실패는 경고로 알린다. Feed Group은 한 줄이다(ADR-0010).
+ * 아래쪽에 대화 엔진·모델 드롭다운(ADR-0015)과 관리 링크를 둔다. 768px 미만에서는 목록 버튼과 전환 줄만 화면 위에 남고, 목록은 버튼을 누르면 화면을 덮으며 열린다(DESIGN.md).
  */
-import { GripVertical, Moon, Settings, Star, Sun, TriangleAlert } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { GripVertical, Keyboard, Layers, LayoutGrid, Menu, Moon, Settings, Sun, TriangleAlert, X } from 'lucide-react';
+import { type MouseEvent, type ReactNode, useState } from 'react';
 import { closestCenter, DndContext, DragOverlay, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import type { FeedKind, LlmModelsView, FeedNavigationOrder } from '@trendboda/api-types';
+import type { LlmModelsView, FeedNavigationOrder } from '@trendboda/api-types';
 import { Button } from '@/components/ui/button';
+import { Kbd } from '@/components/ui/kbd';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from 'cn';
-import { FeedCountBadge } from './feed-count-badge.tsx';
+import { NewDot, UnreadBadge } from './feed-count-badge.tsx';
 import { LlmChoiceSelect } from './llm-choice-select.tsx';
-import { hasSomethingNew, pickRowFeed, sidebarRowItem, sidebarRowKey, type SidebarRow, type SidebarSection } from './feed-group.ts';
+import { hasNewRank, pickRowFeed, rowFeeds, rowTitle, sidebarRowItem, sidebarRowKey, sumUnread, type SidebarRow, type SidebarSection } from './feed-group.ts';
+import { type FeedView, mergeViewOrder, rowFeedView, VIEW_TABS, VIEW_TITLES, type ViewTab } from './feed-view.ts';
+import { FeedViewSwitcher, VIEW_ICONS, type ViewSummary } from './feed-view-switcher.tsx';
 import { makeScreenHash, type Screen } from './screen-route.ts';
 import { useColorTheme } from './use-color-theme.ts';
-import { useMediaQuery } from './use-media-query.ts';
+import type { FeedListToggle } from './use-reading-panels.ts';
 import type { LlmChoice } from './use-llm-choice.ts';
 
 const nextRunFormatter = new Intl.DateTimeFormat('ko', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-/** 구역 머리글. 도메인 용어 그대로 쓴다(CONTEXT.md). */
-const SECTION_TITLES: Record<FeedKind, string> = { stream: 'Stream', ranked: 'Ranked' };
+/** 사이드바의 링크를 눌렀을 때 할 일. */
+type FollowLink = (event: MouseEvent<HTMLAnchorElement>) => void;
 
 type FeedSidebarProps = {
+  /** Feed 종류별 줄 전부. 이 가운데 고른 화면의 줄만 보인다. */
   sections: SidebarSection[];
+  views: Record<ViewTab, ViewSummary>;
+  activeTab: ViewTab;
+  /** Feed View마다 Bookmark 수. */
+  bookmarkCounts: Record<FeedView, number>;
+  /** 좁은 화면에서 여닫는 목록. 넓은 화면이면 늘 보이므로 비운다. */
+  feedList: FeedListToggle | undefined;
   orderReady: boolean;
   saving: boolean;
   failed: boolean;
@@ -36,13 +46,25 @@ type FeedSidebarProps = {
   llmModels: LlmModelsView | undefined;
   llmChoice: LlmChoice | undefined;
   onChooseLlm: (choice: LlmChoice) => void;
+  onShowKeyboardHelp: () => void;
+  /** Feed 줄을 눌렀을 때. 이미 보고 있는 Feed여도 새로 연다(ADR-0021). */
+  onOpenFeed: (href: string) => void;
 };
 
-export function FeedSidebar({ sections, orderReady, saving, failed, statusMessage, onRetryOrder, onSaveOrder, screen, llmModels, llmChoice, onChooseLlm }: FeedSidebarProps) {
-  const { colorTheme, toggleColorTheme } = useColorTheme();
-  const wideSidebar = useMediaQuery('(min-width: 768px)');
-  const canSort = wideSidebar && orderReady && !saving;
+export function FeedSidebar({ sections, views, activeTab, bookmarkCounts, feedList, orderReady, saving, failed, statusMessage, onRetryOrder, onSaveOrder, screen, llmModels, llmChoice, onChooseLlm, onShowKeyboardHelp, onOpenFeed }: FeedSidebarProps) {
+  const canSort = !feedList && orderReady && !saving;
   const selectedFeedId = screen.kind === 'feed' ? screen.feedId : undefined;
+  const allRows = sections.flatMap((section) => section.rows);
+  const rows = allRows.filter((row) => rowFeedView(row) === activeTab);
+  const failingFeedCount = allRows.flatMap(rowFeeds).filter((feed) => feed.consecutiveFailures > 0).length;
+
+  /** 좁은 화면에서는 줄이나 전환 칸을 고르면 목록을 닫는다. 이미 보고 있는 화면을 다시 골라도 닫는다. 새 탭으로 여는 클릭은 그대로 둔다. */
+  const followLink = (event: MouseEvent<HTMLAnchorElement>) => {
+    const link = event.currentTarget;
+    if (!link.hash || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    feedList?.setOpen(false);
+    if (link.matches('[data-navigation-item^="feed:"], [data-navigation-item^="group:"]')) onOpenFeed(link.hash);
+  };
 
   return (
     <nav
@@ -50,87 +72,151 @@ export function FeedSidebar({ sections, orderReady, saving, failed, statusMessag
       tabIndex={-1}
       aria-label="Feed 목록"
       className={cn(
-        // relative: sr-only(absolute) 글자가 페이지 기준으로 놓여 가로 스크롤을 만들지 않게 이 줄 안에 가둔다.
-        'relative flex gap-1 overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring border-b border-sidebar-border bg-sidebar p-2 max-md:[scrollbar-width:none]',
-        'md:flex-col md:gap-0 md:overflow-x-visible md:overflow-y-auto md:border-r md:border-b-0 md:p-3',
+        // relative: sr-only(absolute) 글자와 좁은 화면에서 덮는 목록이 이 줄을 기준으로 놓이게 한다.
+        'relative z-30 flex min-w-0 items-center border-b border-sidebar-border bg-sidebar p-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+        'md:min-h-0 md:flex-col md:items-stretch md:border-r md:border-b-0 md:p-0',
       )}
     >
-      <h1 className="hidden px-3 pt-1 pb-4 text-app-title text-foreground md:block">Trendboda</h1>
-      {sections.map((section) => (
-        <section key={section.kind} className="flex gap-1 md:mb-3 md:flex-col md:gap-0" aria-labelledby={`sidebar-section-${section.kind}`}>
-          <h2 id={`sidebar-section-${section.kind}`} className="sr-only px-3 pt-2 pb-1 text-micro-uppercase text-muted-foreground md:not-sr-only">
-            {SECTION_TITLES[section.kind]}
-          </h2>
-          <SortableSection key={String(wideSidebar)} section={section} selectedFeedId={selectedFeedId} enabled={canSort}
-            onMove={(rows) => {
-              const order: FeedNavigationOrder = { stream: [], ranked: [] };
-              for (const current of sections) order[current.kind] = (current.kind === section.kind ? rows : current.rows).map(sidebarRowItem);
-              onSaveOrder(order);
-            }} />
-        </section>
-      ))}
-      <div className="shrink-0 px-2 text-caption md:mb-2" aria-live="polite" aria-atomic="true">
-        <span className={cn(failed ? 'text-destructive' : 'text-muted-foreground', !failed && !saving && 'sr-only')}>{statusMessage}</span>
-        {failed && <Button variant="outline" size="sm" className="ml-1" onClick={onRetryOrder}>다시 시도</Button>}
-      </div>
-      <div className="flex gap-1 md:mt-auto md:flex-col">
-        <LlmChoiceSelect models={llmModels} choice={llmChoice} onChoose={onChooseLlm} />
-        <SidebarLink href={makeScreenHash({ kind: 'bookmarks' })} selected={screen.kind === 'bookmarks'}>
-          <Star className="size-4 shrink-0" strokeWidth={1.5} aria-hidden />
-          <span className="flex-1 truncate">Bookmark</span>
-        </SidebarLink>
-        <SidebarLink href={makeScreenHash({ kind: 'admin' })} selected={screen.kind === 'admin'}>
-          <Settings className="size-4 shrink-0" strokeWidth={1.5} aria-hidden />
-          <span className="flex-1 truncate">관리</span>
-        </SidebarLink>
-      </div>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        className="shrink-0 rounded-md text-sidebar-foreground max-md:size-11 md:absolute md:top-3 md:right-3"
-        onClick={toggleColorTheme}
-        aria-label={colorTheme === 'dark' ? '라이트 모드로 바꾸기' : '다크 모드로 바꾸기'}
+      {feedList ? (
+        <Button variant="ghost" size="icon" className="size-11 shrink-0 rounded-md text-sidebar-foreground" aria-label={feedList.open ? 'Feed 목록 닫기' : 'Feed 목록 열기'} aria-expanded={feedList.open} onClick={() => feedList.setOpen(!feedList.open)}>
+          {feedList.open ? <X strokeWidth={1.5} /> : <Menu strokeWidth={1.5} />}
+        </Button>
+      ) : (
+        <div className="flex items-center justify-between py-2.5 pr-3 pl-5">
+          <h1 className="text-app-title text-foreground">Trendboda</h1>
+          <ColorThemeToggle />
+        </div>
+      )}
+      <FeedViewSwitcher views={views} activeTab={activeTab} onFollow={followLink} />
+      <div
+        hidden={feedList && !feedList.open}
+        className={cn(
+          feedList ? 'absolute inset-x-0 top-full h-[calc(100dvh-100%)] animate-in border-t border-sidebar-border bg-sidebar duration-200 fade-in motion-reduce:animate-none' : 'min-h-0 flex-1',
+          feedList && !feedList.open ? 'hidden' : 'flex flex-col',
+        )}
       >
-        {colorTheme === 'dark' ? <Sun strokeWidth={1.5} /> : <Moon strokeWidth={1.5} />}
-      </Button>
+        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+          {activeTab === 'bookmarks' ? (
+            <BookmarkRows screen={screen} counts={bookmarkCounts} onFollow={followLink} />
+          ) : (
+            <>
+              {activeTab === 'rankings' && (
+                <>
+                  <SidebarLink data-navigation-item="rankings" href={makeScreenHash({ kind: 'rankings' })} selected={screen.kind === 'rankings'} onClick={followLink}>
+                    <LayoutGrid className="size-4 shrink-0" strokeWidth={1.5} aria-hidden />
+                    <span className="flex-1 truncate">모아 보기</span>
+                  </SidebarLink>
+                  <h2 className="px-3 pt-3 pb-1 text-micro-uppercase text-muted-foreground">정보원</h2>
+                </>
+              )}
+              <SortableRows key={`${activeTab}:${Boolean(feedList)}`} rows={rows} selectedFeedId={selectedFeedId} enabled={canSort} onFollow={followLink}
+                onMove={(movedRows) => {
+                  const order: FeedNavigationOrder = { stream: [], ranked: [] };
+                  const movedKeys = new Set(movedRows.map(sidebarRowKey));
+                  for (const section of sections) order[section.kind] = section.rows.some((row) => movedKeys.has(sidebarRowKey(row))) ? mergeViewOrder(section.rows, movedRows) : section.rows.map(sidebarRowItem);
+                  onSaveOrder(order);
+                }} />
+            </>
+          )}
+          <div className="px-3 py-1 text-caption" aria-live="polite" aria-atomic="true">
+            <span className={cn(failed ? 'text-destructive' : 'text-muted-foreground', !failed && !saving && 'sr-only')}>{statusMessage}</span>
+            {failed && <Button variant="outline" size="sm" className="ml-1" onClick={onRetryOrder}>다시 시도</Button>}
+          </div>
+        </div>
+        <div className="flex shrink-0 flex-col gap-1 border-t border-sidebar-border p-2">
+          <LlmChoiceSelect models={llmModels} choice={llmChoice} onChoose={onChooseLlm} />
+          <SidebarLink href={makeScreenHash({ kind: 'admin' })} selected={screen.kind === 'admin'} onClick={followLink}>
+            <Settings className="size-4 shrink-0" strokeWidth={1.5} aria-hidden />
+            <span className="flex-1 truncate">관리</span>
+            {/* 다른 Feed View의 실패는 목록에 보이지 않으므로 여기서 전체 수를 알린다(ADR-0021). */}
+            {failingFeedCount > 0 && <FailureMark label={`${failingFeedCount}곳`} description=" 수집 실패 중" />}
+          </SidebarLink>
+          {feedList ? (
+            <div className="flex items-center justify-between px-3 text-body-sm text-sidebar-foreground">화면 밝기 <ColorThemeToggle /></div>
+          ) : (
+            <Button variant="ghost" className="justify-start gap-2 rounded-sm px-3 text-body-sm text-sidebar-foreground" aria-keyshortcuts="?" onClick={onShowKeyboardHelp}>
+              <Keyboard className="size-4" strokeWidth={1.5} aria-hidden />
+              <span className="flex-1 text-left">키보드</span>
+              <Kbd>?</Kbd>
+            </Button>
+          )}
+        </div>
+      </div>
     </nav>
   );
 }
 
-/** 각 구역에 독립된 정렬 컨텍스트를 두어 마우스·키보드 모두 구역 밖으로 이동하지 않는다. */
-function SortableSection({ section, selectedFeedId, enabled, onMove }: {
-  section: SidebarSection; selectedFeedId: string | undefined; enabled: boolean; onMove: (rows: SidebarRow[]) => void;
+function ColorThemeToggle() {
+  const { colorTheme, toggleColorTheme } = useColorTheme();
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      className="shrink-0 rounded-md text-sidebar-foreground max-md:size-11"
+      onClick={toggleColorTheme}
+      aria-label={colorTheme === 'dark' ? '라이트 모드로 바꾸기' : '다크 모드로 바꾸기'}
+    >
+      {colorTheme === 'dark' ? <Sun strokeWidth={1.5} /> : <Moon strokeWidth={1.5} />}
+    </Button>
+  );
+}
+
+/** Bookmark 화면의 사이드바 줄: 전체와 Feed View 셋. */
+function BookmarkRows({ screen, counts, onFollow }: { screen: Screen; counts: Record<FeedView, number>; onFollow: FollowLink }) {
+  const feedView = screen.kind === 'bookmarks' ? screen.feedView : undefined;
+  const rows = [undefined, ...VIEW_TABS.filter((tab): tab is FeedView => tab !== 'bookmarks')];
+  return (
+    <ul className="flex flex-col">
+      {rows.map((view) => {
+        const Icon = view ? VIEW_ICONS[view] : Layers;
+        return (
+          <li key={view ?? 'all'} className="flex">
+            <SidebarLink data-navigation-item={`bookmarks:${view ?? 'all'}`} href={makeScreenHash({ kind: 'bookmarks', feedView: view })} selected={screen.kind === 'bookmarks' && feedView === view} onClick={onFollow}>
+              <Icon className="size-4 shrink-0" strokeWidth={1.5} aria-hidden />
+              <span className="flex-1 truncate">{view ? VIEW_TITLES[view] : '전체'}</span>
+              <span className="font-mono text-numeric-badge tabular-nums text-muted-foreground">{view ? counts[view] : counts.reading + counts.rankings + counts.jobs}</span>
+            </SidebarLink>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** 고른 Feed View의 줄만 정렬 컨텍스트에 넣어 마우스·키보드 모두 다른 Feed View로 이동하지 않는다. */
+function SortableRows({ rows, selectedFeedId, enabled, onMove, onFollow }: {
+  rows: SidebarRow[]; selectedFeedId: string | undefined; enabled: boolean; onMove: (rows: SidebarRow[]) => void; onFollow: FollowLink;
 }) {
   const [activeKey, setActiveKey] = useState<string>();
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates, keyboardCodes: {
       start: ['Space', 'Enter'], cancel: ['Escape'], end: ['Space', 'Enter'],
     } }));
-  const activeRow = section.rows.find((row) => sidebarRowKey(row) === activeKey);
+  const activeRow = rows.find((row) => sidebarRowKey(row) === activeKey);
   const name = (key: string | number) => {
-    const row = section.rows.find((candidate) => sidebarRowKey(candidate) === key);
-    return row ? (row.kind === 'feed' ? row.feed.title : row.group.title) : '항목';
+    const row = rows.find((candidate) => sidebarRowKey(candidate) === key);
+    return row ? rowTitle(row) : '항목';
   };
   const finish = ({ active, over }: DragEndEvent) => {
     setActiveKey(undefined);
     if (!enabled || !over || active.id === over.id) return;
-    const from = section.rows.findIndex((row) => sidebarRowKey(row) === active.id);
-    const to = section.rows.findIndex((row) => sidebarRowKey(row) === over.id);
-    if (from >= 0 && to >= 0) onMove(arrayMove(section.rows, from, to));
+    const from = rows.findIndex((row) => sidebarRowKey(row) === active.id);
+    const to = rows.findIndex((row) => sidebarRowKey(row) === over.id);
+    if (from >= 0 && to >= 0) onMove(arrayMove(rows, from, to));
   };
   return <div data-sorting={Boolean(activeKey)}>
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={({ active }) => setActiveKey(String(active.id))}
       onDragCancel={() => setActiveKey(undefined)} onDragEnd={finish}
-      accessibility={{ screenReaderInstructions: { draggable: 'Space 또는 Enter로 이동을 시작합니다. 위·아래 방향키로 같은 구역에서 이동하고 Space 또는 Enter로 저장합니다. Escape로 취소합니다.' },
+      accessibility={{ screenReaderInstructions: { draggable: 'Space 또는 Enter로 이동을 시작합니다. 위·아래 방향키로 이동하고 Space 또는 Enter로 저장합니다. Escape로 취소합니다.' },
         announcements: {
           onDragStart: ({ active }) => `${name(active.id)} 이동을 시작합니다.`,
           onDragOver: ({ active, over }) => over ? `${name(active.id)}을 ${name(over.id)} 위치로 이동합니다.` : undefined,
           onDragEnd: ({ active, over }) => over && active.id !== over.id ? `${name(active.id)} 위치를 저장합니다.` : '순서가 바뀌지 않았습니다.',
           onDragCancel: () => '이동을 취소했습니다.',
         } }}>
-      <SortableContext items={section.rows.map(sidebarRowKey)} strategy={verticalListSortingStrategy}>
-        <ul className="flex gap-1 md:flex-col">
-          {section.rows.map((row) => <SortableRow key={sidebarRowKey(row)} row={row} selectedFeedId={selectedFeedId} enabled={enabled} />)}
+      <SortableContext items={rows.map(sidebarRowKey)} strategy={verticalListSortingStrategy}>
+        <ul className="flex flex-col">
+          {rows.map((row) => <SortableRow key={sidebarRowKey(row)} row={row} selectedFeedId={selectedFeedId} enabled={enabled} onFollow={onFollow} />)}
         </ul>
       </SortableContext>
       <DragOverlay dropAnimation={null}>{activeRow && <div className="rounded-sm border bg-sidebar px-3 py-2 text-body-sm text-foreground">{name(sidebarRowKey(activeRow))}</div>}</DragOverlay>
@@ -139,32 +225,34 @@ function SortableSection({ section, selectedFeedId, enabled, onMove }: {
 }
 
 /** 이름 링크와 이동 손잡이를 나눠, 클릭이 드래그로 바뀌지 않게 한다. */
-function SortableRow({ row, selectedFeedId, enabled }: { row: SidebarRow; selectedFeedId: string | undefined; enabled: boolean }) {
+function SortableRow({ row, selectedFeedId, enabled, onFollow }: { row: SidebarRow; selectedFeedId: string | undefined; enabled: boolean; onFollow: FollowLink }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, isDragging } = useSortable({ id: sidebarRowKey(row), disabled: !enabled, transition: null });
-  const title = row.kind === 'feed' ? row.feed.title : row.group.title;
+  const title = rowTitle(row);
   return <li ref={setNodeRef} className={cn('flex min-w-0 items-center', isDragging && 'opacity-40')}
     style={transform ? { transform: `translate3d(0, ${transform.y}px, 0)` } : undefined}>
     <Button ref={setActivatorNodeRef} variant="ghost" size="icon-sm" className="hidden shrink-0 cursor-grab touch-none rounded-sm aria-disabled:opacity-50 md:inline-flex active:cursor-grabbing"
       {...attributes} {...listeners} data-sort-handle aria-label={`${title} 순서 이동`} aria-disabled={!enabled}>
       <GripVertical className="size-4" strokeWidth={1.5} aria-hidden />
     </Button>
-    <SidebarRowLink row={row} selectedFeedId={selectedFeedId} />
+    <SidebarRowLink row={row} selectedFeedId={selectedFeedId} onFollow={onFollow} />
   </li>;
 }
 
 /** Feed 한 줄 또는 Group 한 줄. 연속 실패가 있으면 줄 전체에 실패한 Feed와 다음 시도 시각 툴팁을 단다. */
-function SidebarRowLink({ row, selectedFeedId }: { row: SidebarRow; selectedFeedId: string | undefined }) {
-  const rowFeeds = row.kind === 'feed' ? [row.feed] : row.feeds;
-  const failingFeeds = rowFeeds.filter((feed) => feed.consecutiveFailures > 0);
+function SidebarRowLink({ row, selectedFeedId, onFollow }: { row: SidebarRow; selectedFeedId: string | undefined; onFollow: FollowLink }) {
+  const feeds = rowFeeds(row);
+  const failingFeeds = feeds.filter((feed) => feed.consecutiveFailures > 0);
   const link = (
     <SidebarLink
       data-navigation-item={sidebarRowKey(row)}
       href={makeScreenHash({ kind: 'feed', feedId: pickRowFeed(row).id })}
-      selected={rowFeeds.some((feed) => feed.id === selectedFeedId)}
+      selected={feeds.some((feed) => feed.id === selectedFeedId)}
+      onClick={onFollow}
     >
-      <span className="flex-1 truncate">{row.kind === 'feed' ? row.feed.title : row.group.title}</span>
-      {failingFeeds.length > 0 && <FailureMark count={Math.max(...failingFeeds.map((feed) => feed.consecutiveFailures))} />}
-      {row.kind === 'feed' ? <FeedCountBadge feed={row.feed} /> : row.feeds.some(hasSomethingNew) && <NewDot />}
+      <span className="flex-1 truncate">{rowTitle(row)}</span>
+      {failingFeeds.length > 0 && <FailureMark label={Math.max(...failingFeeds.map((feed) => feed.consecutiveFailures))} description="회 연속 실패" />}
+      {/* 안 읽음은 합쳐도 뜻이 있지만, 순위의 NEW는 기간이 바뀌면 한꺼번에 늘어 점만 찍는다(ADR-0010, ADR-0021). */}
+      {hasNewRank(feeds) ? <NewDot /> : <UnreadBadge count={sumUnread(feeds)} />}
     </SidebarLink>
   );
   if (failingFeeds.length === 0) return link;
@@ -183,23 +271,13 @@ function SidebarRowLink({ row, selectedFeedId }: { row: SidebarRow; selectedFeed
   );
 }
 
-/** 연속 실패 경고. 바탕 없이 아이콘과 횟수만 둔다. */
-function FailureMark({ count }: { count: number }) {
+/** 연속 실패 경고. 바탕 없이 아이콘과 횟수만 둔다. `description`은 스크린 리더에만 읽힌다. */
+function FailureMark({ label, description }: { label: string | number; description: string }) {
   return (
     <span className="flex shrink-0 items-center gap-0.5">
       <TriangleAlert className="size-3.5 text-warn" strokeWidth={1.5} aria-hidden />
-      <span className="font-mono text-numeric-badge tabular-nums text-warn-ink">{count}</span>
-      <span className="sr-only">회 연속 실패</span>
-    </span>
-  );
-}
-
-/** Group 줄의 "새로 볼 것이 있다" 점. 몇 개인지는 가운데 탭에서 본다(ADR-0010). */
-function NewDot() {
-  return (
-    <span className="flex shrink-0 items-center">
-      <span className="size-2 rounded-full bg-brand" aria-hidden />
-      <span className="sr-only">새로 볼 것 있음</span>
+      <span className="font-mono text-numeric-badge tabular-nums text-warn-ink">{label}</span>
+      <span className="sr-only">{description}</span>
     </span>
   );
 }

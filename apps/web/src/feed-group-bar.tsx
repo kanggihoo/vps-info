@@ -20,7 +20,7 @@ export function FeedGroupBar({ group, feeds, selectedFeed }: FeedGroupBarProps) 
   const [tabAxis, ...filterAxes] = group.axes;
   return (
     <div className="shrink-0 border-b bg-background">
-      <div className="mx-auto flex max-w-[760px] flex-wrap items-center gap-2 px-4 py-2">
+      <div className="flex flex-wrap items-center gap-2 px-4 py-2">
         {tabAxis && (
           <nav aria-label={`${group.title} ${tabAxis.title}`} className="flex flex-wrap gap-1">
             {tabAxis.values.map(({ value, title }) => {

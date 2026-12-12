@@ -5,7 +5,7 @@
  * 펼치면 Opened At을 기록한다(GLOSSARY.md). 원문 읽기는 켤 때마다 서버가 원문을 다시 가져오고, 성공하면 서버가 본문을 저장한다(ADR-0019). 화면은 받은 본문을 보관하지 않는다.
  * Entry가 바뀌면 부모가 `key`로 새로 만들므로 읽기 모드·번역 표시·진행 중인 요청이 모두 초기화된다.
  */
-import { ArrowLeft, BookOpenText, Bot, Check, Copy, ExternalLink, Languages, Star } from 'lucide-react';
+import { ArrowLeft, BookOpenText, Bot, Check, ChevronDown, ChevronUp, Copy, ExternalLink, Languages, Star, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { EntryView, FeedSummary, ReaderFailureReason, ReaderView, TranslationFailureReason } from '@trendboda/api-types';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -22,7 +22,8 @@ import { buildClipboardMarkdown } from './entry-clipboard.ts';
 import { EntryMeta, EntryTags } from './entry-meta.tsx';
 import type { EntrySelection } from './entry-selection.ts';
 import { EmptyMessage, LoadError } from './load-states.tsx';
-import { RankMovementMark } from './rank-table.tsx';
+import { RankMetricsTable } from './rank-metrics-table.tsx';
+import { RankMovementMark } from './rank-movement-mark.tsx';
 import { getFeedPresentation, READER_UNAVAILABLE_MESSAGE } from './feed-presentation.ts';
 import { ReaderMarkdown } from './reader-markdown.tsx';
 import { ToolbarButton } from './toolbar-button.tsx';
@@ -59,15 +60,17 @@ type EntryPanelProps = {
   selection: EntrySelection | undefined;
   /** Feed 이름·카드 종류·읽기 버튼 여부를 정하려고 쓴다. */
   feeds: FeedSummary[];
-  /** 펼친 화면을 닫는다(좁은 화면의 뒤로 버튼). */
+  /** 펼친 화면을 닫는다. */
   onClose: () => void;
+  /** 목록에 보이는 순서에서 다음(1)·이전(-1) Entry를 연다. */
+  onStep: (step: 1 | -1) => void;
   /** 사이드바에서 고른 대화 엔진·모델. 쓸 수 있는 엔진이 없으면 `undefined`. */
   llmChoice: LlmChoice | undefined;
   /** 고른 엔진·모델의 화면 이름(`Claude · Sonnet`). */
   llmChoiceTitle: string;
 };
 
-export function EntryPanel({ entryId, selection, feeds, onClose, llmChoice, llmChoiceTitle }: EntryPanelProps) {
+export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoice, llmChoiceTitle }: EntryPanelProps) {
   const { withChanges, toggleBookmark, markOpened, translate, applyDeadline, isPending } = useEntryChanges();
   const [loadedEntry, setLoadedEntry] = useState<EntryView | undefined>(selection?.entry);
   const [loadedFeedTitle, setLoadedFeedTitle] = useState<string | undefined>();
@@ -123,10 +126,10 @@ export function EntryPanel({ entryId, selection, feeds, onClose, llmChoice, llmC
   if (!entry) return <PanelSkeleton />;
 
   const feed = feeds.find((candidate) => candidate.id === entry.feedId);
-  const { cardKind, readerAvailable, showTags } = getFeedPresentation(entry.feedId, feed?.group);
+  const { cardKind, readerAvailable, showTags, changeMetricKey } = getFeedPresentation(entry.feedId, feed?.group);
   const bookmarked = Boolean(entry.bookmarkedAt);
   const translated = showTranslation && entry.translatedTitle !== null;
-  const rankedEntry = selection?.rankedEntry;
+  const rank = selection?.rank;
 
   const bookmarking = isPending(entry.id, 'bookmark');
   const translating = isPending(entry.id, 'translation');
@@ -153,7 +156,7 @@ export function EntryPanel({ entryId, selection, feeds, onClose, llmChoice, llmC
       .readOriginal(entry.id, request.signal)
       .then((view) => {
         setReader({ status: 'loaded', view });
-        // 서버가 마감일을 Entry에 저장했으니 목록 카드에도 바로 보이게 한다.
+        // 서버가 마감일을 Entry에 저장했으니 목록 줄에도 바로 보이게 한다.
         if (view.deadline) applyDeadline(entry, view.deadline);
       })
       .catch((error: unknown) => {
@@ -234,6 +237,19 @@ export function EntryPanel({ entryId, selection, feeds, onClose, llmChoice, llmC
         <ToolbarButton label="목록으로" className="lg:hidden" onClick={onClose}>
           <ArrowLeft />
         </ToolbarButton>
+        <div className="hidden items-center lg:flex">
+          <ToolbarButton label="이전 Entry" keyHint="K" onClick={() => onStep(-1)}>
+            <ChevronUp />
+          </ToolbarButton>
+          <ToolbarButton label="다음 Entry" keyHint="J" onClick={() => onStep(1)}>
+            <ChevronDown />
+          </ToolbarButton>
+        </div>
+        {rank?.position && (
+          <span className="hidden px-1 font-mono text-numeric-sm sm:inline tabular-nums whitespace-nowrap text-muted-foreground">
+            {rank.position.index} / {rank.position.total}
+          </span>
+        )}
         <div className="ml-auto flex items-center gap-1">
           <ToolbarButton shortcut="B" disabled={bookmarking} label={bookmarked ? 'Bookmark 해제' : 'Bookmark'} pressed={bookmarked} onClick={() => { void changeBookmark(); }} className={cn(bookmarked && 'text-brand-ink hover:text-brand-ink')}>
             <Star className={cn(bookmarked && 'fill-current')} />
@@ -272,6 +288,9 @@ export function EntryPanel({ entryId, selection, feeds, onClose, llmChoice, llmC
             </TooltipTrigger>
             <TooltipContent className="flex items-center gap-2">원문 열기 <Kbd className="text-caption">O</Kbd></TooltipContent>
           </Tooltip>
+          <ToolbarButton label="닫기" keyHint="Esc" className="hidden lg:inline-flex" onClick={onClose}>
+            <X />
+          </ToolbarButton>
         </div>
       </div>
 
@@ -281,19 +300,19 @@ export function EntryPanel({ entryId, selection, feeds, onClose, llmChoice, llmC
       {actionFailure && <p role="alert" className="px-4 py-1 text-caption text-destructive">{actionFailure}</p>}
       <div className="min-h-0 flex-1 overflow-y-auto">
         <article className="mx-auto max-w-[760px] px-4 py-6 lg:px-8">
-          {rankedEntry && (
+          {rank && (
             <div className="mb-3 flex items-center gap-2 text-caption text-muted-foreground">
               <span>
-                <span className="font-mono text-entry-title tabular-nums text-foreground">{rankedEntry.rank}</span>위
+                <span className="font-mono text-entry-title tabular-nums text-foreground">{rank.rankedEntry.rank}</span>위
               </span>
-              <RankMovementMark rankedEntry={rankedEntry} />
+              <RankMovementMark rankedEntry={rank.rankedEntry} />
             </div>
           )}
           <h2 className="text-panel-title break-words text-foreground">{translated ? entry.translatedTitle : entry.title}</h2>
           {translated && <p className="mt-1 text-body-sm break-words text-muted-foreground">{entry.title}</p>}
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted-foreground">
             <span className="text-foreground">{feed?.title ?? loadedFeedTitle ?? entry.feedId}</span>
-            <EntryMeta entry={entry} cardKind={cardKind} metricChange={selection?.metricChange} />
+            <EntryMeta entry={entry} cardKind={cardKind} />
           </div>
           {showTags && <EntryTags entry={entry} />}
           {translationFailure && (
@@ -301,7 +320,8 @@ export function EntryPanel({ entryId, selection, feeds, onClose, llmChoice, llmC
               {TRANSLATION_FAILURE_MESSAGES[translationFailure]}
             </p>
           )}
-          <Separator className="my-5" />
+          {rank ? <RankMetricsTable rank={rank} changeMetricKey={changeMetricKey} /> : <Separator className="my-5" />}
+          {rank && <div className="mt-5" />}
           {reader.status === 'off' ? (
             <SummaryBody summary={summary} readerAvailable={readerAvailable} />
           ) : (

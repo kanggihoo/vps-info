@@ -7,21 +7,27 @@
 
 export type CardKind = 'article' | 'repository' | 'model' | 'paper' | 'release' | 'job';
 
+/** 순위표의 대표 수치가 될 수 있는 `metrics` 필드. */
+type MetricKey = 'score' | 'starsGained' | 'clicks';
+
+/** 대표 수치의 화면 이름. */
+export const METRIC_TITLES: Record<MetricKey, string> = { score: '점수', starsGained: '늘어난 스타', clicks: '조회' };
+
 /** 읽기 버튼을 쓸 수 없을 때 툴팁과 `aria-label`로 알리는 이유. */
 export const READER_UNAVAILABLE_MESSAGE = '이 Feed는 원문 읽기를 지원하지 않습니다';
 
 /** 화면이 Feed 하나를 그릴 때 읽는 값. 값을 계산하는 규칙은 `getFeedPresentation`에만 있다. */
 export type FeedPresentation = {
-  /** Entry 카드·펼친 화면의 메타 줄 모양. */
+  /** Entry 줄과 펼친 화면의 메타 줄 모양. */
   cardKind: CardKind;
   /** 펼친 화면에서 읽기 버튼을 쓸 수 있는지. 버튼 자체는 모든 Feed에서 그려 도구줄의 개수와 위치를 고정한다. */
   readerAvailable: boolean;
   /**
-   * 순위표에서 직전 수집 대비 증감을 보여 줄 수치 이름. 저장소는 그 기간에 늘어난 스타, 나머지는 점수다.
+   * 순위표의 대표 수치 이름. 막대와 증감을 이 수치로 그린다. 저장소는 그 기간에 늘어난 스타, 나머지는 점수다.
    * Rank Snapshot의 `metrics`에서 이 이름으로 꺼낸다(ADR-0009).
    */
-  changeMetricKey: string;
-  /** 카드와 펼친 화면에 태그 줄을 보일지. */
+  changeMetricKey: MetricKey;
+  /** Entry 줄과 펼친 화면에 태그 줄을 보일지. */
   showTags: boolean;
 };
 
@@ -30,6 +36,8 @@ type PresentationRule = {
   cardKind?: CardKind;
   /** true면 읽기 버튼을 비활성으로 둔다. */
   readerUnavailable?: true;
+  /** 카드 종류로 정해지는 대표 수치가 정보원에 없을 때 적는다. */
+  changeMetricKey?: MetricKey;
 };
 
 /**
@@ -41,7 +49,8 @@ const PRESENTATION_RULES: Record<string, PresentationRule> = {
   trendshift: { cardKind: 'repository' },
   hellogithub: { cardKind: 'repository' },
   'starhistory-weekly': { cardKind: 'repository' },
-  'hellogithub-ranking': { cardKind: 'repository' },
+  // 늘어난 스타를 주지 않고 조회 수만 준다.
+  'hellogithub-ranking': { cardKind: 'repository', changeMetricKey: 'clicks' },
   // 원문이 가격표·가동률 대시보드라 읽기를 비활성으로 둔다.
   'openrouter-models': { cardKind: 'model', readerUnavailable: true },
   'hf-papers-weekly': { cardKind: 'paper' },
@@ -76,7 +85,7 @@ export function getFeedPresentation(feedId: string, group?: { id: string } | nul
   return {
     cardKind,
     readerAvailable: !feedRule?.readerUnavailable && !groupRule?.readerUnavailable,
-    changeMetricKey: cardKind === 'repository' ? 'starsGained' : 'score',
+    changeMetricKey: feedRule?.changeMetricKey ?? groupRule?.changeMetricKey ?? (cardKind === 'repository' ? 'starsGained' : 'score'),
     showTags: cardKind === 'repository' || cardKind === 'job',
   };
 }

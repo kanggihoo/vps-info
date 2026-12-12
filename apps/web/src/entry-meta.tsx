@@ -1,5 +1,5 @@
 /**
- * Entry 카드와 펼친 화면의 메타 줄. 카드 종류마다 `extra`(Ranked Feed는 최신 `metrics`를 덮은 값)에서 보여 줄 필드가 다르다.
+ * Entry 줄과 펼친 화면의 메타 줄. 카드 종류마다 `extra`(Ranked Feed는 최신 `metrics`를 덮은 값)에서 보여 줄 필드가 다르다.
  * Handler가 `extra`·`metrics`에 넣는 필드 이름은 docs/guides/adding-a-feed.md 2장을 따른다.
  */
 import { ArrowUp, Eye, GitFork, MessageSquare, Star, Tag, TrendingUp } from 'lucide-react';
@@ -20,11 +20,10 @@ const VISIBLE_TAG_COUNT = 4;
 type EntryMetaProps = {
   entry: EntryView;
   cardKind: CardKind;
-  metricChange?: number;
 };
 
-/** 카드 종류에 맞는 메타 조각들. 감싸는 줄(간격, 글자 크기)은 카드가 정한다. */
-export function EntryMeta({ entry, cardKind, metricChange }: EntryMetaProps) {
+/** 카드 종류에 맞는 메타 조각들. 감싸는 줄(간격, 글자 크기)은 쓰는 곳이 정한다. */
+export function EntryMeta({ entry, cardKind }: EntryMetaProps) {
   const { extra } = entry;
   const published = <EntryDate entry={entry} />;
   const comments = <CommentCount count={readNumber(extra, 'commentCount')} url={readString(extra, 'commentsUrl')} />;
@@ -34,7 +33,7 @@ export function EntryMeta({ entry, cardKind, metricChange }: EntryMetaProps) {
       <>
         {readString(extra, 'language') && <span className="text-foreground">{readString(extra, 'language')}</span>}
         <MetricValue icon={Star} label="전체 스타" value={readNumber(extra, 'stars')} compact />
-        <MetricValue icon={TrendingUp} label="기간 동안 늘어난 스타" value={readNumber(extra, 'starsGained')} change={metricChange} compact sign />
+        <MetricValue icon={TrendingUp} label="기간 동안 늘어난 스타" value={readNumber(extra, 'starsGained')} compact sign />
         <MetricValue icon={GitFork} label="포크" value={readNumber(extra, 'forks')} compact />
         <MetricValue icon={Eye} label="HelloGitHub 조회" value={readNumber(extra, 'clicks')} compact />
         {comments}
@@ -59,7 +58,7 @@ export function EntryMeta({ entry, cardKind, metricChange }: EntryMetaProps) {
       <>
         {entry.author && <span>{entry.author}</span>}
         {published}
-        <MetricValue icon={ArrowUp} label="추천" value={readNumber(extra, 'score')} change={metricChange} />
+        <MetricValue icon={ArrowUp} label="추천" value={readNumber(extra, 'score')} />
         {comments}
         <ExternalLink url={readString(extra, 'arxivUrl')}>arXiv</ExternalLink>
       </>
@@ -85,7 +84,7 @@ export function EntryMeta({ entry, cardKind, metricChange }: EntryMetaProps) {
       <span>{new URL(entry.url).hostname}</span>
       {entry.author && <span>{entry.author}</span>}
       {published}
-      <MetricValue icon={ArrowUp} label="점수" value={readNumber(extra, 'score')} change={metricChange} />
+      <MetricValue icon={ArrowUp} label="점수" value={readNumber(extra, 'score')} />
       {comments}
     </>
   );
@@ -120,27 +119,19 @@ type MetricValueProps = {
   icon: typeof ArrowUp;
   label: string;
   value: number | undefined;
-  /** 직전 수집 대비 증감. 0이면 쓰지 않는다. */
-  change?: number;
   compact?: boolean;
   /** 늘어난 양이라 앞에 +를 붙인다. */
   sign?: boolean;
 };
 
-/** 아이콘 + 수치(+ 증감). 값이 없으면 그리지 않는다. */
-function MetricValue({ icon: Icon, label, value, change, compact = false, sign = false }: MetricValueProps) {
+/** 아이콘 + 수치. 값이 없으면 그리지 않는다. */
+function MetricValue({ icon: Icon, label, value, compact = false, sign = false }: MetricValueProps) {
   if (value === undefined) return null;
   const formatted = compact ? compactNumberFormatter.format(value) : String(value);
   return (
     <span className="flex items-center gap-0.5 font-mono tabular-nums">
       <Icon className="size-3.5" strokeWidth={1.5} aria-label={label} />
       {sign && value > 0 ? `+${formatted}` : formatted}
-      {change !== undefined && change !== 0 && (
-        <span className="ml-1">
-          ({change > 0 ? '+' : ''}
-          {compact ? compactNumberFormatter.format(change) : change})
-        </span>
-      )}
     </span>
   );
 }
@@ -159,7 +150,7 @@ function ModelPrice({ promptPricePerToken, completionPricePerToken }: { promptPr
   );
 }
 
-/** 댓글 수. 댓글 페이지 주소가 있으면 링크로 만든다. 카드 전체를 덮는 링크보다 위에 올린다. */
+/** 댓글 수. 댓글 페이지 주소가 있으면 링크로 만든다. 줄 전체를 덮는 링크보다 위에 올린다. */
 function CommentCount({ count, url }: { count: number | undefined; url: string | undefined }) {
   if (count === undefined) return null;
   const content = (
@@ -205,7 +196,8 @@ export function readNumber(values: Record<string, unknown> | null, key: string):
   return typeof value === 'number' ? value : undefined;
 }
 
-function readString(values: Record<string, unknown> | null, key: string): string | undefined {
+/** `extra`·`metrics`에서 빈 값이 아닌 글자 필드를 꺼낸다. */
+export function readString(values: Record<string, unknown> | null, key: string): string | undefined {
   const value = values?.[key];
   return typeof value === 'string' && value !== '' ? value : undefined;
 }

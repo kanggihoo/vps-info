@@ -46,6 +46,7 @@ export function useReadCursorTracker(
     window.addEventListener('pagehide', saveNow);
     return () => {
       window.cancelAnimationFrame(measureFrameRef.current ?? 0);
+      measureFrameRef.current = undefined; // 다른 Feed View에 다녀오면 같은 화면이 다시 이어지므로 재는 일을 다시 시작할 수 있어야 한다.
       window.removeEventListener('pagehide', saveNow);
       saveNow(); // 다른 Feed로 옮길 때 마지막 위치를 저장한다.
     };
@@ -70,7 +71,7 @@ export function useReadCursorTracker(
     });
   }, [saveNow, scrollAreaRef]);
 
-  /** "안 읽음" 버튼과 원문 열기용. 커서를 바로 옮기고 기다리지 않고 저장한다. */
+  /** `모두 읽음` 버튼과 Entry 펼치기용. 커서를 바로 옮기고 기다리지 않고 저장한다. */
   const jumpTo = useCallback(
     (entryId: number) => {
       passedEntryIdRef.current = Math.max(passedEntryIdRef.current, entryId);

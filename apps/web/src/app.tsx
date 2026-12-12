@@ -1,26 +1,36 @@
 /**
- * 화면 전체 틀: 왼쪽 Feed 목록, 가운데 Entry 목록(Stream Feed 타임라인, Ranked Feed 순위표, Bookmark 목록), 오른쪽 펼친 Entry(ADR-0011).
- * Feed Group에 든 Feed면 가운데 목록 위에 변형을 고르는 탭·드롭다운을 둔다(ADR-0010).
- * 어떤 화면과 Entry를 보는지는 URL 해시(`#/feeds/<id>/entries/<entryId>`, `#/bookmarks`)에 두어 새로고침해도 유지한다.
- * 넓은 화면(`lg`)은 3열이고, 좁은 화면에서는 펼친 Entry가 가운데 목록을 덮는다. 목록은 그 아래에 그대로 있어 스크롤 위치를 잃지 않는다.
+ * 화면 전체 틀: 왼쪽 사이드바(전환 줄과 Feed 목록), 가운데 목록, 오른쪽 펼친 Entry(ADR-0011, ADR-0021).
+ * 어떤 화면과 Entry를 보는지는 URL 해시(`screen-route.ts`)에 두어 새로고침해도 유지한다.
+ * 전환 줄의 칸마다 마지막으로 보던 화면을 기억하고, 보지 않는 칸의 목록은 React `Activity`로 숨겨 두었다가 그대로 되살린다.
+ *
+ * 넓은 화면(`lg`)에서 읽을거리·모집·Bookmark는 늘 3열이고, 순위는 Entry를 골랐을 때만 3열이 된다.
+ * 좁은 화면에서는 펼친 Entry가 가운데 목록을 덮는다. 목록은 그 아래에 그대로 있어 스크롤 위치를 잃지 않는다.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Activity, useCallback, useEffect, useMemo, useState } from 'react';
 import type { FeedGroupView, FeedSummary } from '@trendboda/api-types';
-import { apiClient } from './api-client.ts';
-import { BookmarkList } from './bookmark-list.tsx';
-import { EntryPanel, EntryPanelPlaceholder } from './entry-panel.tsx';
-import type { EntrySelection, EntrySelectionProps } from './entry-selection.ts';
-import { buildSidebarSections, pickRowFeed, saveLastFeedId } from './feed-group.ts';
-import { FeedGroupBar } from './feed-group-bar.tsx';
-import { FeedSidebar } from './feed-sidebar.tsx';
-import { FeedTimeline } from './feed-timeline.tsx';
-import { EmptyMessage, LoadError } from './load-states.tsx';
-import { RankTable } from './rank-table.tsx';
-import { makeScreenHash, readScreenFromHash, type Screen } from './screen-route.ts';
-import { useFeedNavigationOrder } from './use-feed-navigation-order.ts';
-import { useReadingPanels } from './use-reading-panels.ts';
-import { describeLlmChoice, useLlmChoice } from './use-llm-choice.ts';
+import { cn } from 'cn';
 import { AdminPanel } from './admin-panel.tsx';
+import { apiClient } from './api-client.ts';
+import { EntryPanel, EntryPanelPlaceholder } from './entry-panel.tsx';
+import type { EntrySelection } from './entry-selection.ts';
+import { buildSidebarSections, hasNewRank, pickRowFeed, rowFeeds, saveLastFeedId, sumUnread, type SidebarRow } from './feed-group.ts';
+import { FeedSidebar } from './feed-sidebar.tsx';
+import { type FeedView, feedViewOf, feedViewOfId, rowFeedView, VIEW_TABS, type ViewTab } from './feed-view.ts';
+import type { ViewSummary } from './feed-view-switcher.tsx';
+import { FeedViewList, type ListScreen } from './feed-view-list.tsx';
+import { KeyboardHelp } from './keyboard-help.tsx';
+import { EmptyMessage, LoadError } from './load-states.tsx';
+import { makeScreenHash, readScreenFromHash, type Screen } from './screen-route.ts';
+import { useBookmarks } from './use-bookmarks.ts';
+import { useFeedNavigationOrder } from './use-feed-navigation-order.ts';
+import { describeLlmChoice, useLlmChoice } from './use-llm-choice.ts';
+import { useMediaQuery } from './use-media-query.ts';
+import { useReadingPanels } from './use-reading-panels.ts';
+
+/** 사이드바가 늘 보이는 화면 너비. CSS의 `md` 기준과 같다. 이보다 좁으면 Feed 목록을 버튼으로 연다. */
+const SIDEBAR_QUERY = '(min-width: 768px)';
+/** 사이드바(240px)를 뺀 목록이 640px을 넘는 화면 너비. 이보다 좁으면 축의 칸을 나란히 놓지 않는다(DESIGN.md의 축 나란히). */
+const COMPARE_COLUMNS_QUERY = '(min-width: 881px)';
 
 /** 새 Entry가 들어왔는지 Feed 목록을 다시 받아오는 간격. */
 const FEED_LIST_REFRESH_INTERVAL_MILLISECONDS = 60_000;
@@ -33,8 +43,17 @@ export function App() {
   const [groupListFailed, setGroupListFailed] = useState(false);
   const [feedListFailed, setFeedListFailed] = useState(false);
   const [screen, setScreen] = useState<Screen>(() => readScreenFromHash(window.location.hash));
-  /** 목록에서 마지막으로 고른 Entry. 펼친 화면이 목록이 가진 값을 다시 조회하지 않고 쓴다. */
-  const [lastSelection, setLastSelection] = useState<EntrySelection | undefined>();
+  /** 전환 줄의 칸마다 마지막으로 보던 화면. 앱이 열려 있는 동안만 기억한다. */
+  const [memory, setMemory] = useState<{ tab: ViewTab; screens: Partial<Record<ViewTab, ListScreen>> }>({ tab: 'reading', screens: {} });
+  /** 칸마다 목록에서 마지막으로 고른 Entry. 펼친 화면이 목록이 가진 값을 다시 조회하지 않고 쓴다. */
+  const [selections, setSelections] = useState<Partial<Record<ViewTab, EntrySelection>>>({});
+  /** 칸마다 사이드바에서 Feed를 고른 횟수. 한 칸에서 골라도 숨겨 둔 다른 칸의 목록은 그대로 둔다. */
+  const [openCounts, setOpenCounts] = useState<Partial<Record<ViewTab, number>>>({});
+  const [feedListOpen, setFeedListOpen] = useState(false);
+  const [keyboardHelpOpen, setKeyboardHelpOpen] = useState(false);
+  const sidebarVisible = useMediaQuery(SIDEBAR_QUERY);
+  const canCompareColumns = useMediaQuery(COMPARE_COLUMNS_QUERY);
+  const bookmarks = useBookmarks();
   const { llmModels, llmChoice, chooseLlm } = useLlmChoice();
 
   const refreshFeeds = useCallback(() => {
@@ -71,31 +90,71 @@ export function App() {
     };
   }, [refreshFeeds, refreshGroups]);
 
+  /** 주소와 화면을 함께 바꾼다. `hashchange`를 기다리지 않아야 바뀐 화면에 바로 포커스를 줄 수 있다. */
+  const navigate = (hash: string) => {
+    window.location.hash = hash;
+    setScreen(readScreenFromHash(hash));
+  };
+
   const sidebarSections = useMemo(() => groupsReady ? buildSidebarSections(feeds, feedGroups, navigation.order) : [], [feeds, feedGroups, navigation.order, groupsReady]);
-  // 처음 열었을 때 해시가 없으면 왼쪽 목록의 첫 줄을 보여 준다.
-  const firstRow = navigation.order ? sidebarSections[0]?.rows[0] : undefined;
+  const rowsByView = useMemo(() => {
+    const rows: Record<FeedView, SidebarRow[]> = { reading: [], rankings: [], jobs: [] };
+    for (const row of sidebarSections.flatMap((section) => section.rows)) rows[rowFeedView(row)].push(row);
+    return rows;
+  }, [sidebarSections]);
+  // 처음 열었을 때 해시가 없으면 읽을거리의 첫 줄을 보여 준다. 읽을거리가 없으면 다른 Feed View의 첫 줄이다.
+  const firstRow = navigation.order ? (rowsByView.reading[0] ?? sidebarSections[0]?.rows[0]) : undefined;
   const effectiveScreen: Screen = screen.kind === 'none' && firstRow ? { kind: 'feed', feedId: pickRowFeed(firstRow).id } : screen;
   const selectedFeed = effectiveScreen.kind === 'feed' ? feeds.find((feed) => feed.id === effectiveScreen.feedId) : undefined;
-  const selectedGroupRow = sidebarSections
-    .flatMap((section) => section.rows)
-    .find((row) => row.kind === 'group' && row.group.id === selectedFeed?.group?.id);
   const selectedEntryId = effectiveScreen.kind === 'none' || effectiveScreen.kind === 'admin' ? undefined : effectiveScreen.entryId;
-  const { rootRef, onFocusCapture, detailHidden, entriesInert, revealDetail, cancelFocusRequest } = useReadingPanels({ selectedEntryId, selectedFeedId: selectedFeed?.id });
-  const selection = lastSelection?.entry.id === selectedEntryId ? lastSelection : undefined;
-  const selectEntry = (next: EntrySelection) => {
-    setLastSelection(next);
-    revealDetail();
+
+  // Feed 목록을 받기 전이거나 없는 Feed면 어느 칸인지 모른다. 그동안과 관리 화면에서는 마지막으로 보던 칸을 고른 것으로 둔다.
+  let screenTab: ViewTab | undefined;
+  if (effectiveScreen.kind === 'rankings' || effectiveScreen.kind === 'bookmarks') screenTab = effectiveScreen.kind;
+  else if (selectedFeed) screenTab = feedViewOf(selectedFeed);
+  const listScreen = screenTab && effectiveScreen.kind !== 'none' && effectiveScreen.kind !== 'admin' ? effectiveScreen : undefined;
+  const rememberedScreen = screenTab && memory.screens[screenTab];
+  if (screenTab && listScreen && (memory.tab !== screenTab || !rememberedScreen || makeScreenHash(rememberedScreen) !== makeScreenHash(listScreen)))
+    setMemory({ tab: screenTab, screens: { ...memory.screens, [screenTab]: listScreen } });
+  const activeTab = screenTab ?? memory.tab;
+
+  const defaultHref = (tab: ViewTab): string | undefined => {
+    if (tab === 'rankings' || tab === 'bookmarks') return makeScreenHash({ kind: tab });
+    const row = rowsByView[tab][0];
+    return row && makeScreenHash({ kind: 'feed', feedId: pickRowFeed(row).id });
   };
-  const entrySelectionProps: EntrySelectionProps = {
-    selectedEntryId,
-    makeEntryHref: (entryId) => effectiveScreen.kind === 'feed' || effectiveScreen.kind === 'bookmarks'
-      ? makeScreenHash({ ...effectiveScreen, entryId }) : '#',
-    onSelectEntry: selectEntry,
+  const hrefOf = (tab: ViewTab) => {
+    const remembered = memory.screens[tab];
+    return remembered ? makeScreenHash(remembered) : defaultHref(tab);
   };
+  const views: Record<ViewTab, ViewSummary> = {
+    reading: { href: hrefOf('reading'), count: sumUnread(rowsByView.reading.flatMap(rowFeeds)) },
+    rankings: { href: hrefOf('rankings'), hasNew: hasNewRank(rowsByView.rankings.flatMap(rowFeeds)) },
+    jobs: { href: hrefOf('jobs'), count: sumUnread(rowsByView.jobs.flatMap(rowFeeds)) },
+    bookmarks: { href: hrefOf('bookmarks'), count: bookmarks.bookmarks?.length },
+  };
+  const bookmarkCounts: Record<FeedView, number> = { reading: 0, rankings: 0, jobs: 0 };
+  for (const bookmark of bookmarks.bookmarks ?? []) bookmarkCounts[feedViewOfId(bookmark.feedId, feeds)] += 1;
+
+  const feedList = sidebarVisible ? undefined : { open: feedListOpen, setOpen: setFeedListOpen };
   const closeEntry = () => {
-    cancelFocusRequest();
-    if (effectiveScreen.kind !== 'none' && effectiveScreen.kind !== 'admin') window.location.hash = makeScreenHash({ ...effectiveScreen, entryId: undefined });
+    if (!listScreen) return;
+    returnToEntries();
+    navigate(makeScreenHash({ ...listScreen, entryId: undefined }));
   };
+  const { rootRef, onFocusCapture, detailHidden, entriesInert, revealDetail, returnToEntries, openAdjacentEntry } = useReadingPanels({
+    selectedEntryId,
+    selectedFeedId: selectedFeed?.id,
+    feedList,
+    onSwitchView: (index) => {
+      const href = views[VIEW_TABS[index]].href;
+      setFeedListOpen(false);
+      if (href) navigate(href);
+    },
+    onCloseDetail: closeEntry,
+    onShowHelp: () => setKeyboardHelpOpen(true),
+  });
+  const selection = selections[activeTab]?.entry.id === selectedEntryId ? selections[activeTab] : undefined;
   // 이미 받은 목록이 있으면 갱신 실패는 조용히 넘기고 다음 주기에 다시 받는다.
   const showFeedListError = feedListFailed && feeds.length === 0;
 
@@ -105,51 +164,104 @@ export function App() {
   useEffect(() => {
     if (selectedGroupId && selectedFeedId) saveLastFeedId(selectedGroupId, selectedFeedId);
   }, [selectedGroupId, selectedFeedId]);
+  /** 모아 보기 카드에서 고른 변형은 `localStorage`에 있으므로, 사이드바 링크까지 다시 그리게 한다. */
+  const [, setPickedVariantId] = useState<string | undefined>();
+
+  const findGroupRow = (listed: ListScreen) => {
+    const groupId = listed.kind === 'feed' ? feeds.find((feed) => feed.id === listed.feedId)?.group?.id : undefined;
+    return sidebarSections.flatMap((section) => section.rows).find((row) => row.kind === 'group' && row.group.id === groupId) as Extract<SidebarRow, { kind: 'group' }> | undefined;
+  };
+  // 순위는 고르기 전까지 남은 폭을 모두 쓴다. 다른 칸은 오른쪽 자리를 늘 비워 둔다.
+  const showDetailColumn = activeTab !== 'rankings' || selectedEntryId !== undefined;
 
   return (
-    <div ref={rootRef} onFocusCapture={onFocusCapture} className="grid h-dvh grid-rows-[auto_1fr] md:grid-cols-[240px_1fr] md:grid-rows-1">
-      <FeedSidebar orderReady={Boolean(navigation.order) && groupsReady} saving={navigation.saving} failed={navigation.failed || groupListFailed} statusMessage={groupListFailed ? 'Feed Group 목록을 불러오지 못했습니다.' : navigation.message} onRetryOrder={() => { refreshFeeds(); refreshGroups(); navigation.retry(); }} onSaveOrder={(order) => {
-        if (screen.kind === 'none' && effectiveScreen.kind !== 'none') {
-          setScreen(effectiveScreen);
-          window.location.hash = makeScreenHash(effectiveScreen);
-        }
-        void navigation.save(order);
-      }} sections={sidebarSections} screen={effectiveScreen} llmModels={llmModels} llmChoice={llmChoice} onChooseLlm={chooseLlm} />
-      {effectiveScreen.kind === 'admin' ? <AdminPanel /> : <main className="relative min-h-0 overflow-hidden lg:grid lg:grid-cols-[minmax(340px,440px)_1fr] lg:grid-rows-[minmax(0,1fr)]">
-        <section className="flex h-full min-h-0 flex-col overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:border-r" aria-label="Entry 목록" data-reading-panel="entries" tabIndex={-1} inert={entriesInert}>
-          {selectedFeed && selectedGroupRow?.kind === 'group' && (
-            <FeedGroupBar group={selectedGroupRow.group} feeds={selectedGroupRow.feeds} selectedFeed={selectedFeed} />
-          )}
-          <div className="relative min-h-0 flex-1">
+    <div ref={rootRef} onFocusCapture={onFocusCapture} className="grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[240px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
+      <FeedSidebar
+        sections={sidebarSections}
+        views={views}
+        activeTab={activeTab}
+        bookmarkCounts={bookmarkCounts}
+        feedList={feedList}
+        orderReady={Boolean(navigation.order) && groupsReady}
+        saving={navigation.saving}
+        failed={navigation.failed || groupListFailed}
+        statusMessage={groupListFailed ? 'Feed Group 목록을 불러오지 못했습니다.' : navigation.message}
+        onRetryOrder={() => { refreshFeeds(); refreshGroups(); navigation.retry(); }}
+        onSaveOrder={(order) => {
+          // 순서를 바꿔 첫 줄이 달라져도 보던 화면을 지킨다.
+          if (screen.kind === 'none' && effectiveScreen.kind !== 'none') navigate(makeScreenHash(effectiveScreen));
+          void navigation.save(order);
+        }}
+        screen={effectiveScreen}
+        llmModels={llmModels}
+        llmChoice={llmChoice}
+        onChooseLlm={chooseLlm}
+        onShowKeyboardHelp={() => setKeyboardHelpOpen(true)}
+        onOpenFeed={(href) => {
+          setOpenCounts((current) => ({ ...current, [activeTab]: (current[activeTab] ?? 0) + 1 }));
+          navigate(href);
+        }}
+      />
+      {effectiveScreen.kind === 'admin' && <AdminPanel />}
+      <Activity mode={effectiveScreen.kind === 'admin' ? 'hidden' : 'visible'}>
+        <main className={cn('relative min-h-0 overflow-hidden', showDetailColumn && 'lg:grid lg:grid-cols-[minmax(340px,440px)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]')}>
+          <section className={cn('relative h-full min-h-0 min-w-0 overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', showDetailColumn && 'lg:border-r')} aria-label="Entry 목록" data-reading-panel="entries" tabIndex={-1} inert={entriesInert}>
             {showFeedListError && <LoadError message="Feed 목록을 불러오지 못했습니다." onRetry={refreshFeeds} />}
-            {effectiveScreen.kind === 'bookmarks' && <BookmarkList feeds={feeds} {...entrySelectionProps} />}
-            {selectedFeed?.kind === 'stream' && (
-              <FeedTimeline key={selectedFeed.id} feed={selectedFeed} onReadCursorSaved={refreshFeeds} {...entrySelectionProps} />
-            )}
-            {selectedFeed?.kind === 'ranked' && <RankTable key={selectedFeed.id} feed={selectedFeed} {...entrySelectionProps} />}
             {effectiveScreen.kind === 'feed' && !selectedFeed && feeds.length > 0 && (
               <EmptyMessage>없는 Feed입니다. 왼쪽 목록에서 Feed를 고르세요.</EmptyMessage>
             )}
-          </div>
-        </section>
-        {selectedEntryId !== undefined ? (
-          <section className="absolute inset-0 z-20 min-h-0 min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:static lg:z-auto" aria-label="펼친 Entry" data-reading-panel="detail" tabIndex={-1} hidden={detailHidden} inert={detailHidden}>
-            <EntryPanel
-              key={selectedEntryId}
-              entryId={selectedEntryId}
-              selection={selection}
-              feeds={feeds}
-              onClose={closeEntry}
-              llmChoice={llmChoice}
-              llmChoiceTitle={describeLlmChoice(llmModels, llmChoice)}
-            />
+            {VIEW_TABS.map((tab) => {
+              const listed = memory.screens[tab];
+              if (!listed) return null;
+              return (
+                <Activity key={tab} mode={tab === screenTab ? 'visible' : 'hidden'}>
+                  <div className="h-full">
+                    <FeedViewList
+                      screen={listed}
+                      feeds={feeds}
+                      rankRows={rowsByView.rankings}
+                      groupRow={findGroupRow(listed)}
+                      bookmarks={bookmarks}
+                      canCompareColumns={canCompareColumns}
+                      visible={!entriesInert}
+                      openCount={openCounts[tab] ?? 0}
+                      onSelectEntry={(next) => {
+                        setSelections((current) => ({ ...current, [tab]: next }));
+                        revealDetail();
+                      }}
+                      onResolveSelection={(next) => setSelections((current) => ({ ...current, [tab]: next }))}
+                      onPickVariant={(feed) => {
+                        if (feed.group) saveLastFeedId(feed.group.id, feed.id);
+                        setPickedVariantId(feed.id);
+                      }}
+                      onFeedsChanged={refreshFeeds}
+                    />
+                  </div>
+                </Activity>
+              );
+            })}
           </section>
-        ) : (
-          <section className="hidden min-w-0 lg:block" aria-label="펼친 Entry">
-            <EntryPanelPlaceholder />
-          </section>
-        )}
-      </main>}
+          {selectedEntryId !== undefined ? (
+            <section className="absolute inset-0 z-20 min-h-0 min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:static lg:z-auto" aria-label="펼친 Entry" data-reading-panel="detail" tabIndex={-1} hidden={detailHidden} inert={detailHidden}>
+              <EntryPanel
+                key={`${activeTab}:${selectedEntryId}`}
+                entryId={selectedEntryId}
+                selection={selection}
+                feeds={feeds}
+                onClose={closeEntry}
+                onStep={openAdjacentEntry}
+                llmChoice={llmChoice}
+                llmChoiceTitle={describeLlmChoice(llmModels, llmChoice)}
+              />
+            </section>
+          ) : showDetailColumn && (
+            <section className="hidden min-w-0 lg:block" aria-label="펼친 Entry">
+              <EntryPanelPlaceholder />
+            </section>
+          )}
+        </main>
+      </Activity>
+      <KeyboardHelp open={keyboardHelpOpen} onOpenChange={setKeyboardHelpOpen} />
     </div>
   );
 }

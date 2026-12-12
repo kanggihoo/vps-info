@@ -7,6 +7,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { ApiError, apiClient } from './api-client.ts';
 import { EntryChangesProvider } from './entry-changes.tsx';
 import { EntryPanel } from './entry-panel.tsx';
+import { makeRankedEntry } from './test-fixtures.ts';
 
 const entry: EntryView = {
   id: 7,
@@ -38,7 +39,7 @@ function makeDeferred<Value>() {
 }
 
 /** `selection`을 주면 목록에서 고른 것이고, 주지 않으면 화면 주소로 바로 연 것이다. */
-function renderPanel({ withSelection }: { withSelection: boolean }) {
+function renderPanel({ withSelection, ...props }: { withSelection: boolean } & Partial<Parameters<typeof EntryPanel>[0]>) {
   return render(
     <TooltipProvider>
       <EntryChangesProvider>
@@ -47,8 +48,10 @@ function renderPanel({ withSelection }: { withSelection: boolean }) {
           selection={withSelection ? { entry } : undefined}
           feeds={[]}
           onClose={() => {}}
+          onStep={() => {}}
           llmChoice={undefined}
           llmChoiceTitle=""
+          {...props}
         />
       </EntryChangesProvider>
     </TooltipProvider>,
@@ -220,5 +223,44 @@ describe('EntryPanel 번역 버튼', () => {
     expect(screen.queryByText('이번 달 DeepL 번역 한도를 다 썼습니다.')).toBeNull();
     expect(translateEntry).toHaveBeenCalledTimes(2);
     expect(translateEntry).toHaveBeenCalledWith(entry.id);
+  });
+});
+
+describe('EntryPanel 이동과 닫기', () => {
+  it('이전·다음·닫기 버튼이 목록에 알린다', async () => {
+    const onStep = vi.fn();
+    const onClose = vi.fn();
+    renderPanel({ withSelection: true, onStep, onClose });
+
+    await userEvent.click(screen.getByRole('button', { name: '이전 Entry' }));
+    await userEvent.click(screen.getByRole('button', { name: '다음 Entry' }));
+    await userEvent.click(screen.getByRole('button', { name: '닫기' }));
+
+    expect(onStep.mock.calls).toEqual([[-1], [1]]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('EntryPanel 순위 수치 표', () => {
+  const readRows = () => screen.getAllByRole('row').map((row) => [...row.children].map((cell) => cell.textContent));
+
+  it('지금과 지난번의 순위·점수·댓글을 나눠 보이고 목록에서의 위치를 적는다', () => {
+    const rankedEntry = makeRankedEntry(entry.id, 3, { previousRank: 5, metrics: { score: 12_000, commentCount: 40 }, previousMetrics: { score: 11_500, commentCount: 40 } });
+    renderPanel({ withSelection: true, selection: { entry, rank: { rankedEntry, baselineName: '지난번', position: { index: 3, total: 100 } } } });
+
+    expect(readRows()).toEqual([
+      ['수치', '지금', '지난번', '변화'],
+      ['순위', '3', '5', '2계단 오름'],
+      ['점수', '12,000', '11,500', '+500'],
+      ['댓글', '40', '40', '0'],
+    ]);
+    expect(screen.getByText('3 / 100')).toBeTruthy();
+  });
+
+  it('기준에 없던 Entry는 지금의 값만 보인다', () => {
+    const rankedEntry = makeRankedEntry(entry.id, 3, { movement: 'new', previousRank: null, metrics: { score: 120 } });
+    renderPanel({ withSelection: true, selection: { entry, rank: { rankedEntry, baselineName: '지난번' } } });
+
+    expect(readRows()).toEqual([['수치', '지금'], ['순위', '3'], ['점수', '120']]);
   });
 });

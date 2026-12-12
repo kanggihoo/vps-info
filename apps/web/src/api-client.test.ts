@@ -25,6 +25,14 @@ describe('apiClient', () => {
     expect(init).toMatchObject({ method: 'PUT', keepalive: true, body: JSON.stringify({ entryId: 5 }) });
   });
 
+  it('순위표를 본 기록은 본 Snapshot을 PUT으로 보낸다', async () => {
+    const fetchMock = stubFetch(new Response(null, { status: 204 }));
+    await apiClient.recordRankView('hn-best', 12);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/feeds/hn-best/rank-view');
+    expect(init).toMatchObject({ method: 'PUT', body: JSON.stringify({ snapshotId: 12 }) });
+  });
+
   it('204 응답은 본문 없이 끝나고, 실패 응답은 예외를 던진다', async () => {
     stubFetch(new Response(null, { status: 204 }));
     await expect(apiClient.setBookmarked(1, true)).resolves.toBeUndefined();

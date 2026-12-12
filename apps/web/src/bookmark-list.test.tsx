@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiClient } from './api-client.ts';
 import { BookmarkList } from './bookmark-list.tsx';
 import { EntryChangesProvider, useEntryChanges } from './entry-changes.tsx';
+import { makeFeed } from './test-fixtures.ts';
+import { useBookmarks } from './use-bookmarks.ts';
 
 function makeBookmark(id: number, title: string): BookmarkedEntryView {
   return {
@@ -33,11 +35,17 @@ function OutsideUnbookmark({ entry }: { entry: BookmarkedEntryView }) {
   return <button type="button" onClick={() => { toggleBookmark(entry).catch(console.error); }}>패널에서 해제</button>;
 }
 
-function renderList(extra?: ReactNode) {
+/** App처럼 목록을 받아 넘긴다. */
+function LoadedBookmarkList(props: Partial<Parameters<typeof BookmarkList>[0]>) {
+  const bookmarks = useBookmarks();
+  return <BookmarkList feeds={[]} selectedEntryId={undefined} makeEntryHref={(entryId) => `#/bookmarks/entries/${entryId}`} onSelectEntry={() => {}} {...bookmarks} {...props} />;
+}
+
+function renderList(extra?: ReactNode, props?: Partial<Parameters<typeof BookmarkList>[0]>) {
   return render(
     <EntryChangesProvider>
       {extra}
-      <BookmarkList feeds={[]} selectedEntryId={undefined} makeEntryHref={(entryId) => `#/bookmarks/entries/${entryId}`} onSelectEntry={() => {}} />
+      <LoadedBookmarkList {...props} />
     </EntryChangesProvider>,
   );
 }
@@ -121,5 +129,24 @@ describe('BookmarkList', () => {
     await waitFor(() => expect(screen.queryByText('패널에서 뺄 글')).toBeNull());
     expect(screen.getByText('남길 글')).toBeTruthy();
     expect(apiClient.setBookmarked).toHaveBeenCalledExactlyOnceWith(2, false);
+  });
+
+  it('Feed View별로 묶고, 하나를 고르면 그 묶음만 보인다', async () => {
+    vi.spyOn(apiClient, 'listBookmarks').mockResolvedValue([
+      { ...makeBookmark(1, '공고'), feedId: 'jumpit-backend' },
+      { ...makeBookmark(2, '순위 글'), feedId: 'hn-best' },
+      { ...makeBookmark(3, '읽을 글'), feedId: 'geeknews' },
+    ]);
+    const feeds = [makeFeed({ id: 'hn-best', kind: 'ranked' }), makeFeed({ id: 'geeknews' }), makeFeed({ id: 'jumpit-backend' })];
+    renderList(undefined, { feeds });
+    await screen.findByText('공고');
+
+    expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual(['읽을거리1', '순위1', '모집1']);
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['읽을 글', '순위 글', '공고']);
+    cleanup();
+
+    renderList(undefined, { feeds, feedView: 'jobs' });
+    await screen.findByText('공고');
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['공고']);
   });
 });

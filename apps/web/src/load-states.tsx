@@ -3,15 +3,32 @@ import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 
-/** 불러오는 동안 보여 줄 Entry 카드 수. */
+/** 불러오는 동안 보여 줄 Entry 줄 수. */
 const SKELETON_ENTRY_COUNT = 5;
+/** 불러오는 동안 보여 줄 비교표 줄 수. */
+const SKELETON_RANK_ROW_COUNT = 10;
 
-/** Entry 카드 모양 그대로의 자리 표시. 스피너 대신 쓴다. */
+/** 비교표 줄 모양 그대로의 자리 표시. */
+export function RankListSkeleton({ rowCount = SKELETON_RANK_ROW_COUNT }: { rowCount?: number }) {
+  return (
+    <div aria-busy="true" aria-label="불러오는 중">
+      {Array.from({ length: rowCount }, (_, index) => (
+        <div key={index} className="flex h-13 items-center gap-4 px-5">
+          <Skeleton className="h-5 w-7 rounded-xs" />
+          <Skeleton className="h-3.5 flex-1 rounded-xs" />
+          <Skeleton className="h-3.5 w-14 rounded-xs" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Entry 줄 모양 그대로의 자리 표시. 스피너 대신 쓴다. */
 export function EntryListSkeleton() {
   return (
-    <div className="mx-auto flex max-w-[760px] flex-col gap-2 p-4" aria-busy="true" aria-label="불러오는 중">
+    <div aria-busy="true" aria-label="불러오는 중">
       {Array.from({ length: SKELETON_ENTRY_COUNT }, (_, index) => (
-        <div key={index} className="rounded-lg border bg-card px-4 py-3">
+        <div key={index} className="border-b py-3 pr-4 pl-5">
           <Skeleton className="h-5 w-3/4 rounded-xs" />
           <Skeleton className="mt-2 h-3.5 w-1/3 rounded-xs" />
           <Skeleton className="mt-3 h-3.5 w-full rounded-xs" />
