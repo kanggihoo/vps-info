@@ -38,4 +38,16 @@ describe('ReaderMarkdown', () => {
     expect(html).not.toContain('onerror');
     expect(html).toContain('<table>');
   });
+
+  it('원문 본문의 안전한 <video> 태그는 살리고, 위험한 스킴·이벤트 속성은 걸러낸다', () => {
+    const markdown = [
+      '<video controls preload="metadata" src="https://cdn.example.com/demo.mp4"></video>',
+      '<video controls src="javascript:alert(1)" onerror="alert(1)"></video>',
+    ].join('\n\n');
+    const html = renderToStaticMarkup(createElement(ReaderMarkdown, { markdown }));
+    expect(html).toContain('<video');
+    expect(html).toContain('src="https://cdn.example.com/demo.mp4"');
+    expect(html).not.toContain('javascript:');
+    expect(html).not.toContain('onerror');
+  });
 });

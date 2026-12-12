@@ -25,7 +25,8 @@
     "ofetch": "^1.5.1",
     "pg": "^8.23.0",
     "rss-parser": "^3.13.0",
-    "undici": "^7.30.0"
+    "undici": "^7.30.0",
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@types/node": "^22.20.4",

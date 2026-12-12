@@ -7,7 +7,8 @@
 import { Defuddle } from 'defuddle/node';
 import { parseHTML } from 'linkedom';
 import type { ReaderView } from '@trendboda/api-types';
-import { type OriginalPageFetcher, ReaderFailure } from './original-page.ts';
+import { isHiggsfieldBlogUrl, readHiggsfieldBlog } from './higgsfield-blog-page.ts';
+import { fetchOriginalBytes, type OriginalBytesFetcher, type OriginalPageFetcher, ReaderFailure } from './original-page.ts';
 import { isWantedJobUrl, readWantedJob } from './wanted-job-page.ts';
 
 /** defuddle이 빈 값을 `""`로 주므로 `null`로 바꾼다. */
@@ -19,13 +20,19 @@ const emptyToNull = (value: string | undefined) => (value?.trim() ? value.trim()
  * @param fetchPage - 원문 페이지를 가져오는 함수. 서버는 `fetchOriginalPage`를, 테스트는 가짜를 넣는다.
  * @throws {ReaderFailure} 받지 못했거나(`upstream-status`, `not-html`, 가져오기 단계의 이유들) 뽑은 본문이 비었을 때(`empty`)
  */
-export async function readOriginal(url: string, fetchPage: OriginalPageFetcher): Promise<ReaderView> {
+export async function readOriginal(
+  url: string,
+  fetchPage: OriginalPageFetcher,
+  fetchBytes: OriginalBytesFetcher = fetchOriginalBytes,
+): Promise<ReaderView> {
   const page = await fetchPage(url);
   if (page.status < 200 || page.status >= 300) throw new ReaderFailure('upstream-status', `원문이 ${page.status}로 응답했습니다`);
   if (page.contentType && !/html/i.test(page.contentType)) throw new ReaderFailure('not-html', `HTML이 아닙니다: ${page.contentType}`);
 
   // 원티드 공고는 화면을 긁지 않고 페이지에 실린 공고 데이터를 읽는다(ADR-0013).
   if (isWantedJobUrl(page.finalUrl)) return readWantedJob(page.html);
+  // Higgsfield 블로그는 본문이 별도 `.bin`(Lexical-Yjs)에 들어 있어 직접 복원한다.
+  if (isHiggsfieldBlogUrl(page.finalUrl)) return readHiggsfieldBlog(page.html, fetchBytes);
 
   const { document } = parseHTML(page.html);
   // useAsync: false — X·YouTube 같은 사이트에서 제3자 API를 부르지 않는다.

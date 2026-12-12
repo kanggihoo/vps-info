@@ -33,6 +33,7 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 | HelloGitHub 연간 (전체·Python·JavaScript·Rust) | 올해 소개된 저장소를 HelloGitHub 순서대로 40개까지 | Ranked | 공개 API | 3일 | – |
 | Indie Hackers 주간 인기글 | 지난주 인기 1인 창업·사이드 프로젝트 글 | Stream | Chrome TLS 지문으로 HTML 요청·파싱 | 12시간 | 20 |
 | Anthropic News | Anthropic 공지·연구 | Stream | HTML 파싱 | 6시간 | 10 |
+| Higgsfield 블로그 | Higgsfield 커뮤니티 인기 급상승 AI 영상 제작 블로그 | Stream | HTML 안의 TanStack Router 데이터 | 6시간 | – |
 | 원티드 신입 (백엔드·웹·프론트·AI·데이터·인프라·QA·앱) | 개발 직군 신입 지원 가능 공고, 직무군별 Feed 6개 | Stream | 사이트 내부 JSON API | 12시간 | – |
 | 점핏 백엔드 신입 | 서버/백엔드 신입 공고 | Stream | 사이트 내부 JSON API | 6시간 | – |
 | 사람인 백엔드 신입 | "백엔드" 검색 신입 공고 중 백엔드/서버개발 직무 | Stream | HTML 파싱 | 6시간 | – |
@@ -150,6 +151,12 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - 가져오기: 뉴스 목록 페이지의 카드와 목록 행에서 제목 링크·형제 `time`을 읽는다. 공식 RSS가 없다. 2026-11-17 확인 시 중복 제거 후 25개다.
   분류·이미지 링크는 제외하고, 뉴스 목록에 올라온 `/research/…`, `/claude-…` 등 다른 경로의 글도 수집한다.
 - 새 Entry: 새 글. 분류(Announcements, Product, Science 등)는 `extra.subject`에 저장한다.
+
+**Higgsfield 블로그** (`higgsfield-blogs`)
+- 출처: [higgsfield.ai/ko/community/blogs](https://higgsfield.ai/ko/community/blogs)
+- 가져오기: 공식 RSS가 없어 커뮤니티 블로그 페이지 HTML 안의 TanStack Router 직렬화 데이터(`$_TSR.router`)에서 기본 정렬(인기 급상승) 50건을 읽는다.
+- 새 Entry: 인기 급상승 목록에 처음 등장한 글. 첫 수집 때 현재 목록 50건이 들어오고, 이후에는 중복(`externalId`: 글 UUID)을 건너뛰어 새로 진입한 글만 쌓인다.
+- 상세: 개별 글 HTML에는 본문이 직접 그려져 있지 않고 `contentUrl`(Lexical-Yjs `.bin`)이 실려 있다. 읽기 버튼을 누르면 `.bin`을 받아 Markdown과 `<video>` 플레이어로 복원해 보여 준다.
 
 **Claude Code 릴리스** (`claude-code-releases`)
 - 출처: [github.com/anthropics/claude-code/releases](https://github.com/anthropics/claude-code/releases)
