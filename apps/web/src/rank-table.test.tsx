@@ -53,8 +53,8 @@ const snapshot: RankSnapshotView = {
   droppedEntries: [],
 };
 
-function renderTable(props: Partial<Parameters<typeof RankTable>[0]> = {}) {
-  return render(
+function tableElement(props: Partial<Parameters<typeof RankTable>[0]> = {}) {
+  return (
     <EntryChangesProvider>
       <RankTable
         feed={feed}
@@ -67,9 +67,11 @@ function renderTable(props: Partial<Parameters<typeof RankTable>[0]> = {}) {
         onResolveSelection={() => {}}
         {...props}
       />
-    </EntryChangesProvider>,
+    </EntryChangesProvider>
   );
 }
+
+const renderTable = (props?: Parameters<typeof tableElement>[0]) => render(tableElement(props));
 
 beforeEach(() => {
   vi.spyOn(apiClient, 'recordRankView').mockResolvedValue(undefined);
@@ -111,6 +113,18 @@ describe('RankTable', () => {
     expect(getRankSnapshot).toHaveBeenLastCalledWith(feed.id);
   });
 
+  it('수집이 끝나 다음 수집 시각이 바뀌면 순위표를 다시 받는다', async () => {
+    const getRankSnapshot = vi.spyOn(apiClient, 'getRankSnapshot').mockResolvedValue(snapshot);
+    const { rerender } = renderTable();
+    await screen.findByText('첫 번째 글');
+    getRankSnapshot.mockResolvedValue({ ...snapshot, snapshotId: 2, entries: [makeRankedEntry(3, 1, '새로 오른 글')] });
+
+    rerender(tableElement({ feed: { ...feed, nextRunAt: '2026-11-18T09:00:00.000Z' } }));
+
+    expect(await screen.findByText('새로 오른 글')).toBeTruthy();
+    expect(getRankSnapshot).toHaveBeenCalledTimes(2);
+  });
+
   it('다시 시도도 실패하면 오류를 계속 보여 준다', async () => {
     vi.spyOn(apiClient, 'getRankSnapshot').mockRejectedValue(new Error('still down'));
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -128,7 +142,7 @@ describe('RankTable 비교', () => {
   const compared = makeSnapshot(
     [
       makeComparedEntry(1, 1, { metrics: { score: 1200, commentCount: 30 }, previousMetrics: { score: 1000 } }),
-      makeComparedEntry(2, 2, { movement: 'new', previousRank: null, metrics: { score: 900, commentCount: 80 } }),
+      makeComparedEntry(2, 2, { movement: 'new', previousRank: null, extra: { score: 1 }, metrics: { score: 900, commentCount: 80 } }),
       makeComparedEntry(3, 3, { previousRank: 71, metrics: { score: 300, commentCount: 5 }, previousMetrics: { score: 290 } }),
       makeComparedEntry(4, 4, { movement: 'reentered', previousRank: null, metrics: { score: 200 } }),
     ],
@@ -208,7 +222,7 @@ describe('RankTable 비교', () => {
     renderTable({ selectedEntryId: 3, options: { sort: 'metric' }, onResolveSelection, onSelectEntry });
     await screen.findByText('글 3');
 
-    expect(onResolveSelection).toHaveBeenLastCalledWith(expect.objectContaining({ rank: expect.objectContaining({ baselineName: '지난번', position: { index: 3, total: 4 } }) }));
+    await waitFor(() => expect(onResolveSelection).toHaveBeenLastCalledWith(expect.objectContaining({ rank: expect.objectContaining({ baselineName: '지난번', position: { index: 3, total: 4 } }) })));
 
     await userEvent.click(screen.getByRole('link', { name: '글 2' }));
     expect(onSelectEntry).toHaveBeenCalledWith(expect.objectContaining({
@@ -232,17 +246,20 @@ describe('RankTable 본 기록', () => {
 
   it('펼친 Entry에 덮여 있으면 기록하지 않는다', async () => {
     vi.spyOn(apiClient, 'getRankSnapshot').mockResolvedValue(snapshot);
-    renderTable({ visible: false });
-    await screen.findByText('첫 번째 글');
+    const onResolveSelection = vi.fn();
+    renderTable({ visible: false, selectedEntryId: 1, onResolveSelection });
+    // 순위표를 그린 뒤의 effect까지 끝난 다음에 확인해야, 기록하지 않았다는 말이 뜻을 가진다.
+    await waitFor(() => expect(onResolveSelection).toHaveBeenCalled());
 
     expect(apiClient.recordRankView).not.toHaveBeenCalled();
   });
 
   it('브라우저 탭이 가려져 있으면 다시 보일 때 기록한다', async () => {
-    setVisibility('hidden');
+    const hidden = setVisibility('hidden');
     vi.spyOn(apiClient, 'getRankSnapshot').mockResolvedValue(snapshot);
     renderTable();
-    await screen.findByText('첫 번째 글');
+    // 글이 보인 직후에는 기록하는 effect가 아직 돌지 않았을 수 있다. 탭이 가려졌는지 읽을 때까지 기다린다.
+    await waitFor(() => expect(hidden).toHaveBeenCalled());
     expect(apiClient.recordRankView).not.toHaveBeenCalled();
 
     setVisibility('visible');

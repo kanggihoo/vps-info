@@ -70,6 +70,23 @@ describe('runDueFeeds', () => {
   });
 });
 
+describe('runDueFeeds 종료', () => {
+  it('종료 신호를 받으면 하던 수집만 마치고 다음 Feed로 넘어가지 않는다', async () => {
+    await database.insert(feed).values([
+      { id: 'first', intervalMinutes: 60, nextRunAt: sql`now() - interval '10 minutes'` },
+      { id: 'second', intervalMinutes: 60, nextRunAt: sql`now() - interval '1 minute'` },
+    ]);
+    const shutdown = new AbortController();
+    const { fetcher } = createRecordingFetcher();
+    const attemptedFeedIds = await runDueFeeds([defineTestFeed('first'), defineTestFeed('second')], async (definition, rankLimit) => {
+      shutdown.abort();
+      return fetcher(definition, rankLimit);
+    }, shutdown.signal);
+
+    expect(attemptedFeedIds).toEqual(['first']);
+  });
+});
+
 describe('runFeedOnce', () => {
   it('DB에 없는 Feed도 먼저 등록한 뒤 기한과 상관없이 수집한다', async () => {
     const { fetcher } = createRecordingFetcher();

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../db/database-client.ts', () => ({ database: {}, connectionPool: {} }));
 
 import { buildServer } from './build-server.ts';
-import { DEFAULT_ENTRY_RANGE_LIMIT, MAX_ENTRY_RANGE_DAYS, MAX_ENTRY_RANGE_LIMIT, parseEntryRangeQuery } from './entry-range-query.ts';
+import { DEFAULT_ENTRY_RANGE_LIMIT, MAX_ENTRY_RANGE_LIMIT, parseEntryRangeQuery } from './entry-range-query.ts';
 
 const DECLARED_FEEDS = ['geeknews', 'hn-best', 'openai-news'] as const;
 
@@ -46,12 +46,9 @@ describe('parseEntryRangeQuery', () => {
     expect(parseEntryRangeQuery({ from: 'bad-date', to: '2026-12-09T00:00:00Z' }, DECLARED_FEEDS).ok).toBe(false);
     expect(parseEntryRangeQuery({ from: '2026-12-09T00:00:00Z', to: '2026-12-09T00:00:00Z' }, DECLARED_FEEDS).ok).toBe(false);
     expect(parseEntryRangeQuery({ from: '2026-12-10T00:00:00Z', to: '2026-12-09T00:00:00Z' }, DECLARED_FEEDS).ok).toBe(false);
-    expect(
-      parseEntryRangeQuery(
-        { from: '2026-10-01T00:00:00Z', to: `2026-11-${String(MAX_ENTRY_RANGE_DAYS).padStart(2, '0')}T00:00:00Z` },
-        DECLARED_FEEDS,
-      ).ok,
-    ).toBe(false);
+    // 10월 1일부터 31일 뒤가 11월 1일이다.
+    expect(parseEntryRangeQuery({ from: '2026-10-01T00:00:00Z', to: '2026-11-01T00:00:00Z' }, DECLARED_FEEDS).ok).toBe(true);
+    expect(parseEntryRangeQuery({ from: '2026-10-01T00:00:00Z', to: '2026-11-01T00:00:00.001Z' }, DECLARED_FEEDS).ok).toBe(false);
   });
 
   it('잘못된 feedId·limit·afterId를 거부한다', () => {

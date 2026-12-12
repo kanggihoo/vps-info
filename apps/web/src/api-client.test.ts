@@ -33,6 +33,27 @@ describe('apiClient', () => {
     expect(init).toMatchObject({ method: 'PUT', body: JSON.stringify({ snapshotId: 12 }) });
   });
 
+  it('더 오래된 Entry 조회는 before를 붙인다', async () => {
+    const fetchMock = stubFetch(Response.json([]));
+    await apiClient.listEntriesBefore('a/b', 10, 50);
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/feeds/a%2Fb/entries?before=10&limit=50');
+  });
+
+  it('Bookmark는 PUT으로 켜고 DELETE로 끈다', async () => {
+    const fetchMock = stubFetch(new Response(null, { status: 204 }));
+    await apiClient.setBookmarked(1, true);
+    await apiClient.setBookmarked(1, false);
+    expect(fetchMock.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([['/api/entries/1/bookmark', 'PUT'], ['/api/entries/1/bookmark', 'DELETE']]);
+  });
+
+  it('연 기록은 페이지를 떠나도 끝나도록 keepalive POST로 보낸다', async () => {
+    const fetchMock = stubFetch(new Response(null, { status: 204 }));
+    await apiClient.markOpened(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/entries/1/open');
+    expect(init).toMatchObject({ method: 'POST', keepalive: true });
+  });
+
   it('204 응답은 본문 없이 끝나고, 실패 응답은 예외를 던진다', async () => {
     stubFetch(new Response(null, { status: 204 }));
     await expect(apiClient.setBookmarked(1, true)).resolves.toBeUndefined();

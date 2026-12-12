@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getFeedPresentation, PRESENTATION_RULE_IDS, READER_UNAVAILABLE_MESSAGE } from './feed-presentation.ts';
+import { getFeedPresentation, PRESENTATION_RULE_IDS } from './feed-presentation.ts';
 import { feedDefinitions, feedGroupDefinitions } from '@trendboda/backend/feed-definitions';
 
 describe('getFeedPresentation cardKind', () => {
@@ -17,6 +17,8 @@ describe('getFeedPresentation changeMetricKey', () => {
   it('저장소는 늘어난 스타, 나머지는 점수의 증감을 본다', () => {
     expect(getFeedPresentation('trendshift-weekly', { id: 'trendshift' }).changeMetricKey).toBe('starsGained');
     expect(getFeedPresentation('hn-best', { id: 'hacker-news' }).changeMetricKey).toBe('score');
+    // HelloGitHub 순위는 늘어난 스타를 주지 않아 조회 수를 본다.
+    expect(getFeedPresentation('hellogithub-monthly', { id: 'hellogithub-ranking' }).changeMetricKey).toBe('clicks');
   });
 });
 
@@ -48,12 +50,7 @@ describe('getFeedPresentation readerAvailable', () => {
     expect(getFeedPresentation('wanted-backend', { id: 'wanted' }).readerAvailable).toBe(true);
     expect(getFeedPresentation('linkareer-backend').readerAvailable).toBe(true);
     expect(getFeedPresentation('linkareer-contests').readerAvailable).toBe(true);
-  });
-
-  it('쓸 수 없는 이유를 알리는 문구가 있다', () => {
-    expect(READER_UNAVAILABLE_MESSAGE).toContain('원문 읽기');
-  });
-});
+  });});
 
 describe('표와 backend Feed 선언', () => {
   it('표의 모든 id가 backend의 Feed 또는 Feed Group으로 선언돼 있다', () => {

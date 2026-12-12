@@ -10,6 +10,7 @@ import { resetDatabase } from '../test-support/reset-database.ts';
 import { buildServer } from './build-server.ts';
 
 let server: FastifyInstance;
+const ONE_MINUTE_AGO = sql`now() - interval '1 minute'`;
 const geeknews = feedDefinitions.find((definition) => definition.id === 'geeknews')!;
 const openaiNews = feedDefinitions.find((definition) => definition.id === 'openai-news')!;
 const patch = (feedId: string, payload: Record<string, unknown>) => server.inject({ method: 'PATCH', url: `/api/admin/feeds/${feedId}`, payload });
@@ -20,7 +21,8 @@ beforeAll(async () => { server = await buildServer({ logger: false, readDeepLUsa
 beforeEach(async () => {
   await resetDatabase();
   await database.insert(feed).values([
-    { id: 'geeknews', intervalMinutes: 60 }, { id: 'openai-news', intervalMinutes: 180 },
+    // 컬럼 기본값(DB의 now())을 쓰면 DB와 Node의 시계가 조금만 달라도 기한이 안 된 것으로 읽힌다.
+    { id: 'geeknews', intervalMinutes: 60, nextRunAt: ONE_MINUTE_AGO }, { id: 'openai-news', intervalMinutes: 180 },
     { id: 'wanted-backend', intervalMinutes: 525600 }, { id: 'removed', intervalMinutes: 60 },
   ]);
 });
@@ -36,7 +38,13 @@ describe('관리 API와 collector', () => {
     expect(await collect()).toEqual([]);
     const [current] = await database.select({ paused: feed.paused, requested: feed.manualRequestedAt }).from(feed).where(eq(feed.id, 'geeknews'));
     expect(current).toEqual({ paused: true, requested: null });
+    const pausedUntil = new Date(Date.now() + 3_600_000);
+    await database.update(feed).set({ nextRunAt: pausedUntil }).where(eq(feed.id, 'geeknews'));
     expect((await patch('geeknews', { paused: false })).statusCode).toBe(204);
+    const [resumed] = await database.select({ paused: feed.paused, nextRunAt: feed.nextRunAt }).from(feed).where(eq(feed.id, 'geeknews'));
+    expect(resumed.paused).toBe(false);
+    expect(resumed.nextRunAt.getTime()).toBeLessThanOrEqual(Date.now()); // 다시 켜면 다음 바퀴에 바로 수집한다
+    await database.update(feed).set({ nextRunAt: ONE_MINUTE_AGO }).where(eq(feed.id, 'geeknews')); // DB와 Node의 시계 차이를 피한다
     expect(await collect()).toEqual(['geeknews']);
   });
 
@@ -60,7 +68,6 @@ describe('관리 API와 collector', () => {
   });
 
   it('한 바퀴의 대기 목록에 있더라도 실행 직전에 바뀐 일시정지 상태를 확인한다', async () => {
-    await database.update(feed).set({ nextRunAt: sql`now() - interval '1 minute'` }).where(eq(feed.id, 'geeknews'));
     const attempted = await runDueFeeds([geeknews, openaiNews], async () => {
       await patch('openai-news', { paused: true });
       return [{ title: '글', url: 'https://example.com/1', raw: {} }];
@@ -107,6 +114,13 @@ describe('관리 API와 collector', () => {
     const response = await server.inject({ method: 'POST', url: '/api/admin/feeds/geeknews/fetch', headers: { origin: 'https://other.example', 'sec-fetch-site': 'cross-site' } });
     expect(response.statusCode).toBe(403);
     expect((await server.inject('/api/admin/deepl/usage')).statusCode).toBe(503);
+  });
+
+  it('Origin이나 sec-fetch-site 하나만 외부를 가리켜도 거부하고, 같은 서비스 화면의 쓰기는 받는다', async () => {
+    const request = (headers: Record<string, string>) => server.inject({ method: 'POST', url: '/api/admin/feeds/geeknews/fetch', headers: { host: 'trendboda.example', ...headers } });
+    expect((await request({ origin: 'https://other.example' })).statusCode).toBe(403);
+    expect((await request({ 'sec-fetch-site': 'cross-site' })).statusCode).toBe(403);
+    expect((await request({ origin: 'https://trendboda.example', 'sec-fetch-site': 'same-origin' })).statusCode).toBe(202);
   });
 
   it('DeepL 사용량은 조회 결과만 전달하고 외부 오류 상세는 노출하지 않는다', async () => {

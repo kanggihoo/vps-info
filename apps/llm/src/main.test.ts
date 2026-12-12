@@ -1,4 +1,5 @@
 /** llm 서비스 진입점의 시작 순서와 시작 로그를 검사한다. 포트는 열지 않고 `node:http`와 엔진 조회 경계만 대체한다. */
+import { Readable } from 'node:stream';
 import type { LlmModelsView } from '@trendboda/api-types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -67,6 +68,27 @@ describe('llm 서비스 진입점', () => {
     const line = String(consoleLog.mock.calls[0][0]);
     expect(line).not.toContain('gpt-secret-model');
     expect(line).not.toContain('claude-sonnet-5-5');
+  });
+
+  it('만료된 대화는 410과 이유로 답하고, 모양이 틀린 요청은 400으로 거절한다 (ADR-0015)', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    await import('./main.ts');
+    // 진입점을 새로 불러왔으므로, 같은 모듈 인스턴스의 오류와 가짜 함수를 쓴다.
+    const { LlmFailure } = await import('./llm-failure.ts');
+    const { runConversationTurn } = await import('./conversation-turn.ts');
+    vi.mocked(runConversationTurn).mockReset().mockRejectedValue(new LlmFailure('conversation-expired', '대화 세션이 없습니다'));
+    const handle = mocks.createServer.mock.calls[0][0] as (request: unknown, response: unknown) => void;
+    /** 진입점에 `POST /turns`를 보내고 상태와 본문을 받는다. */
+    const postTurn = (body: unknown) => new Promise<{ status: number; body: unknown }>((resolve) => {
+      let status = 0;
+      const response = { headersSent: false, writeHead: (code: number) => { status = code; return response; }, end: (text: string) => resolve({ status, body: JSON.parse(text) }) };
+      handle(Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), { method: 'POST', url: '/turns' }), response);
+    });
+    const turn = { question: '더', sessionId: 'gone', engine: 'anthropic', model: 'sonnet', entry: null };
+
+    expect(await postTurn(turn)).toEqual({ status: 410, body: { message: '대화 세션이 없습니다', reason: 'conversation-expired' } });
+    expect(await postTurn({ ...turn, question: ' ' })).toMatchObject({ status: 400 });
+    expect(runConversationTurn).toHaveBeenCalledTimes(1);
   });
 
   it('엔진 조회가 실패하면 포트를 열지 않고 시작 실패로 알린다', async () => {

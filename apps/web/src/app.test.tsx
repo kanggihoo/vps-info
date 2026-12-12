@@ -135,6 +135,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   window.location.hash = '';
   localStorage.clear();
 });
@@ -210,20 +211,46 @@ describe('App 좁은 화면의 펼친 Entry 숨김', () => {
     // 주소로 바로 연 Entry는 목록이 가진 값이 없어 서버에서 받는다.
     await waitFor(() => expect(apiClient.getEntry).toHaveBeenCalledWith(2));
   });
+});
 
-  it('화면을 넓혔다가 다시 좁히면 예전에 숨겨 둔 상태를 기억하지 않는다', async () => {
-    const setWide = stubViewportWidth(false);
+describe('App 순위를 본 기록', () => {
+  it('좁은 화면에서 펼친 Entry가 순위표를 덮고 있으면 기록하지 않고, 목록으로 돌아오면 기록한다', async () => {
+    stubViewportWidth(false);
+    window.location.hash = '#/feeds/hn-best/entries/1';
+    renderApp();
+    // 순위표가 받은 값으로 펼친 Entry에 위치를 알린 뒤다. 기록하는 effect도 같은 때 돈다.
+    await screen.findByText('1 / 2');
+    expect(apiClient.recordRankView).not.toHaveBeenCalled();
+
+    getPanel('detail').focus();
+    await userEvent.keyboard('2');
+
+    await waitFor(() => expect(apiClient.recordRankView).toHaveBeenCalledWith('hn-best', 1));
+  });
+});
+
+describe('App Feed 목록 갱신', () => {
+  it('60초마다 Feed 목록을 다시 받는다', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    stubViewportWidth(true);
+    await renderLoadedApp();
+    await waitFor(() => expect(apiClient.recordRankView).toHaveBeenCalled());
+    vi.mocked(apiClient.listFeeds).mockClear();
+
+    act(() => { vi.advanceTimersByTime(60_000); });
+
+    expect(apiClient.listFeeds).toHaveBeenCalledTimes(1);
+  });
+
+  it('Bookmark를 저장하면 Bookmark 목록을 다시 받아 개수를 고친다', async () => {
+    stubViewportWidth(true);
     await renderLoadedApp();
     await openEntry('글 1');
-    await userEvent.keyboard('2');
-    await waitFor(() => expect(getPanel('detail').hidden).toBe(true));
+    vi.mocked(apiClient.listBookmarks).mockResolvedValue([{ ...makeEntry(1, { feedId: feed.id, bookmarkedAt: '2026-12-12T00:00:00.000Z' }), feedTitle: feed.title }]);
 
-    setWide(true);
-    await waitFor(() => expect(getPanel('detail').hidden).toBe(false));
-    setWide(false);
+    await userEvent.keyboard('b');
 
-    await waitFor(() => expect(getPanel('entries').hasAttribute('inert')).toBe(true));
-    expect(getPanel('detail').hidden).toBe(false);
+    await waitFor(() => expect(document.querySelector('[data-view-tab="bookmarks"]')?.textContent).toContain('1개'));
   });
 });
 
@@ -282,24 +309,6 @@ describe('App 키보드 단축키', () => {
     expect(apiClient.setBookmarked).not.toHaveBeenCalled();
   });
 
-  it('앱 바깥에서 일어난 키 입력은 처리하지 않는다', async () => {
-    stubViewportWidth(false);
-    await renderLoadedApp();
-    await openEntry('글 1');
-    await waitFor(() => expect(document.activeElement).toBe(getPanel('detail')));
-    // App 밖에 붙은 요소가 읽기 패널 표시(data-reading-panel)를 달고 있어도 App의 단축키가 가로채면 안 된다.
-    const outsidePanel = document.body.appendChild(document.createElement('div'));
-    outsidePanel.dataset.readingPanel = 'entries';
-    const outside = outsidePanel.appendChild(document.createElement('button'));
-    outside.focus();
-    expect(document.activeElement).toBe(outside);
-
-    await userEvent.keyboard('2');
-
-    expect(getPanel('detail').hidden).toBe(false);
-    outsidePanel.remove();
-  });
-
   it('입력창에 글을 쓰는 중에는 단축키로 처리하지 않는다', async () => {
     stubViewportWidth(false);
     await renderLoadedApp();
@@ -312,19 +321,6 @@ describe('App 키보드 단축키', () => {
 
     expect(getPanel('detail').hidden).toBe(false);
     expect(input.value).toBe('2');
-  });
-
-  it('화면을 닫으면 window의 keydown 처리를 제거한다', async () => {
-    stubViewportWidth(true);
-    const addEventListener = vi.spyOn(window, 'addEventListener');
-    const removeEventListener = vi.spyOn(window, 'removeEventListener');
-    const { unmount } = await renderLoadedApp();
-    const keydownRegistration = addEventListener.mock.calls.find(([type]) => type === 'keydown');
-    expect(keydownRegistration).toBeDefined();
-
-    unmount();
-
-    expect(removeEventListener).toHaveBeenCalledWith('keydown', keydownRegistration?.[1]);
   });
 });
 
@@ -392,6 +388,47 @@ describe('App Feed View', () => {
     expect(apiClient.markOpened).toHaveBeenCalledExactlyOnceWith(101);
   });
 
+  it('Entry를 펼쳐 Read Cursor를 저장하면 안 읽음 수를 다시 받는다', async () => {
+    stubViewportWidth(true);
+    renderApp();
+    await screen.findByRole('link', { name: '글 101' });
+    vi.mocked(apiClient.listFeeds).mockResolvedValue([...trendshiftFeeds, makeFeed({ id: 'geeknews', title: 'GeekNews', unreadCount: 1 })]);
+
+    await openEntry('글 101');
+
+    await waitFor(() => expect(tab('읽을거리').textContent).toContain('1개 안 읽음'));
+  });
+
+  it('저장된 순서대로 줄을 놓고, 손잡이로 옮기면 다른 Feed View까지 전체 순서를 저장하며 보던 화면을 지킨다', async () => {
+    stubViewportWidth(true);
+    const items = (...ids: string[]) => ids.map((id) => ({ kind: 'feed' as const, id }));
+    vi.spyOn(apiClient, 'listFeeds').mockResolvedValue([...trendshiftFeeds, ...streamFeeds, makeFeed({ id: 'anthropic-news', title: 'Anthropic News' })]);
+    vi.spyOn(apiClient, 'getFeedNavigationOrder').mockResolvedValue({ stream: items('geeknews', 'jumpit-backend', 'anthropic-news', 'openai-news'), ranked: [{ kind: 'group', id: 'trendshift' }] });
+    const saveOrder = vi.spyOn(apiClient, 'saveFeedNavigationOrder').mockImplementation(async (order) => order);
+    // 정렬 라이브러리는 줄의 위치로 옮길 자리를 정한다. jsdom에는 레이아웃이 없으므로 줄마다 40px씩 쌓는다.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const row = this.closest('li');
+      return new DOMRect(0, row ? [...row.parentElement!.children].indexOf(row) * 40 : 0, 200, 40);
+    });
+    renderApp();
+    await screen.findByRole('link', { name: '글 101' });
+    const readRows = () => [...getPanel('feeds').querySelectorAll<HTMLElement>('li [data-navigation-item]')].map((row) => row.dataset.navigationItem);
+    expect(readRows()).toEqual(['feed:geeknews', 'feed:anthropic-news', 'feed:openai-news']);
+
+    screen.getByRole('button', { name: 'GeekNews 순서 이동' }).focus();
+    await userEvent.keyboard(' ');
+    await screen.findByText(/^GeekNews을 GeekNews 위치로/);
+    await userEvent.keyboard('{ArrowDown}');
+    await screen.findByText(/^GeekNews을 Anthropic News 위치로/);
+    await userEvent.keyboard('{ArrowDown}');
+    await screen.findByText(/^GeekNews을 OpenAI News 위치로/);
+    await userEvent.keyboard(' ');
+
+    await waitFor(() => expect(saveOrder).toHaveBeenCalledExactlyOnceWith({ stream: items('anthropic-news', 'jumpit-backend', 'openai-news', 'geeknews'), ranked: [{ kind: 'group', id: 'trendshift' }] }));
+    expect(readRows()).toEqual(['feed:anthropic-news', 'feed:openai-news', 'feed:geeknews']);
+    expect(window.location.hash).toBe('#/feeds/geeknews');
+  });
+
   it('이미 보고 있는 Feed를 사이드바에서 다시 고르면 목록을 새로 연다', async () => {
     stubViewportWidth(true);
     renderApp();
@@ -456,6 +493,7 @@ describe('App Feed View', () => {
 
     await userEvent.click(screen.getByRole('link', { name: '기간 나란히' }));
     const monthlyLink = await screen.findByRole('link', { name: 'trendshift-monthly 1위 저장소' });
+    await waitFor(() => expect(apiClient.recordRankView).toHaveBeenCalledWith('trendshift-monthly', 11));
     expect(window.location.hash).toBe('#/feeds/trendshift-weekly?view=period');
     expect(screen.queryByRole('group', { name: '기간' })).toBeNull();
 

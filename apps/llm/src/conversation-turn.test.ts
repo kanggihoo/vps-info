@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { Context } from '@earendil-works/pi-ai';
 import { createModels } from '@earendil-works/pi-ai/models';
 import { fauxAssistantMessage, fauxProvider, fauxText } from '@earendil-works/pi-ai/providers/faux';
 import type { LlmTurnRequest } from '@trendboda/api-types';
 import { runConversationTurn } from './conversation-turn.ts';
+import { ENTRY_CONVERSATION_INSTRUCTIONS } from './entry-conversation-prompt.ts';
 
 vi.spyOn(console, 'log').mockImplementation(() => {});
 
@@ -27,7 +29,8 @@ const firstTurn: LlmTurnRequest = {
 describe('runConversationTurn', () => {
   it('이어 가는 턴은 요청이 아니라 세션을 만든 엔진·모델로, 앞의 대화와 함께 보낸다', async () => {
     const { models, anthropic, openai } = makeModels();
-    anthropic.setResponses([fauxAssistantMessage([fauxText('첫 답')]), fauxAssistantMessage([fauxText('둘째 답')])]);
+    let sent: Context | undefined;
+    anthropic.setResponses([fauxAssistantMessage([fauxText('첫 답')]), (context) => ((sent = context), fauxAssistantMessage([fauxText('둘째 답')]))]);
 
     const first = await runConversationTurn(firstTurn, models);
     const second = await runConversationTurn({ question: '더 자세히', sessionId: first.sessionId, engine: 'openai', model: 'gpt-test', entry: null }, models);
@@ -36,6 +39,13 @@ describe('runConversationTurn', () => {
     expect(second).toEqual({ sessionId: first.sessionId, answer: '둘째 답' });
     expect(openai.state.callCount).toBe(0);
     expect(anthropic.state.callCount).toBe(2);
+    // pi-ai는 systemPrompt를 맨 앞의 system 메시지로 합쳐 provider에 넘긴다.
+    expect(sent?.messages.map((message) => message.role)).toEqual(['system', 'user', 'assistant', 'user']);
+    const [instructions, question, answer, followUp] = (sent?.messages ?? []).map((message) => JSON.stringify(message));
+    expect(instructions).toContain(JSON.stringify(ENTRY_CONVERSATION_INSTRUCTIONS));
+    expect(question).toContain('요약해 줘');
+    expect(answer).toContain('첫 답');
+    expect(followUp).toContain('더 자세히');
   });
 
   it('실패한 턴은 대화 기록에 남기지 않는다', async () => {

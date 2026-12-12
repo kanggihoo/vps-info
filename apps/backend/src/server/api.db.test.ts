@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { BookmarkedEntryView, EntryView, FeedGroupView, FeedSummary, RankSnapshotView } from '@trendboda/api-types';
@@ -57,6 +58,12 @@ describe('GET /api/feeds', () => {
       ['geeknews', 'stream', 3, 2, 5],
       ['openai-news', 'stream', 2, null, 7],
     ]);
+  });
+
+  it('Ranked Feed는 Entry가 쌓여도 안 읽음으로 세지 않는다 (ADR-0009)', async () => {
+    await insertEntries('hn-best', 3);
+    const feeds = (await server.inject('/api/feeds')).json<FeedSummary[]>();
+    expect(feeds.find((summary) => summary.id === 'hn-best')).toMatchObject({ unreadCount: 0, latestEntryId: 10 });
   });
 
   it('Feed Group에 든 Feed는 Group과 축 위의 값을 함께 준다 (ADR-0010)', async () => {
@@ -129,6 +136,7 @@ describe('Entry 상태 API', () => {
   it('Bookmark 목록은 여러 Feed를 최근 Bookmark 순으로 모으고, 해제하면 빠진다 (Q46)', async () => {
     await server.inject({ method: 'PUT', url: '/api/entries/1/bookmark' });
     await server.inject({ method: 'PUT', url: '/api/entries/6/bookmark' });
+    await server.inject({ method: 'PUT', url: '/api/entries/1/bookmark' }); // 이미 한 Bookmark는 처음 시각을 지킨다
     const bookmarks = (await server.inject('/api/bookmarks')).json<BookmarkedEntryView[]>();
     expect(bookmarks.map((item) => [item.id, item.feedTitle])).toEqual([
       [6, 'OpenAI News'],
@@ -247,6 +255,36 @@ describe('GET /api/feeds/:feedId/rank-snapshot (ADR-0009)', () => {
     expect(await readSnapshot()).toEqual(beforeView);
     await viewLatest();
     expect(await readSnapshot()).toEqual(beforeView);
+  });
+
+  it('같은 순위표를 다시 보면 마지막으로 본 시각이 비교 기준의 시각이 된다 (ADR-0022)', async () => {
+    await collect([story('a', 300)]);
+    await viewLatest();
+    const betweenViews = new Date();
+    await sleep(5); // 두 번 본 시각이 같은 밀리초가 되지 않게 한다
+    await viewLatest();
+    await collect([story('a', 310)]);
+
+    expect(new Date((await readSnapshot()).previousViewedAt!).getTime()).toBeGreaterThan(betweenViews.getTime());
+  });
+
+  it('수집이 실패해도 마지막으로 성공한 순위표, 비교 기준, NEW 수를 지킨다', async () => {
+    const failToCollect = () => runFetchAttempt(hnBest, async () => { throw new Error('수집 실패'); });
+    await collect([story('a', 300)]);
+    await failToCollect();
+    const afterFailure = await readSnapshot();
+    expect(afterFailure.snapshotId).toBe(1);
+    expect(afterFailure.entries.map((item) => item.title)).toEqual(['글 a']);
+
+    await collect([story('b', 400), story('a', 310)]);
+    const compared = await readSnapshot();
+    expect(compared.previousTakenAt).toBe(afterFailure.takenAt);
+    expect(compared.entries.map((item) => [item.title, item.movement])).toEqual([['글 b', 'new'], ['글 a', 'stayed']]);
+
+    await viewLatest();
+    await collect([story('c', 500), story('b', 410), story('a', 320)]);
+    await failToCollect();
+    expect([await readNewCount(), await countNewInTable()]).toEqual([1, 1]);
   });
 
   it('이미 본 것보다 오래된 순위표를 봤다고 하면 무시한다 (ADR-0022)', async () => {

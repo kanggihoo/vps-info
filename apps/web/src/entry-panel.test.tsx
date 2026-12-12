@@ -173,14 +173,13 @@ describe('EntryPanel Bookmark 버튼', () => {
 
 describe('EntryPanel 복사 버튼', () => {
   it('누르면 제목·출처·요약을 담은 Markdown을 클립보드에 쓰고 복사됨을 알린다', async () => {
-    const user = userEvent.setup();
+    userEvent.setup(); // jsdom에 없는 navigator.clipboard를 만든다.
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
     renderPanel({ withSelection: true });
 
-    await user.click(screen.getByRole('button', { name: '복사' }));
     // "복사됨"은 1.5초 뒤 사라진다. findBy*로 polling하면 느린 CI에서 찾기 전에 사라지므로,
-    // act로 클립보드 쓰기 뒤의 상태 변경을 끝낸 다음 기다리지 않고 바로 찾는다.
-    await act(async () => {});
+    // 클릭부터 act 안에서 해서 클립보드 쓰기 뒤의 상태 변경까지 끝낸 다음 기다리지 않고 바로 찾는다.
+    await act(async () => { screen.getByRole('button', { name: '복사' }).click(); });
 
     screen.getByRole('button', { name: '복사됨' });
     expect(screen.getByRole('status').textContent).toBe('복사됨');
@@ -203,7 +202,52 @@ describe('EntryPanel 복사 버튼', () => {
   });
 });
 
+describe('EntryPanel 원문 읽기 버튼', () => {
+  it('누르면 요약 대신 본문을 보이고 복사도 본문으로 하며, 다시 누르면 요약으로 돌아간다', async () => {
+    userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    vi.spyOn(apiClient, 'readOriginal').mockResolvedValue({ title: null, markdown: '원문 본문입니다.', siteName: null, byline: null });
+    renderPanel({ withSelection: true });
+
+    await userEvent.click(screen.getByRole('button', { name: '원문 읽기' }));
+
+    expect(await screen.findByText('원문 본문입니다.')).toBeTruthy();
+    expect(screen.queryByText('이 Entry의 요약입니다.')).toBeNull();
+    await act(async () => { screen.getByRole('button', { name: '본문 복사' }).click(); });
+    expect(writeText.mock.calls[0][0]).toContain('원문 본문입니다.');
+
+    await userEvent.click(screen.getByRole('button', { name: '요약으로 돌아가기' }));
+    expect(screen.getByText('이 Entry의 요약입니다.')).toBeTruthy();
+    expect(screen.queryByText('원문 본문입니다.')).toBeNull();
+  });
+
+  it('가져오지 못하면 이유와 원문 링크를 보인다', async () => {
+    vi.spyOn(apiClient, 'readOriginal').mockRejectedValue(new ApiError('timeout', 502, 'timeout'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderPanel({ withSelection: true });
+
+    await userEvent.click(screen.getByRole('button', { name: '원문 읽기' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('15초 안에 응답하지 않았습니다');
+    expect(screen.getByRole('link', { name: '원문 사이트에서 읽기' }).getAttribute('href')).toBe(entry.url);
+  });
+});
+
 describe('EntryPanel 번역 버튼', () => {
+  it('이미 번역이 있으면 다시 요청하지 않고 원제와 번역을 오간다', async () => {
+    const translateEntry = vi.spyOn(apiClient, 'translateEntry');
+    renderPanel({ withSelection: true, selection: { entry: { ...entry, translatedTitle: '번역된 제목', translatedSummary: '번역된 요약' } } });
+    expect(screen.getByRole('heading', { name: '번역된 제목' })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: '원문 보기' }));
+    expect(screen.getByRole('heading', { name: '펼친 Entry 제목' })).toBeTruthy();
+    expect(screen.getByText('이 Entry의 요약입니다.')).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: '번역 보기' }));
+    expect(screen.getByRole('heading', { name: '번역된 제목' })).toBeTruthy();
+    expect(translateEntry).not.toHaveBeenCalled();
+  });
+
   it('번역에 실패하면 이유별 안내를 보이고, 다시 눌러 성공하면 안내를 지우고 번역을 보여 준다', async () => {
     const translateEntry = vi
       .spyOn(apiClient, 'translateEntry')

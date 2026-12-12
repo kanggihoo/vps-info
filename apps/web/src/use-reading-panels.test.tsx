@@ -40,6 +40,7 @@ function Fixture({ selectedEntryId, selectedFeedId = 'feed-a', toolDisabled = fa
         <a href="#entry-3" data-navigation-item="entry:3">글 3</a>
         <button type="button" onClick={revealDetail}>글 열기</button>
         <button type="button" onClick={returnToEntries}>닫기</button>
+        <input aria-label="입력창" />
       </section>
       {selectedEntryId !== undefined && (
         <section aria-label="펼친 Entry" data-reading-panel="detail" tabIndex={-1} hidden={detailHidden} inert={detailHidden}>
@@ -47,7 +48,6 @@ function Fixture({ selectedEntryId, selectedFeedId = 'feed-a', toolDisabled = fa
           <button type="button" data-tool-code="KeyR" aria-disabled="true">읽기</button>
         </section>
       )}
-      <input aria-label="입력창" />
     </div>
   );
 }
