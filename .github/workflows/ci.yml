@@ -42,7 +42,7 @@ jobs:
       # floor와 변경 Coverage가 origin/<대상 브랜치>와 diff를 뜨므로 전체 이력이 필요하다.
       # floor는 같은 이력의 `git log <merge base>..HEAD`에서 `Floor-Reviewed:` trailer도 읽는다. PR의 commit은
       # merge commit의 두 번째 부모로 이 범위에 들어온다. 아래에서 .git을 검사 컨테이너로 복사하므로 컨테이너에서도 읽힌다.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -75,15 +75,15 @@ jobs:
       packages: write
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       # 네 target이 Dockerfile 하나의 stage를 공유하므로 bake로 한 번에 빌드한다.
       # source label은 패키지를 이 레포에 연결한다. 빌드 캐시는 아직 두지 않는다(느려지면 type=gha를 붙인다).
