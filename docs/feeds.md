@@ -21,7 +21,6 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 | GeekNews | 한국어 개발·기술 뉴스 | Stream | 공식 RSS | 1시간 | 50 |
 | Product Hunt 인기 (주간·월간·연간) | 이번 주·달·해에 Featured에 오른 제품의 추천수 상위 30개 | Ranked | 공식 GraphQL API | 6시간·12시간·1일 | 30씩 |
 | OpenAI News | OpenAI 공지·연구·사례 | Stream | 공식 RSS | 6시간 | 1230 |
-| Claude Code 릴리스 | Claude Code 버전별 변경 사항 | Stream | GitHub 릴리스 Atom | 6시간 | 10 |
 | OpenRouter 새 모델 | OpenRouter에 추가된 LLM 모델 | Stream | 공개 API | 6시간 | 458 |
 | Hugging Face 주간 인기 논문 | 지난주 추천수 상위 AI 논문 30편 | Stream | 공개 API | 12시간 | 30 |
 | HelloGitHub | 사람이 골라 소개하는 오픈소스 저장소 | Stream | 공개 API | 1일 | 20 |
@@ -33,7 +32,8 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 | HelloGitHub 월간 (전체·Python·JavaScript·Rust) | 최신 월간호에서 언어별로 고른 저장소 40개까지 | Ranked | 공개 API | 1일 | – |
 | HelloGitHub 연간 (전체·Python·JavaScript·Rust) | 올해 소개된 저장소를 HelloGitHub 순서대로 40개까지 | Ranked | 공개 API | 3일 | – |
 | Indie Hackers 주간 인기글 | 지난주 인기 1인 창업·사이드 프로젝트 글 | Stream | Chrome TLS 지문으로 HTML 요청·파싱 | 12시간 | 20 |
-| Anthropic News | Anthropic 공지·연구 | Stream | HTML 파싱 | 6시간 | 10 |
+| Claude 변경 로그 | Claude Code·Claude Platform의 새 기능과 지원 중단 (한국어) | Stream | HTML 파싱 | 6시간 | – |
+| claude.dev 블로그 | Anthropic 개발자가 쓰는 Claude 활용·개발 글 | Stream | 공식 RSS | 12시간 | – |
 | Higgsfield 블로그 | Higgsfield 커뮤니티 인기 급상승 AI 영상 제작 블로그 | Stream | HTML 안의 TanStack Router 데이터 | 6시간 | – |
 | 원티드 신입 (백엔드·웹·프론트·AI·데이터·인프라·QA·앱) | 개발 직군 신입 지원 가능 공고, 직무군별 Feed 6개 | Stream | 사이트 내부 JSON API | 12시간 | – |
 | 점핏 백엔드 신입 | 서버/백엔드 신입 공고 | Stream | 사이트 내부 JSON API | 6시간 | – |
@@ -147,22 +147,22 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - 게시일 하한: `2026-01-01`. RSS에 2015년부터의 글 전체(1230건)가 들어 있어서, 그 이전 글은 저장하지 않는다.
   처음 받아 둔 이전 글은 마이그레이션 `0004`에서 지웠다(Bookmark했거나 연 글은 남김).
 
-**Anthropic News** (`anthropic-news`)
-- 출처: [anthropic.com/news](https://www.anthropic.com/news)
-- 가져오기: 뉴스 목록 페이지의 카드와 목록 행에서 제목 링크·형제 `time`을 읽는다. 공식 RSS가 없다. 2026-11-17 확인 시 중복 제거 후 25개다.
-  분류·이미지 링크는 제외하고, 뉴스 목록에 올라온 `/research/…`, `/claude-…` 등 다른 경로의 글도 수집한다.
-- 새 Entry: 새 글. 분류(Announcements, Product, Science 등)는 `extra.subject`에 저장한다.
+**Claude 변경 로그** (`claude-changelog`)
+- 출처: [claude.com/ko/changelog](https://claude.com/ko/changelog?product=claude-code&product=claude-developer-platform)
+- 가져오기: Claude Code와 Claude Platform으로 거른 한국어 목록 페이지에서 제목·게시일·요약을 읽는다. 첫 화면의 글만 온다(2026-12-14 확인 시 약 2주 치 20개).
+  공식 RSS(`https://claude.com/changelog/rss.xml`)는 영어뿐이고 제품 필터가 먹지 않으며 요약이 없어 쓰지 않는다.
+- 새 Entry: 새 글. 버전별 변경 전체가 아니라 알릴 만한 기능·정책만 골라 쓴 소개 글이다.
+
+**claude.dev 블로그** (`claude-dev-blog`)
+- 출처: [claude.dev](https://claude.dev/)
+- 가져오기: 공식 RSS `https://claude.dev/rss.xml`. 2026-12-14 확인 시 2026년 4월 글부터 23개다.
+- 새 Entry: 새 글. 한 달에 몇 건 정도이고 영어다.
 
 **Higgsfield 블로그** (`higgsfield-blogs`)
 - 출처: [higgsfield.ai/ko/community/blogs](https://higgsfield.ai/ko/community/blogs)
 - 가져오기: 공식 RSS가 없어 커뮤니티 블로그 페이지 HTML 안의 TanStack Router 직렬화 데이터(`$_TSR.router`)에서 기본 정렬(인기 급상승) 50건을 읽는다.
 - 새 Entry: 인기 급상승 목록에 처음 등장한 글. 첫 수집 때 현재 목록 50건이 들어오고, 이후에는 중복(`externalId`: 글 UUID)을 건너뛰어 새로 진입한 글만 쌓인다.
 - 상세: 개별 글 HTML에는 본문이 직접 그려져 있지 않고 `contentUrl`(Lexical-Yjs `.bin`)이 실려 있다. 읽기 버튼을 누르면 `.bin`을 받아 Markdown과 `<video>` 플레이어로 복원해 보여 준다.
-
-**Claude Code 릴리스** (`claude-code-releases`)
-- 출처: [github.com/anthropics/claude-code/releases](https://github.com/anthropics/claude-code/releases)
-- 가져오기: GitHub 릴리스 Atom `…/releases.atom`. 최근 10개 버전이 온다.
-- 새 Entry: 새 버전. 요약에 변경 사항 앞부분이 들어간다.
 
 **OpenRouter 새 모델** (`openrouter-models`)
 - 출처: [openrouter.ai/models](https://openrouter.ai/models)
