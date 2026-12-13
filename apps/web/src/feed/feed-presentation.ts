@@ -54,7 +54,6 @@ const PRESENTATION_RULES: Record<string, PresentationRule> = {
   // 원문이 가격표·가동률 대시보드라 읽기를 비활성으로 둔다.
   'openrouter-models': { cardKind: 'model', readerUnavailable: true },
   'hf-papers-weekly': { cardKind: 'paper' },
-  'claude-code-releases': { cardKind: 'release' },
   // 원티드는 서버가 공고 데이터를 직접 읽어 주므로 읽기를 쓸 수 있다(ADR-0013).
   wanted: { cardKind: 'job' },
   // 점핏·사람인은 원문이 지원 화면이 붙은 SPA·이미지 공고라 본문을 추출해도 쓸모가 없다.

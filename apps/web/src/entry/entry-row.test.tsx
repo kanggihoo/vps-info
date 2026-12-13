@@ -121,7 +121,7 @@ describe('EntryRow 지나간 Entry', () => {
   });
 
   it('릴리스는 요약이 변경 사항이라 지나간 뒤에도 남긴다', () => {
-    renderRow({ entry: { ...entry, summary: '변경 사항' }, presentation: getFeedPresentation('claude-code-releases'), passed: true });
+    renderRow({ entry: { ...entry, summary: '변경 사항' }, presentation: { ...getFeedPresentation('geeknews'), cardKind: 'release' }, passed: true });
     expect(screen.getByText('변경 사항')).toBeTruthy();
   });
 });

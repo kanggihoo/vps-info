@@ -291,13 +291,6 @@ export const feedDefinitions: FeedDefinition[] = [
     publishedSince: '2026-01-01',
   },
   {
-    id: 'claude-code-releases',
-    title: 'Claude Code 릴리스',
-    handler: 'rss',
-    params: { url: 'https://github.com/anthropics/claude-code/releases.atom' },
-    intervalMinutes: 360,
-  },
-  {
     id: 'openrouter-models',
     title: 'OpenRouter 새 모델',
     handler: 'openrouter-models',
@@ -333,7 +326,8 @@ export const feedDefinitions: FeedDefinition[] = [
   ...makeTrendshiftFeedDefinitions(),
   ...makeHelloGithubRankingFeedDefinitions(),
   { id: 'indiehackers-top-week', title: 'Indie Hackers 주간 인기글', handler: 'indiehackers', params: {}, intervalMinutes: 720 },
-  { id: 'anthropic-news', title: 'Anthropic News', handler: 'anthropic-news', params: {}, intervalMinutes: 360 },
+  { id: 'claude-changelog', title: 'Claude 변경 로그', handler: 'claude-changelog', params: {}, intervalMinutes: 360 },
+  { id: 'claude-dev-blog', title: 'claude.dev 블로그', handler: 'rss', params: { url: 'https://claude.dev/rss.xml' }, intervalMinutes: 720 },
   { id: 'higgsfield-blogs', title: 'Higgsfield 블로그', handler: 'higgsfield-blogs', params: {}, intervalMinutes: 360 },
   ...makeWantedFeedDefinitions(),
   { id: 'jumpit-backend', title: '점핏 백엔드 신입', handler: 'jumpit', params: {}, intervalMinutes: 360 },

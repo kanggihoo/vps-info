@@ -114,6 +114,7 @@ Stream Feed는 `extra`와 `metrics`가 합쳐진 처음 값을, Ranked Feed 순�
 | `trendshift` | `trendshift-handler.ts` | `{ period: 'weekly' \| 'monthly' \| 'yearly', language? }` | Trendshift 기간·언어별 순위표. RSC 데이터를 읽고, 실패하면 JSON-LD |
 | `indiehackers` | `indiehackers-handler.ts` | `{}` | Indie Hackers 지난주 인기글 HTML |
 | `anthropic-news` | `anthropic-news-handler.ts` | `{}` | Anthropic 뉴스 목록 HTML |
+| `claude-changelog` | `claude-changelog-handler.ts` | `{}` | Claude 변경 로그 한국어 목록 HTML. Claude Code·Claude Platform만 |
 | `wanted` | `wanted-handler.ts` | `{ jobIds }` | 원티드 개발 직군 신입 공고 목록 API. 직무 ID 여러 개를 페이지 끝까지 |
 | `jumpit` | `jumpit-handler.ts` | `{}` | 점핏 서버/백엔드 신입 공고 JSON API |
 | `saramin` | `saramin-handler.ts` | `{}` | 사람인 "백엔드" 신입 검색 결과 HTML |
