@@ -54,10 +54,21 @@ RUN git config --global --add safe.directory /app
 COPY . .
 CMD ["npm", "test"]
 
+# impers 0.1.3이 쓰는 curl-impersonate v2.3.2. impers에 맡기면 호출 제한이 있는 GitHub API를 거치고 실패 이유도 숨긴다.
+# 그래서 고정된 주소에서 직접 받고 checksum을 확인한다. impers를 올리면 dist/ffi/loader.js의 버전에 맞춰 주소와 checksum을 함께 바꾼다.
+FROM scratch AS curl-impersonate-amd64
+ADD --checksum=sha256:7716be1ec87f13ecc776c211003bd1122c345287829b1f18a494a5467c90ab1e https://github.com/lexiforest/curl-impersonate/releases/download/v2.3.2/libcurl-impersonate-v2.3.2.x86_64-linux-gnu.tar.gz /libcurl-impersonate.tar.gz
+FROM scratch AS curl-impersonate-arm64
+ADD --checksum=sha256:1cb74a3b5103df020c252f9efef5a779c87380ee6244b365a90a0e4f7086864e https://github.com/lexiforest/curl-impersonate/releases/download/v2.3.2/libcurl-impersonate-v2.3.2.aarch64-linux-gnu.tar.gz /libcurl-impersonate.tar.gz
+FROM curl-impersonate-${TARGETARCH} AS curl-impersonate
+
 # 수집기 이미지에는 화면 빌드 결과를 넣지 않는다. 화면만 바뀐 배포에서 수집기가 재시작되지 않게 하기 위해서다.
 FROM base AS collector
-# impers 0.1.3의 고정된 curl-impersonate를 빌드 중 캐시한다. 실행 중 다운로드에 의존하지 않는다.
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+# impers는 /usr/local/lib의 라이브러리를 먼저 찾으므로 빌드 중에도 실행 중에도 다운로드하지 않는다. 아래 node 명령은 로드되는지 확인한다.
+RUN --mount=from=curl-impersonate,target=/curl-impersonate \
+  tar -xzf /curl-impersonate/libcurl-impersonate.tar.gz -C /usr/local/lib --no-same-owner \
+  libcurl-impersonate.so libcurl-impersonate.so.4 libcurl-impersonate.so.4.8.0
 RUN node --input-type=module -e "const { Curl } = await import('impers'); const curl = new Curl(); curl.impersonate('chrome152'); curl.cleanup();"
 CMD ["node", "src/collector/main.ts"]
 
