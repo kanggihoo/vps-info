@@ -7,8 +7,8 @@
 import { and, asc, desc, eq, exists, inArray, lt, sql } from 'drizzle-orm';
 import type { DroppedEntryView, RankedEntryView, RankMovement, RankSnapshotView } from '@trendboda/api-types';
 import { database } from '../db/database-client.ts';
-import { entry, entryTranslation, fetchAttempt, rankSnapshot, rankView } from '../db/schema.ts';
-import { entryViewColumns, toEntryView, translationJoin } from './entry-view.ts';
+import { entry, entryContent, entryTranslation, fetchAttempt, rankSnapshot, rankView } from '../db/schema.ts';
+import { contentJoin, entryViewColumns, toEntryView, translationJoin } from './entry-view.ts';
 
 /** Snapshot 하나. `id`는 그것을 만든 Fetch Attempt의 id다. */
 type Snapshot = { id: number; startedAt: Date };
@@ -111,6 +111,7 @@ export async function loadRankSnapshotView(feedId: string): Promise<RankSnapshot
     .from(rankSnapshot)
     .innerJoin(entry, eq(entry.id, rankSnapshot.entryId))
     .leftJoin(entryTranslation, translationJoin)
+    .leftJoin(entryContent, contentJoin)
     .where(inArray(rankSnapshot.fetchAttemptId, previous ? [latest.id, previous.id] : [latest.id]))
     .orderBy(asc(rankSnapshot.rank));
   const latestRows = rows.filter((row) => row.fetchAttemptId === latest.id);

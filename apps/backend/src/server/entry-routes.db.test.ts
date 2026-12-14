@@ -2,14 +2,15 @@ import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiErrorBody, BookmarkedEntryView, EntryRangePage, EntryView, FeedTitledEntryView, ReaderView, TranslationView } from '@trendboda/api-types';
+import { runContentPrefetchTurn } from '../collector/content-prefetch.ts';
 import { runFetchAttempt } from '../collector/fetch-attempt.ts';
 import { connectionPool, database } from '../db/database-client.ts';
 import { entry, entryContent, entryTranslation, feed } from '../db/schema.ts';
-import { feedDefinitions } from '../feed-definitions.ts';
+import { findFeedDefinition } from '../feed-definitions.ts';
 import { resetDatabase } from '../test-support/reset-database.ts';
 import { buildServer } from './build-server.ts';
 import { TranslationFailure, type TextTranslator } from './deepl-translator.ts';
-import { type OriginalPage, type OriginalPageFetcher, ReaderFailure } from './original-page.ts';
+import { fetchOriginalPage, type OriginalPage, type OriginalPageFetcher, ReaderFailure } from './original-page.ts';
 
 // 라우트는 코드의 Feed 선언을 기준으로 동작하므로, 실제로 선언된 Feed id를 쓴다(geeknews: Stream, hn-best: Ranked).
 
@@ -106,11 +107,15 @@ describe('GET /api/entries/:entryId/reader (ADR-0011)', () => {
     expect(reader.markdown).not.toContain('Copyright');
   });
 
-  it('부를 때마다 원문을 다시 가져온다', async () => {
+  it('refresh=1일 때만 일반 Entry 원문을 다시 가져온다', async () => {
     const fetchOriginalPage = vi.fn<OriginalPageFetcher>(async () => page());
     const app = await useServer({ fetchOriginalPage });
-    await app.inject('/api/entries/1/reader');
-    await app.inject('/api/entries/1/reader');
+    const first = (await app.inject('/api/entries/1/reader')).json<ReaderView>();
+    for (const query of ['', '?refresh=0', '?refresh=true']) {
+      expect((await app.inject('/api/entries/1/reader' + query)).json()).toEqual(first);
+    }
+    expect(fetchOriginalPage).toHaveBeenCalledTimes(1);
+    await app.inject('/api/entries/1/reader?refresh=1');
     expect(fetchOriginalPage).toHaveBeenCalledTimes(2);
   });
 
@@ -132,7 +137,7 @@ describe('GET /api/entries/:entryId/reader (ADR-0011)', () => {
     const [{ readerFetchedAt: firstFetchedAt }] = await database.select({ readerFetchedAt: entry.readerFetchedAt }).from(entry).where(eq(entry.id, 1));
 
     const app = await useServer({ fetchOriginalPage: async () => page({ html: '<html><body><p>Updated body of the article.</p></body></html>' }) });
-    await app.inject('/api/entries/1/reader');
+    await app.inject('/api/entries/1/reader?refresh=1');
 
     const contents = await database.select().from(entryContent).where(eq(entryContent.entryId, 1));
     expect(contents).toHaveLength(1);
@@ -308,7 +313,7 @@ describe('POST /api/entries/:entryId/translation (ADR-0011)', () => {
 
 describe('Entry 응답의 번역 필드', () => {
   it('번역한 Entry는 타임라인·Bookmark·순위표·하나 조회에서 번역이 채워지고, 나머지는 null이다', async () => {
-    const hnBest = feedDefinitions.find((definition) => definition.id === 'hn-best')!;
+    const hnBest = findFeedDefinition('hn-best')!;
     await runFetchAttempt(hnBest, async () => [
       { url: 'https://example.com/hn', title: 'Ranked post', externalId: 'hn-1', raw: {} },
     ]);
@@ -408,4 +413,92 @@ describe('GET /api/entries (기간 범위 조회)', () => {
     );
     expect(filteredResponse.json<EntryRangePage>().entries.map((item: FeedTitledEntryView) => item.title)).toEqual(['구간 내부']);
   });
+});
+
+it('자동 수집 실패 후 직접 읽으면 메타데이터까지 저장하고 오류를 지운다', async () => {
+  await database.insert(entryContent).values({ entryId: 1, status: 'failed', errorReason: 'timeout', errorMessage: '시간 초과' });
+  const app = await useServer({});
+  const view = (await app.inject('/api/entries/1/reader')).json<ReaderView>();
+  expect(view.markdown).toContain('queues can live');
+  const [stored] = await database.select({ title: entryContent.title, siteName: entryContent.siteName, byline: entryContent.byline,
+    markdown: entryContent.markdown, status: entryContent.status, reason: entryContent.errorReason, message: entryContent.errorMessage }).from(entryContent);
+  expect(stored).toEqual({ ...view, status: 'ready', reason: null, message: null });
+});
+
+it.each([
+  ['https://example.org/1', '?refresh=1'],
+  ['https://www.wanted.co.kr/wd/389506', ''],
+])('저장본이 있는 %s의 원문 재요청이 실패해도 본문과 메타데이터를 유지한다', async (url, query) => {
+  await database.update(entry).set({ url }).where(eq(entry.id, 1));
+  const original = { markdown: '기존 본문', title: '제목', byline: '글쓴이', siteName: '저장본', fetchedAt: new Date(0) };
+  await database.insert(entryContent).values({ entryId: 1, ...original });
+  const app = await useServer({ fetchOriginalPage: async () => page({ status: 503 }) });
+  const response = await app.inject('/api/entries/1/reader' + query);
+  expect(response.statusCode).toBe(502);
+  expect(response.json<ApiErrorBody>().reason).toBe('upstream-status');
+  const rows = await database.select({ title: entryContent.title, siteName: entryContent.siteName, byline: entryContent.byline,
+    markdown: entryContent.markdown, status: entryContent.status, fetchedAt: entryContent.fetchedAt }).from(entryContent);
+  expect(rows).toEqual([{ ...original, status: 'ready' }]);
+  expect(await database.select({ read: entry.readerFetchedAt }).from(entry).where(eq(entry.id, 1))).toEqual([{ read: null }]);
+});
+
+it('미리 수집한 원문은 사용자가 저장본을 처음 읽을 때만 Reader Fetched At을 남긴다', async () => {
+  await database.update(feed).set({ prefetchContent: true }).where(eq(feed.id, 'geeknews'));
+  await runContentPrefetchTurn({ fetchOriginalPage: async () => page(), now: () => new Date() });
+  const readTime = async () => (await database.select({ time: entry.readerFetchedAt }).from(entry).where(eq(entry.id, 2)))[0].time;
+  expect(await readTime()).toBeNull();
+  const fetchOriginalPage = vi.fn<OriginalPageFetcher>();
+  const app = await useServer({ fetchOriginalPage });
+  expect((await app.inject('/api/entries/2/reader')).json<ReaderView>().siteName).toBe('Example Blog');
+  const first = await readTime();
+  expect(first).toBeInstanceOf(Date);
+  await app.inject('/api/entries/2/reader');
+  expect(await readTime()).toEqual(first);
+  expect(fetchOriginalPage).not.toHaveBeenCalled();
+});
+
+it.each(['ready', 'deferred'] as const)('목록·기간·북마크·단건·순위표에는 본문과 오류 설명 없이 %s 상태만 노출한다', async (status) => {
+  const hnBest = findFeedDefinition('hn-best')!;
+  await runFetchAttempt(hnBest, async () => [{ url: 'https://example.com/hn', title: 'Ranked post', raw: {} }]);
+  await database.update(entry).set({ bookmarkedAt: new Date(), firstSeenAt: new Date('2026-12-08T01:00:00Z') });
+  const content = status === 'ready' ? { status, markdown: '비공개 본문' }
+    : { status, attemptCount: 1, nextRetryAt: new Date(), errorMessage: '비공개 오류' };
+  await database.insert(entryContent).values([
+    { entryId: 1, ...content }, { entryId: 2, status: 'failed', errorMessage: '비공개 오류' },
+    { entryId: 3, ...content },
+  ]);
+  const app = await useServer({});
+  for (const url of ['/api/feeds/geeknews/entries', '/api/entries?from=2026-12-08T00:00:00.000Z&to=2026-12-09T00:00:00.000Z',
+    '/api/bookmarks', '/api/entries/1', '/api/feeds/hn-best/rank-snapshot']) {
+    const response = await app.inject(url);
+    expect(response.statusCode).toBe(200);
+    expect(response.body).not.toMatch(/비공개|markdown|errorMessage|byline|siteName|attemptCount|nextRetryAt/);
+    const result = response.json<EntryView[] | EntryView | EntryRangePage>();
+    const rows = Array.isArray(result) ? result : 'entries' in result ? result.entries : [result];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect(row.contentStatus).toBe(row.id === 2 ? 'failed' : status);
+  }
+  await database.delete(entryContent);
+  expect((await app.inject('/api/entries/1')).json<EntryView>().contentStatus).toBeNull();
+});
+
+it('주소가 잘못된 자동 수집 실패 글을 직접 읽으면 원문 연결 실패를 알린다', async () => {
+  await database.update(entry).set({ url: 'broken link' }).where(eq(entry.id, 1));
+  await database.insert(entryContent).values({ entryId: 1, status: 'failed', errorReason: 'unreachable' });
+  const app = await useServer({ fetchOriginalPage });
+  const response = await app.inject('/api/entries/1/reader');
+  expect(response.statusCode).toBe(502);
+  expect(response.json<ApiErrorBody>().reason).toBe('unreachable');
+});
+
+it('재시도 대기 중 직접 읽으면 예약을 지우고 최신 원문을 저장한다', async () => {
+  await database.insert(entryContent).values({ entryId: 1, status: 'deferred', attemptCount: 1,
+    errorReason: 'timeout', nextRetryAt: new Date(Date.now() + 300_000) });
+  const fetchOriginalPage = vi.fn<OriginalPageFetcher>(async () => page());
+  const app = await useServer({ fetchOriginalPage });
+  const response = await app.inject('/api/entries/1/reader');
+  expect(response.statusCode).toBe(200);
+  expect(fetchOriginalPage).toHaveBeenCalledTimes(1);
+  expect(await database.select({ status: entryContent.status, retry: entryContent.nextRetryAt, reason: entryContent.errorReason,
+    attempts: entryContent.attemptCount }).from(entryContent)).toEqual([{ status: 'ready', retry: null, reason: null, attempts: 1 }]);
 });

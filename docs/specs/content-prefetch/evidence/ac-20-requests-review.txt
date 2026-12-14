@@ -1,0 +1,6 @@
+114. [GET] http://127.0.0.1:18423/api/entries/3/reader => [200] OK
+115. [GET] http://127.0.0.1:18423/api/entries/3/reader?refresh=1 => [200] OK
+119. [GET] http://127.0.0.1:18423/api/admin/overview => [200] OK
+121. [PATCH] http://127.0.0.1:18423/api/admin/feeds/geeknews => [204] No Content
+122. [GET] http://127.0.0.1:18423/api/admin/overview => [200] OK
+124. [GET] http://127.0.0.1:18423/api/admin/overview => [200] OK

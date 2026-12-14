@@ -1,0 +1,10 @@
+### Result
+{
+  "viewport": 390,
+  "document": 390,
+  "errors": "도메인\t상태\t연속 실패\t다음 확인\t최근 오류\nanother.example\t실패 누적\t1\t12. 14. 10:44\t원문이 503로 응답했습니다\nexample.org\t차단\t1\t12. 14. 09:44\t원문이 429로 응답했습니다"
+}
+### Ran Playwright code
+```js
+await page.evaluate('() => (({viewport:innerWidth,document:document.body.scrollWidth,errors:document.querySelector("table").innerText}))');
+```

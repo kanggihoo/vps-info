@@ -1,0 +1,258 @@
+/** CI에서도 같은 마이그레이션과 SQL로 수집기와 Reader API 사이의 저장 경쟁을 확인한다(ADR-0023). */
+import { eq } from 'drizzle-orm';
+import { EventEmitter } from 'node:events';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { request } from 'undici';
+import { afterAll, beforeEach, expect, it, vi } from 'vitest';
+import type { AdminOverview, EntryView } from '@trendboda/api-types';
+import { connectionPool, database } from '../db/database-client.ts';
+import { contentDomainCircuit as circuit, entry, entryContent, feed } from '../db/schema.ts';
+import { buildServer } from '../server/build-server.ts';
+import { resetDatabase } from '../test-support/reset-database.ts';
+import { runCollector } from './collector-runner.ts';
+import { runContentPrefetchTurn } from './content-prefetch.ts';
+
+vi.mock('node:timers/promises', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:timers/promises')>();
+  return { ...original, setTimeout: vi.fn(original.setTimeout) };
+});
+
+vi.mock('undici', async (importOriginal) => ({
+  ...await importOriginal<typeof import('undici')>(), request: vi.fn(),
+}));
+
+function respond(statusCode: number, headers: Record<string, string> = {}, html = '') {
+  const body = Object.assign((async function* () { yield Buffer.from(html); })(), { destroy: vi.fn() });
+  return { statusCode, headers, body } as unknown as Awaited<ReturnType<typeof request>>;
+}
+
+// CI에는 별도 PostgreSQL 서비스가 없다. DB 연결만 메모리 PostgreSQL로 대체한다.
+vi.mock('../db/database-client.ts', async () => {
+  const { PGlite } = await import('@electric-sql/pglite');
+  const { drizzle } = await import('drizzle-orm/pglite');
+  const { migrate } = await import('drizzle-orm/pglite/migrator');
+  const { MIGRATIONS_DIRECTORY } = await import('../db/migrations-directory.ts');
+  const client = new PGlite();
+  const database = drizzle(client);
+  await migrate(database, { migrationsFolder: MIGRATIONS_DIRECTORY });
+  return { database, connectionPool: { end: () => client.close() } };
+});
+
+const makeArticle = (finalUrl: string, status = 200) => ({
+  finalUrl, status, contentType: 'text/html', html: '<html><body><p>직접 읽은 본문</p></body></html>',
+});
+const server = await buildServer({ logger: false, fetchOriginalPage: async (url) => makeArticle(url) });
+const readOverview = async () => (await server.inject('/api/admin/overview')).json<AdminOverview>();
+beforeEach(async () => {
+  vi.mocked(request).mockReset();
+  await resetDatabase();
+  await runCollector(['--once', 'geeknews'], { fetchEntries: async () =>
+    [1, 2, 3, 4].map((id) => ({ title: '글', url: `https://example.org/${id}`, raw: {} })) });
+  await database.update(feed).set({ nextRunAt: new Date(Date.now() + 60_000) });
+});
+afterAll(async () => {
+  await server.close();
+  await connectionPool.end();
+});
+
+it('수집 도중 사용자가 먼저 저장하면 뒤늦은 사이트 실패가 저장본을 덮지 않는다', async () => {
+  const signals = new EventEmitter();
+  const reader = '/api/entries/4/reader';
+  const fetchOriginalPage = vi.fn(async (url: string) => {
+    signals.emit('SIGINT');
+    await server.inject(reader);
+    return makeArticle(url, 503);
+  });
+  await runCollector([], { signals, fetchOriginalPage });
+  expect(fetchOriginalPage.mock.calls.map(([url]) => url)).toEqual(['https://example.org/4']);
+  expect((await server.inject('/api/entries/4')).json<EntryView>().contentStatus).toBe('ready');
+  expect((await server.inject(reader)).json()).toMatchObject({ markdown: '직접 읽은 본문' });
+  expect((await readOverview()).contentDomainCircuits).toMatchObject([{ domain: 'example.org', consecutiveFailures: 1 }]);
+});
+
+it('관리자가 미리 수집을 끄면 차단 만료 후에도 요청하지 않고 재개하면 복구를 확인한다', async () => {
+  const start = Date.now();
+  const now = () => new Date(start);
+  const rejectRequest = async (url: string) => makeArticle(url, 429);
+  for (let index = 0; index < 3; index++) await runContentPrefetchTurn({ now, fetchOriginalPage: rejectRequest });
+  expect((await readOverview()).contentDomainCircuits).toMatchObject([{ state: 'open' }]);
+  const toggle = (id: string, prefetchContent: boolean) => server.inject({
+    method: 'PATCH', url: '/api/admin/feeds/' + id, payload: { prefetchContent },
+  });
+  const unsupported = await toggle('openrouter-models', true);
+  expect(unsupported.statusCode).toBe(409);
+  expect(unsupported.json().message).toContain('본문 미리 수집');
+  expect((await toggle('geeknews', false)).statusCode).toBe(204);
+  const fetchOriginalPage = vi.fn(async (url: string) => makeArticle(url));
+  const probe = () => runContentPrefetchTurn({ now: () => new Date(start + 3_600_000), fetchOriginalPage });
+  await probe();
+  expect(fetchOriginalPage).not.toHaveBeenCalled();
+  expect((await toggle('geeknews', true)).statusCode).toBe(204);
+  await probe();
+  expect(fetchOriginalPage).toHaveBeenCalledTimes(1);
+  expect((await readOverview()).contentDomainCircuits).toEqual([]);
+});
+
+it.each([
+  [429, '90000', 90_000_000, 'open'],
+  [429, '1', 900_000, 'open'],
+  [503, 'Mon, 14 Dec 2026 02:00:00 GMT', 3_600_000, 'closed'],
+] as const)('%i 응답의 Retry-After %s 동안 다른 글도 요청하지 않는다', async (status, header, delay, state) => {
+  const start = Date.parse('2026-12-14T01:00:00Z');
+  await database.update(entry).set({ firstSeenAt: new Date(start) });
+  const runTurn = (offset: number) => runContentPrefetchTurn({ now: () => new Date(start + offset) });
+  vi.mocked(request).mockResolvedValueOnce(respond(status, { 'retry-after': header }))
+    .mockResolvedValueOnce(respond(200, {}, '<html><body><p>복구</p></body></html>'));
+  await runTurn(0);
+  expect((await readOverview()).contentDomainCircuits).toMatchObject([{
+    state, openedUntil: new Date(start + delay).toISOString(),
+  }]);
+  await runTurn(delay - 1);
+  expect(request).toHaveBeenCalledTimes(1);
+  await runTurn(delay);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect((await readOverview()).contentDomainCircuits).toEqual([]);
+});
+
+it('리다이렉트 도착지의 429는 원래 호스트의 실패로 세지 않는다', async () => {
+  vi.mocked(request).mockResolvedValueOnce(respond(302, { location: 'https://BLOG.example:8443/post' }))
+    .mockResolvedValueOnce(respond(429, { 'retry-after': '7200' }));
+  const time = Date.now();
+  await runContentPrefetchTurn({ now: () => new Date(time) });
+  expect(vi.mocked(request).mock.calls.map(([url]) => url instanceof URL ? url.href : url)).toEqual(['https://example.org/4', 'https://blog.example:8443/post']);
+  expect((await readOverview()).contentDomainCircuits).toMatchObject([
+    { domain: 'blog.example', consecutiveFailures: 1, state: 'open', openedUntil: new Date(time + 7_200_000).toISOString() },
+  ]);
+  expect((await server.inject('/api/entries/4')).json<EntryView>().contentStatus).toBe('deferred');
+});
+
+const higgsfield = 'https://higgsfield.ai/@creator/blogs/demo';
+const videoPage = '<html><body><script>post={title:"Demo",contentUrl:"https://cdn.example/demo.bin"}</script></body></html>';
+
+it('Higgsfield 본문 바이너리가 리다이렉트되면 실제 응답한 CDN에만 오류를 기록한다', async () => {
+  await database.update(entry).set({ url: higgsfield }).where(eq(entry.id, 4));
+  vi.mocked(request).mockResolvedValueOnce(respond(200, {}, videoPage))
+    .mockResolvedValueOnce(respond(302, { location: 'https://files.example/4.bin' }))
+    .mockResolvedValueOnce(respond(429, { 'retry-after': '3600' }));
+  const time = Date.now();
+  await runContentPrefetchTurn({ now: () => new Date(time) });
+  expect(vi.mocked(request).mock.calls.map(([url]) => url instanceof URL ? url.href : url)).toEqual([higgsfield, 'https://cdn.example/demo.bin', 'https://files.example/4.bin']);
+  expect((await readOverview()).contentDomainCircuits).toMatchObject([
+    { domain: 'files.example', state: 'open', openedUntil: new Date(time + 3_600_000).toISOString() },
+  ]);
+});
+
+it('두 출발지가 하나의 복구 확인 호스트로 모이면 한 건만 보내고 성공 후 5초간 쉰다', async () => {
+  const start = Date.now();
+  await database.insert(circuit).values({ domain: 'target.org', state: 'open', openedUntil: new Date(start),
+    consecutiveFailures: 3, openCount: 1 });
+  await database.update(entry).set({ feedId: 'openai-news', url: 'https://link.example/3' }).where(eq(entry.id, 3));
+  const seen: string[] = [];
+  vi.mocked(request).mockImplementation(async (url) => {
+    if (!(url instanceof URL) || url.hostname !== 'target.org') return respond(302, { location: 'https://TARGET.org/page' });
+    const [current] = await database.select({ state: circuit.state }).from(circuit).where(eq(circuit.domain, 'target.org'));
+    seen.push(current.state);
+    return respond(200, {}, '<html><body><p>도착한 글</p></body></html>');
+  });
+  const runTurn = (offset: number) => runContentPrefetchTurn({ now: () => new Date(start + offset) });
+  await runTurn(0);
+  expect(seen).toEqual(['half_open']);
+  const readContents = () => database.select({ status: entryContent.status, attempts: entryContent.attemptCount }).from(entryContent);
+  expect(await readContents()).toContainEqual({ status: 'ready', attempts: 1 });
+  expect(await readContents()).toContainEqual({ status: 'deferred', attempts: 0 });
+  expect((await readOverview()).contentDomainCircuits).toEqual([]);
+  await runTurn(4999);
+  expect(seen).toEqual(['half_open']);
+  await runTurn(5000);
+  expect(seen).toEqual(['half_open', 'closed']);
+});
+
+it.each(['redirect', 'binary'])('%s 목적지 차단 중에는 전송 없이 보류하고 재시도 예산을 보존한다', async (kind) => {
+  const time = Date.now();
+  const until = new Date(time + 60_000);
+  const destination = 'https://cdn.example/demo.bin';
+  await database.insert(circuit).values({ domain: 'cdn.example', state: 'open', openedUntil: until,
+    consecutiveFailures: 3, openCount: 1 });
+  await database.insert(entryContent).values({ entryId: 4, attemptCount: 2, status: 'deferred',
+    nextRetryAt: new Date(time), errorReason: 'timeout' });
+  if (kind === 'binary') await database.update(entry).set({ url: higgsfield }).where(eq(entry.id, 4));
+  vi.mocked(request).mockResolvedValueOnce(kind === 'binary' ? respond(200, {}, videoPage) : respond(302, { location: destination }));
+  await runContentPrefetchTurn({ now: () => new Date(time) });
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(await database.select({ attempts: entryContent.attemptCount, status: entryContent.status,
+    next: entryContent.nextRetryAt, reason: entryContent.errorReason }).from(entryContent)).toEqual([
+      { attempts: 2, status: 'deferred', next: until, reason: 'timeout' },
+    ]);
+  expect((await readOverview()).contentDomainCircuits).toMatchObject([
+    { domain: 'cdn.example', state: 'open', consecutiveFailures: 3, openedUntil: until.toISOString() },
+  ]);
+});
+
+it.each(['defer', 'fail', 'success'])('보류 글의 자동 처리(%s) 도중 사용자가 먼저 읽은 본문을 보호한다', async (outcome) => {
+  const now = new Date();
+  await database.insert(entryContent).values({ entryId: 4, status: 'deferred', attemptCount: 2, nextRetryAt: now });
+  await database.insert(circuit).values({ domain: 'cdn.example', state: 'open', openedUntil: new Date(now.getTime() + 90_000) });
+  vi.mocked(request).mockImplementationOnce(async () => {
+    const response = await server.inject('/api/entries/4/reader');
+    expect(response.statusCode).toBe(200);
+    if (outcome === 'defer') return respond(302, { location: 'https://cdn.example/post' });
+    if (outcome === 'fail') return respond(503);
+    return respond(200, {}, '<html><body><p>뒤늦은 원문</p></body></html>');
+  });
+  await runContentPrefetchTurn({ now: () => now });
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(await database.select({ status: entryContent.status, next: entryContent.nextRetryAt, markdown: entryContent.markdown,
+    attempts: entryContent.attemptCount }).from(entryContent)).toEqual([
+      { status: 'ready', next: null, markdown: '직접 읽은 본문', attempts: 2 },
+    ]);
+});
+
+it('자동 수집이 차단된 호스트에서도 직접 읽고 서킷은 바꾸지 않는다', async () => {
+  await database.insert(circuit).values({ domain: 'example.org', state: 'open', consecutiveFailures: 1, openCount: 1,
+    openedUntil: new Date(Date.now() + 900_000) });
+  const before = (await readOverview()).contentDomainCircuits;
+  expect((await server.inject('/api/entries/4/reader')).json()).toMatchObject({ markdown: '직접 읽은 본문' });
+  expect((await readOverview()).contentDomainCircuits).toEqual(before);
+});
+
+it('차단이 만료된 출발지의 리다이렉트가 성공하면 목적지와 함께 복구된다', async () => {
+  const now = new Date();
+  await database.insert(circuit).values({ domain: 'example.org', state: 'open', openedUntil: now,
+    consecutiveFailures: 3, openCount: 1 });
+  vi.mocked(request).mockResolvedValueOnce(respond(302, { location: 'https://target.example/ok' }))
+    .mockResolvedValueOnce(respond(200, {}, '<html><body><p>복구</p></body></html>'));
+  await runContentPrefetchTurn({ now: () => now });
+  expect((await readOverview()).contentDomainCircuits).toEqual([]);
+  expect(await database.select({ domain: circuit.domain, next: circuit.nextAllowedAt }).from(circuit).orderBy(circuit.domain))
+    .toEqual(['example.org', 'target.example'].map((domain) => ({ domain, next: new Date(now.getTime() + 5000) })));
+});
+
+it('429 응답에 큰 오류 페이지가 있어도 즉시 차단하고 Retry-After를 지킨다', async () => {
+  const now = new Date();
+  const blocked = respond(429, { 'content-length': '6000000', 'retry-after': '3600' });
+  const destroy = vi.spyOn(blocked.body, 'destroy');
+  vi.mocked(request).mockResolvedValueOnce(blocked);
+  await runContentPrefetchTurn({ now: () => now });
+  expect(destroy).toHaveBeenCalled();
+  expect((await readOverview()).contentDomainCircuits).toMatchObject([{
+    domain: 'example.org', state: 'open', openedUntil: new Date(now.getTime() + 3_600_000).toISOString(),
+  }]);
+});
+
+it('복구 확인 중 같은 호스트의 HTML만 받고 바이너리에서 503이면 다음 단계로 재차단한다', async () => {
+  let time = Date.now();
+  await database.update(entry).set({ url: higgsfield }).where(eq(entry.id, 4));
+  await database.insert(circuit).values({ domain: 'higgsfield.ai', state: 'open', openedUntil: new Date(time),
+    consecutiveFailures: 1, openCount: 1 });
+  const sent: number[] = [];
+  vi.mocked(sleep).mockImplementationOnce(async (delay) => { time += delay ?? 0; });
+  vi.mocked(request).mockImplementation(async () => {
+    sent.push(time);
+    return sent.length === 1 ? respond(200, {}, videoPage.replace('cdn.example', 'higgsfield.ai')) : respond(503);
+  });
+  await runContentPrefetchTurn({ now: () => new Date(time) });
+  expect(sent[1] - sent[0]).toBe(5000);
+  expect((await readOverview()).contentDomainCircuits).toMatchObject([{
+    domain: 'higgsfield.ai', state: 'open', consecutiveFailures: 2, openedUntil: new Date(time + 3_600_000).toISOString(),
+  }]);
+});

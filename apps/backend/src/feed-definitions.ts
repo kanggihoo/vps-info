@@ -359,3 +359,14 @@ export function findFeedDefinition(feedId: string): FeedDefinition | undefined {
 export function feedKind(definition: FeedDefinition): FeedKind {
   return definition.kind ?? 'stream';
 }
+
+/** 최초 등록할 때만 본문 미리 수집을 켜는 Feed. 이후 설정은 DB가 소유한다(ADR-0023). */
+export const initialContentPrefetchFeeds: ReadonlySet<string> = new Set([
+  'geeknews', 'openai-news', 'claude-changelog', 'claude-dev-blog', 'higgsfield-blogs',
+]);
+
+/** 외부에서 깨우는 원티드와 원문 읽기를 지원하지 않는 Feed는 제외한다(ADR-0011, ADR-0023). */
+export function supportsContentPrefetch(definition: FeedDefinition): boolean {
+  return !definition.scheduledExternally &&
+    !['openrouter-models', 'jumpit-backend', 'saramin-backend', 'dacon-competitions'].includes(definition.id);
+}

@@ -23,6 +23,7 @@ function makeBookmark(id: number, title: string): BookmarkedEntryView {
     extra: null,
     firstSeenAt: '2026-11-18T00:00:00.000Z',
     openedAt: null,
+    contentStatus: null,
     bookmarkedAt: '2026-11-18T01:00:00.000Z',
     translatedTitle: null,
     translatedSummary: null,

@@ -25,8 +25,9 @@ export async function readOriginal(
   fetchPage: OriginalPageFetcher,
   fetchBytes: OriginalBytesFetcher = fetchOriginalBytes,
 ): Promise<ReaderView> {
+  if (!URL.parse(url)?.hostname) throw new ReaderFailure('unreachable', '원문 주소에 호스트가 없습니다.');
   const page = await fetchPage(url);
-  if (page.status < 200 || page.status >= 300) throw new ReaderFailure('upstream-status', `원문이 ${page.status}로 응답했습니다`);
+  if (page.status < 200 || page.status >= 300) throw new ReaderFailure('upstream-status', `원문이 ${page.status}로 응답했습니다`, page.status, page.retryAfter);
   if (page.contentType && !/html/i.test(page.contentType)) throw new ReaderFailure('not-html', `HTML이 아닙니다: ${page.contentType}`);
 
   // 원티드 공고는 화면을 긁지 않고 페이지에 실린 공고 데이터를 읽는다(ADR-0013).

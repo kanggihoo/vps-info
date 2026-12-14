@@ -1,0 +1,4 @@
+        - link "관리" [ref=e80] [cursor=pointer]:
+            - link "느린 쿼리 찾기" [ref=e163] [cursor=pointer]:
+            - button "원문 읽기" [ref=e191]
+          - heading "느린 쿼리 찾기" [level=2] [ref=e200]

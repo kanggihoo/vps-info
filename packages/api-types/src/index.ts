@@ -74,6 +74,8 @@ export type EntryView = {
   firstSeenAt: string;
   openedAt: string | null;
   bookmarkedAt: string | null;
+  /** 원문 상태만 제공한다. Markdown은 Reader API에서만 받는다(ADR-0023). */
+  contentStatus: EntryContentStatus | null;
   /** 제목의 한국어 번역. 번역 버튼을 누른 적이 없으면 `null`(ADR-0011). */
   translatedTitle: string | null;
   /** 요약의 한국어 번역. 번역하지 않았거나 원문 요약이 없으면 `null`. */
@@ -131,7 +133,7 @@ export type EntryRangePage = {
   nextAfterId: number | null;
 };
 
-/** `GET /api/entries/:entryId/reader`의 성공 응답. 원문 페이지에서 뽑은 본문이며 저장하지 않는다(ADR-0011). */
+/** `GET /api/entries/:entryId/reader`의 성공 응답. 저장본 또는 새로 추출한 원문 본문이다(ADR-0023). */
 export type ReaderView = {
   /** 원문 페이지의 제목. 페이지에서 찾지 못하면 `null`. */
   title: string | null;
@@ -267,6 +269,9 @@ export type AdminFeed = {
   kind: FeedKind;
   /** 수집을 VPS가 아니라 외부(맥)가 깨우는 Feed. 주기 편집과 일시정지를 제공하지 않는다. */
   scheduledExternally: boolean;
+  prefetchContent: boolean;
+  /** 원티드와 원문 읽기 미지원 Feed는 false다. */
+  prefetchContentSupported: boolean;
   intervalMinutes: number;
   nextRunAt: string;
   paused: boolean;
@@ -283,14 +288,25 @@ export type CollectorStatus = {
   runningFeedId: string | null;
 };
 
+/** 자동 원문 수집 중 차단되거나 사이트 오류가 누적된 도메인(ADR-0023). */
+export type AdminContentDomainCircuit = {
+  domain: string;
+  state: ContentDomainCircuitState;
+  consecutiveFailures: number;
+  /** 다음 요청 가능 시각. closed 상태에서도 Retry-After에 따라 기다릴 수 있다. */
+  openedUntil: string | null;
+  lastError: string | null;
+  updatedAt: string;
+};
+
 /** 관리자 화면의 10초 갱신 데이터. 외부 연동 조회는 별도로 수행한다. */
-export type AdminOverview = { feeds: AdminFeed[]; collector: CollectorStatus };
+export type AdminOverview = { feeds: AdminFeed[]; collector: CollectorStatus; contentDomainCircuits: AdminContentDomainCircuit[] };
 
 /** 한 Feed의 이력 페이지. nextBefore가 있으면 그 id 이전을 요청한다. */
 export type AdminAttemptPage = { attempts: AdminFetchAttempt[]; nextBefore: number | null };
 
 /** Feed의 운영 값을 변경한다. 원티드에는 사용할 수 없다. */
-export type UpdateAdminFeedRequest = { intervalMinutes?: number; paused?: boolean };
+export type UpdateAdminFeedRequest = { intervalMinutes?: number; paused?: boolean; prefetchContent?: boolean };
 
 /** DeepL 공식 사용량. account와 API key 값을 구분하며 한도 미설정은 null이다. */
 export type DeepLUsageView = {
@@ -406,3 +422,9 @@ export type BriefingView = {
 export type BriefingListView = {
   briefings: BriefingView[];
 };
+
+/** 원문 저장 성공, 최종 실패, 재시도 대기 상태를 구분한다(ADR-0023). */
+export type EntryContentStatus = 'ready' | 'failed' | 'deferred';
+
+/** 원문 미리 수집의 도메인별 서킷 상태(ADR-0023). */
+export type ContentDomainCircuitState = 'closed' | 'open' | 'half_open';

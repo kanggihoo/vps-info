@@ -71,6 +71,7 @@ export function AdminPanel() {
       </div>
       {!overview && !error ? <div aria-busy="true" aria-label="Feed 운영 상태 불러오는 중" className="space-y-2">{[0, 1, 2].map((index) => <Skeleton key={index} className="h-16 w-full rounded-sm" />)}</div>
         : overview && <>
+          <ContentCircuits circuits={overview.contentDomainCircuits} />
           <AdminFeedTable title="Feed 운영" feeds={overview.feeds.filter((feed) => !feed.scheduledExternally)} selectedFeedId={selectedFeedId} onSelect={selectFeed} onChanged={refresh} />
           <AdminFeedTable title="원티드" description="맥이 켜져 있을 때 수집을 요청합니다. 수동 수집도 맥의 프록시 연결이 필요합니다."
             feeds={overview.feeds.filter((feed) => feed.scheduledExternally)} selectedFeedId={selectedFeedId} onSelect={selectFeed} onChanged={refresh} />
@@ -79,6 +80,30 @@ export function AdminPanel() {
         : overview && <p className="text-body-sm text-muted-foreground">Feed의 이름을 누르면 수집 이력과 오류 상세가 표시됩니다.</p>}
     </div>
   </main>;
+}
+
+const circuitLabels = { closed: '실패 누적', open: '차단', half_open: '복구 확인' };
+
+function ContentCircuits({ circuits }: { circuits: AdminOverview['contentDomainCircuits'] }) {
+  return <section className="min-w-0 rounded-lg border bg-card p-4" aria-label="본문 수집 장애">
+    <h2 className="text-entry-title">본문 수집 장애 <span className="font-mono text-caption tabular-nums text-muted-foreground">{circuits.length}</span></h2>
+    {!circuits.length ? <p className="mt-1 text-caption text-muted-foreground">원문 사이트에 연결하지 못하거나 요청이 차단되면 여기에 최근 오류가 표시됩니다.</p> :
+      <Table className="mt-3 text-caption">
+        <TableHeader><TableRow>
+          <TableHead>도메인</TableHead><TableHead>상태</TableHead><TableHead>연속 실패</TableHead>
+          <TableHead>다음 확인</TableHead><TableHead>최근 오류</TableHead>
+        </TableRow></TableHeader>
+        <TableBody>{circuits.map((item) => <TableRow key={item.domain}>
+          <TableCell>{item.domain}</TableCell>
+          <TableCell className="text-destructive">{circuitLabels[item.state]}</TableCell>
+          <TableCell className="font-mono tabular-nums">{item.consecutiveFailures}</TableCell>
+          <TableCell>{item.openedUntil
+            ? <time className="font-mono tabular-nums" dateTime={item.openedUntil}>{formatAdminDate(item.openedUntil)}</time>
+            : '다음 대상 수집 시'}</TableCell>
+          <TableCell className="min-w-48 max-w-sm whitespace-normal break-all">{item.lastError ?? '기록 없음'}</TableCell>
+        </TableRow>)}</TableBody>
+      </Table>}
+  </section>;
 }
 
 function AdminFeedTable({ title, description, feeds, selectedFeedId, onSelect, onChanged }: {

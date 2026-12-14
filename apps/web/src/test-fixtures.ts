@@ -28,6 +28,7 @@ export function makeEntry(id: number, overrides: Partial<EntryView> = {}): Entry
     extra: null,
     firstSeenAt: '2026-12-12T00:00:00.000Z',
     openedAt: null,
+    contentStatus: null,
     bookmarkedAt: null,
     translatedTitle: null,
     translatedSummary: null,

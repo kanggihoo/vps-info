@@ -20,6 +20,7 @@ const entry: EntryView = {
   extra: null,
   firstSeenAt: '2026-11-18T00:00:00.000Z',
   openedAt: null,
+  contentStatus: null,
   bookmarkedAt: null,
   translatedTitle: null,
   translatedSummary: null,
@@ -359,4 +360,43 @@ describe('EntryPanel 순위 수치 표', () => {
 
     expect(readRows()).toEqual([['수치', '지금'], ['순위', '3'], ['점수', '120']]);
   });
+});
+
+it('자동 수집 실패를 알리고 직접 읽은 뒤 요약으로 돌아와도 실패 표시를 지운다', async () => {
+  const read = vi.spyOn(apiClient, 'readOriginal').mockResolvedValue({ title: null, siteName: null, byline: null, markdown: '복구된 본문' });
+  renderPanel({ withSelection: true, selection: { entry: { ...entry, contentStatus: 'failed' } } });
+  expect(screen.getByText('원문 가져오기 실패')).toBeTruthy();
+  expect(read).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: '원문 읽기' }));
+  expect(await screen.findByText('복구된 본문')).toBeTruthy();
+  expect(read).toHaveBeenCalledTimes(1);
+  await userEvent.click(screen.getByRole('button', { name: '요약으로 돌아가기' }));
+  expect(screen.queryByText('원문 가져오기 실패')).toBeNull();
+});
+
+it('원문 다시 불러오기는 refresh=1로 갱신하고 실패하면 열어 둔 본문을 유지한다', async () => {
+  const makeResponse = (markdown: string) => Response.json({ title: null, siteName: 'Example', byline: 'Kim', markdown });
+  const fetch = vi.fn().mockResolvedValueOnce(makeResponse('저장한 본문')).mockResolvedValueOnce(makeResponse('갱신한 본문'))
+    .mockResolvedValueOnce(Response.json({ reason: 'timeout' }, { status: 502 }));
+  vi.stubGlobal('fetch', fetch);
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  renderPanel({ withSelection: true });
+  const refresh = { name: '원문 다시 불러오기' };
+  expect(screen.queryByRole('button', refresh)).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: '원문 읽기' }));
+  expect(await screen.findByText('저장한 본문')).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', refresh));
+  expect(await screen.findByText('갱신한 본문')).toBeTruthy();
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/entries/7/reader', '/api/entries/7/reader?refresh=1']);
+  await userEvent.click(screen.getByRole('button', refresh));
+  expect((await screen.findByRole('alert')).textContent).toContain('15초');
+  expect(screen.getByText('갱신한 본문')).toBeTruthy();
+});
+
+it('자동 수집 대기 중에는 실패를 표시하지 않고 바로 읽을 수 있다', async () => {
+  vi.spyOn(apiClient, 'readOriginal').mockResolvedValue({ title: null, siteName: null, byline: null, markdown: '직접 요청한 본문' });
+  renderPanel({ withSelection: true, selection: { entry: { ...entry, contentStatus: 'deferred' } } });
+  expect(screen.queryByText('원문 가져오기 실패')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: '원문 읽기' }));
+  expect(await screen.findByText('직접 요청한 본문')).toBeTruthy();
 });

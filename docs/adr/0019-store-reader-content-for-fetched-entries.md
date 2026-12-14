@@ -17,12 +17,12 @@
 
 1. **읽음 신호**: `entry.reader_fetched_at`(Reader Fetched At)에 읽기 버튼으로 본문을 **처음** 가져온 시각을 남긴다. `opened_at`과 같은 방식이라 다시 가져와도 바뀌지 않는다.
    신호의 강도는 지나감(Read Cursor) < 열었음(Opened At) < 본문 읽음(Reader Fetched At) < Bookmark 순이다.
-2. **본문 저장**: 읽기 버튼으로 가져온 Entry에 한해 Markdown을 `entry_content`(`entry_id` PK·FK, `markdown`, `fetched_at`)에 저장한다.
+2. **본문 저장**([ADR-0023](0023-prefetch-entry-content.md) 결정 1로 대체): 읽기 버튼으로 가져온 Entry에 한해 Markdown을 `entry_content`(`entry_id` PK·FK, `markdown`, `fetched_at`)에 저장한다.
    `entry_translation`처럼 Entry와 1:1인 별도 테이블이다. 목록에서 지나가기만 한 Entry는 저장하지 않는다.
-3. **다시 가져오면 덮어쓴다**: 읽기 버튼은 지금처럼 부를 때마다 원문을 다시 가져온다(ADR-0011 결정 1). 성공하면 `markdown`과 `fetched_at`을 최신으로 바꾼다. 저장한 본문으로 응답하지 않는다.
+3. **다시 가져오면 덮어쓴다**([ADR-0023](0023-prefetch-entry-content.md) 결정 5로 대체): 읽기 버튼은 지금처럼 부를 때마다 원문을 다시 가져온다(ADR-0011 결정 1). 성공하면 `markdown`과 `fetched_at`을 최신으로 바꾼다. 저장한 본문으로 응답하지 않는다.
 4. **실패는 저장하지 않는다**: 원문을 받지 못했거나 본문이 비어 502로 응답하면 `entry_content`도 `reader_fetched_at`도 건드리지 않는다.
 5. **원티드도 같은 경로다**: 원티드 공고 본문(ADR-0013)은 같은 `readOriginal`이 `ReaderView`로 만들므로 같은 코드로 저장한다. 본문을 만든 방식이 달라도 저장 경로는 하나다.
-6. **조회**: 목록·Bookmark·Entry 조회 응답(`entryViewColumns`)에는 본문을 섞지 않는다. `entry_content`는 본문이 필요한 곳에서만 읽는다. 컬럼 타입은 `TEXT`이고 인덱스는 걸지 않는다.
+6. **조회**([ADR-0023](0023-prefetch-entry-content.md)에서 목록에도 원문 상태 조회를 허용): 목록·Bookmark·Entry 조회 응답(`entryViewColumns`)에는 본문을 섞지 않는다. `entry_content`는 본문이 필요한 곳에서만 읽는다. 컬럼 타입은 `TEXT`이고 인덱스는 걸지 않는다.
 7. **기존 데이터**: 과거에 읽기 버튼을 눌렀는지는 기록이 없다. 기존 Entry의 `reader_fetched_at`은 `NULL`이고, `NULL`은 "기록 이전이거나 읽지 않음"이다. `opened_at`으로 추정하지 않는다.
 
 ## 검토한 대안들

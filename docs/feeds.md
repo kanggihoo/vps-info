@@ -6,6 +6,9 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - **종류**: Stream은 새 Entry를 쌓아 시간순으로 읽고, Ranked는 수집할 때마다 순위표(Rank Snapshot)를 남겨 직전 수집과 비교한 순위 변동으로 본다(ADR-0009).
 - **주기**와 Ranked Feed의 **순위 수**는 처음 등록할 때의 값이다. 운영 중에 DB에서 바꿨다면 DB 값이 우선한다
   ([지침서 7장](./guides/adding-a-feed.md) 참고).
+- **본문 미리 수집**은 처음 등록할 때 GeekNews, OpenAI News, Claude 변경 로그, claude.dev 블로그, Higgsfield 블로그에서만 켜 둔다.
+  관리 화면에서 설정을 바꾸면 DB 값이 우선한다. 일시정지 중에는 수집하지 않으며 원티드와 원문 읽기 미지원 Feed는 켤 수 없다.
+  수집 대상과 저장본 응답 기준은 [ADR-0023](./adr/0023-prefetch-entry-content.md)을 따른다.
 - **새 Entry가 생기는 때**는 수집한 목록에 이전에 없던 항목이 나타난 때다. 같은 항목은 한 Feed 안에서 한 번만 저장된다(ADR-0002).
 - **첫 수집**은 로컬에서 처음 수집했을 때(2026-09-28, Trendshift는 2026-09-29) 저장된 건수다. HN은 그 전부터 수집하던 것이라 비워 둔다.
 - **Feed Group**: 한 정보원의 여러 Feed는 화면 왼쪽에서 한 줄로 묶이고, 가운데 위쪽 탭·드롭다운으로 고른다(ADR-0010).
@@ -162,7 +165,7 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - 출처: [higgsfield.ai/ko/community/blogs](https://higgsfield.ai/ko/community/blogs)
 - 가져오기: 공식 RSS가 없어 커뮤니티 블로그 페이지 HTML 안의 TanStack Router 직렬화 데이터(`$_TSR.router`)에서 기본 정렬(인기 급상승) 50건을 읽는다.
 - 새 Entry: 인기 급상승 목록에 처음 등장한 글. 첫 수집 때 현재 목록 50건이 들어오고, 이후에는 중복(`externalId`: 글 UUID)을 건너뛰어 새로 진입한 글만 쌓인다.
-- 상세: 개별 글 HTML에는 본문이 직접 그려져 있지 않고 `contentUrl`(Lexical-Yjs `.bin`)이 실려 있다. 읽기 버튼을 누르면 `.bin`을 받아 Markdown과 `<video>` 플레이어로 복원해 보여 준다.
+- 상세: 개별 글 HTML에는 본문이 직접 그려져 있지 않고 `contentUrl`(Lexical-Yjs `.bin`)이 실려 있다. 미리 수집하거나 원문을 새로 요청할 때 `.bin`을 받아 Markdown으로 복원한다. 읽기 화면은 저장된 Markdown의 영상도 `<video>` 플레이어로 보여 준다.
 
 **OpenRouter 새 모델** (`openrouter-models`)
 - 출처: [openrouter.ai/models](https://openrouter.ai/models)

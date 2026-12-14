@@ -12,6 +12,7 @@ function makeAdminFeed(id: string, title: string, overrides: Partial<AdminFeed> 
     title,
     kind: 'stream',
     scheduledExternally: false,
+    prefetchContent: false, prefetchContentSupported: true,
     intervalMinutes: 60,
     nextRunAt: '2026-11-18T03:00:00.000Z',
     paused: false,
@@ -24,7 +25,7 @@ function makeAdminFeed(id: string, title: string, overrides: Partial<AdminFeed> 
 }
 
 function makeOverview(feeds: AdminFeed[], runningFeedId: string | null = null): AdminOverview {
-  return { feeds, collector: { status: 'alive', lastSeenAt: '2026-11-18T02:59:00.000Z', runningFeedId } };
+  return { feeds, contentDomainCircuits: [], collector: { status: 'alive', lastSeenAt: '2026-11-18T02:59:00.000Z', runningFeedId } };
 }
 
 const llmModels: LlmModelsView = { engines: [{ engine: 'anthropic', title: 'Claude', available: true, models: [{ value: 'claude-sonnet', title: 'Sonnet' }] }] };
@@ -276,4 +277,30 @@ describe('AdminPanel 외부 연동 상태', () => {
     expect(listLlmModels).toHaveBeenCalledTimes(2);
     expect((await deepL.findByText('1,500 / 500,000 문자'))).toBeTruthy();
   });
+});
+
+it('장애 도메인의 다음 확인 시각과 오류를 읽기 전용으로 표시하고 원티드 설정을 막는다', async () => {
+  mockIntegrations();
+  const updatedAt = '2026-12-14T01:00:00Z';
+  const overview = makeOverview([makeAdminFeed('wanted-backend', '원티드', { scheduledExternally: true, prefetchContentSupported: false })]);
+  overview.contentDomainCircuits = [
+    { domain: 'blocked.org', state: 'open', consecutiveFailures: 3, openedUntil: '2026-12-14T02:00:00Z', lastError: 'HTTP 429', updatedAt },
+    { domain: 'probe.org', state: 'half_open', consecutiveFailures: 4, openedUntil: null, lastError: '시간 초과', updatedAt },
+    { domain: 'slow.org', state: 'closed', consecutiveFailures: 1, openedUntil: null, lastError: null, updatedAt },
+  ];
+  vi.spyOn(apiClient, 'getAdminOverview').mockResolvedValue(overview);
+  render(<AdminPanel />);
+  const region = within(await screen.findByRole('region', { name: '본문 수집 장애' }));
+  expect(region.getByRole('row', { name: /blocked.org.*차단.*3.*12.*14.*:00.*HTTP 429/ })).toBeTruthy();
+  expect(region.getByRole('row', { name: /probe.org.*복구 확인.*4.*시간 초과/ })).toBeTruthy();
+  expect(region.getByRole('row', { name: /slow.org.*실패 누적.*1/ })).toBeTruthy();
+  expect(region.queryByRole('button')).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: '원티드 본문 미리 수집' }).disabled).toBe(true);
+});
+
+it('장애가 없으면 어떤 도메인이 목록에 나타나는지 안내한다', async () => {
+  mockIntegrations();
+  vi.spyOn(apiClient, 'getAdminOverview').mockResolvedValue(makeOverview([]));
+  render(<AdminPanel />);
+  expect(await screen.findByText('원문 사이트에 연결하지 못하거나 요청이 차단되면 여기에 최근 오류가 표시됩니다.')).toBeTruthy();
 });

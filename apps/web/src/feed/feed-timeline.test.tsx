@@ -58,6 +58,7 @@ function makeEntry(id: number): EntryView {
     extra: null,
     firstSeenAt: '2026-11-18T00:00:00.000Z',
     openedAt: null,
+    contentStatus: null,
     bookmarkedAt: null,
     translatedTitle: null,
     translatedSummary: null,

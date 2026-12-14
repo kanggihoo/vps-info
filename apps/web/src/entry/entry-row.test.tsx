@@ -19,6 +19,7 @@ const entry: EntryView = {
   extra: null,
   firstSeenAt: '2026-11-18T00:00:00.000Z',
   openedAt: null,
+  contentStatus: null,
   bookmarkedAt: null,
   translatedTitle: null,
   translatedSummary: null,
@@ -124,4 +125,13 @@ describe('EntryRow 지나간 Entry', () => {
     renderRow({ entry: { ...entry, summary: '변경 사항' }, presentation: { ...getFeedPresentation('geeknews'), cardKind: 'release' }, passed: true });
     expect(screen.getByText('변경 사항')).toBeTruthy();
   });
+});
+
+it('자동 수집 실패 여부와 관계없이 목록 줄은 똑같이 표시한다', () => {
+  const normal = renderRow();
+  const text = normal.container.textContent;
+  normal.unmount();
+  const failed = renderRow({ entry: { ...entry, contentStatus: 'failed' } });
+  expect(failed.container.textContent).toEqual(text);
+  expect(screen.queryByText('원문 가져오기 실패')).toBeNull();
 });
