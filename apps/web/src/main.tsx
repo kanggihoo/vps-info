@@ -7,13 +7,14 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { App } from './app.tsx';
+import { ReadingTimes } from '@/entry/reading-copy';
 import { EntryChangesProvider } from '@/entry/entry-changes';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <TooltipProvider delayDuration={300}>
       <EntryChangesProvider>
-        <App />
+        <ReadingTimes><App /></ReadingTimes>
       </EntryChangesProvider>
     </TooltipProvider>
   </StrictMode>,

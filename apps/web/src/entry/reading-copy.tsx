@@ -1,14 +1,30 @@
 /** 시안의 출처 줄, 날짜, 읽기 시간과 서버에 이미 저장된 글의 본문을 함께 표시한다. */
 import { Clock } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { EntryView } from '@trendboda/api-types';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { apiClient } from '@/api-client';
-import { useEntryChanges } from './entry-changes.tsx';
 import { isContest, dueLabel } from '@/jobs/job-dates';
 import { getTodayInKorea } from './job-deadline.ts';
 import { FeedMark } from '@/library/feed-mark';
+
+const Times = createContext<ReadonlyMap<number, number>>(new Map());
+const ReportTime = createContext<((id: number, minutes: number) => void) | undefined>(undefined);
+
+/** 같은 탭의 목록과 본문은 읽기 시간만 공유하고 원문은 보관하지 않는다. */
+export function ReadingTimes({ children }: { children: ReactNode }) {
+  const [times, setTimes] = useState<ReadonlyMap<number, number>>(new Map());
+  const report = useCallback((id: number, value: number) => {
+    setTimes(current => current.get(id) === value ? current : new Map(current).set(id, value));
+  }, []);
+  return <ReportTime value={report}><Times value={times}>{children}</Times></ReportTime>;
+}
+
+/** 목록을 그리기 위해 본문을 따로 요청하지 않는다. */
+export function useReadingTime(id: number) {
+  return useContext(Times).get(id);
+}
 
 const dateFormat = new Intl.DateTimeFormat('ko-KR', {
   year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Seoul',
@@ -26,7 +42,7 @@ function minutesFor(markdown: string) {
 
 /** 원문을 다시 요청하지 않는다. 조회 실패나 저장본 부재 시 기존 요약을 유지한다. */
 export function useReadingCopy(id: number | undefined) {
-  const { rememberMinutes } = useEntryChanges();
+  const rememberMinutes = useContext(ReportTime);
   const [copy, setCopy] = useState<{ id: number; markdown: string }>();
   useEffect(() => {
     if (!id) return;
@@ -34,7 +50,7 @@ export function useReadingCopy(id: number | undefined) {
     apiClient.storedBody(id, request.signal).then(({ markdown }) => {
       if (!request.signal.aborted && markdown) {
         setCopy({ id, markdown });
-        rememberMinutes(id, minutesFor(markdown));
+        rememberMinutes?.(id, minutesFor(markdown));
       }
     }).catch((error: unknown) => {
       if (!request.signal.aborted) console.warn('저장본을 읽지 못해 요약을 표시합니다.', error);

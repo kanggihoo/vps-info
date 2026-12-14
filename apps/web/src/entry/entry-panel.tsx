@@ -5,7 +5,7 @@
  * 펼치면 Opened At을 기록한다(GLOSSARY.md). 원문 읽기는 켤 때마다 서버가 원문을 다시 가져오고, 성공하면 서버가 본문을 저장한다(ADR-0019). 화면은 받은 본문을 보관하지 않는다.
  * Entry가 바뀌면 부모가 `key`로 새로 만들므로 읽기 모드·번역 표시·진행 중인 요청이 모두 초기화된다.
  */
-import { List, BookOpenText, Bot, Check, ChevronLeft, ChevronRight, Copy, ExternalLink, Languages, Bookmark, X } from 'lucide-react';
+import { ArrowLeft, BookOpenText, Bot, Check, ChevronDown, ChevronUp, Copy, ExternalLink, Languages, Star, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { EntryView, FeedSummary, ReaderFailureReason, ReaderView, TranslationFailureReason } from '@trendboda/api-types';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -27,6 +27,7 @@ import { getFeedPresentation, READER_UNAVAILABLE_MESSAGE } from '@/feed/feed-pre
 import { ReaderMarkdown } from './reader-markdown.tsx';
 import { ToolbarButton } from '@/toolbar-button';
 import type { LlmChoice } from '@/hooks/use-llm-choice';
+import { VIEW_ICONS } from '@/feed/feed-view-switcher';
 import { ColorThemeToggle } from '@/library/theme-toggle';
 import { ReadingCopy, StoryHeader, useReadingCopy } from './reading-copy.tsx';
 import { Landscape } from '@/library/feed-mark';
@@ -139,6 +140,7 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
   const rank = selection?.rank;
   const position = rank?.position ?? selection?.position;
 
+  const BookmarkIcon = rank ? Star : VIEW_ICONS.bookmarks;
   const bookmarking = isPending(entry.id, 'bookmark');
   const translating = isPending(entry.id, 'translation');
 
@@ -152,7 +154,6 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
   };
 
   const toggleReader = () => {
-    setPreferSummary(true);
     readerRequestRef.current?.abort();
     if (reader.status !== 'off') {
       setReader({ status: 'off' });
@@ -200,7 +201,6 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
   /** 대화의 첫 질문에 넣을 원문 본문. 원문 읽기로 받아 둔 것이 있으면 다시 받지 않는다. */
   const loadOriginal = async (): Promise<string | null> => {
     if (reader.status === 'loaded') return reader.view.markdown;
-    if (copy) return copy;
     if (!readerAvailable) return null;
     try {
       return (await apiClient.readOriginal(entry.id)).markdown;
@@ -245,20 +245,20 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
     <div className="flex h-full min-h-0 flex-col bg-background">
       <div className="reader-tools flex items-center gap-1 border-b px-2 py-2 lg:px-4">
         <ToolbarButton label="목록으로" className="lg:hidden" onClick={onClose}>
-          <List />
+          <ArrowLeft />
         </ToolbarButton>
         <div className="reader-steps">
-          <ToolbarButton label="이전 Entry" keyHint="K" onClick={() => onStep(-1)}><ChevronLeft /></ToolbarButton>
+          <ToolbarButton label="이전 Entry" keyHint="K" onClick={() => onStep(-1)}><ChevronUp className="-rotate-90" /></ToolbarButton>
           {position && <span className="reader-position">
             {position.index} / {position.total}
           </span>}
-          <ToolbarButton label="다음 Entry" keyHint="J" onClick={() => onStep(1)}><ChevronRight /></ToolbarButton>
+          <ToolbarButton label="다음 Entry" keyHint="J" onClick={() => onStep(1)}><ChevronDown className="-rotate-90" /></ToolbarButton>
         </div>
         <div className="ml-auto flex items-center gap-1">
           <ColorThemeToggle />
           <ReadingFormat /><span className="reader-rule" />
           <ToolbarButton shortcut="B" disabled={bookmarking} label={bookmarked ? 'Bookmark 해제' : 'Bookmark'} pressed={bookmarked} onClick={() => { void changeBookmark(); }} className={cn(bookmarked && 'text-brand-ink hover:text-brand-ink')}>
-            <Bookmark className={cn(bookmarked && 'fill-current')} />
+            <BookmarkIcon className={cn(bookmarked && 'fill-current')} />
           </ToolbarButton>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -309,11 +309,14 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
           )}
           {rank ? <RankMetricsTable rank={rank} changeMetricKey={changeMetricKey} /> : null}
           {rank && <div className="mt-5" />}
-          {copy ? <ReadingCopy entry={entry} markdown={copy} /> : reader.status === 'off' ? (
+          {copy ? <ReadingCopy entry={entry} markdown={copy} /> : <>
+
+          {reader.status === 'off' ? (
             <SummaryBody summary={summary} readerAvailable={readerAvailable} />
           ) : (
             <ReaderBody reader={reader} url={entry.url} translated={translated} />
           )}
+          </>}
           <footer className="story-actions">
             {cardKind !== 'job' && <a href={entry.url} target="_blank" rel="noopener noreferrer">원문 열기 <ExternalLink size={15} /></a>}
             <ToolbarButton
@@ -321,7 +324,7 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
               label={reader.status === 'off' ? '원문 읽기' : '요약으로 돌아가기'}
               unavailableReason={readerAvailable ? undefined : READER_UNAVAILABLE_MESSAGE}
               pressed={reader.status !== 'off'}
-              onClick={toggleReader}
+              onClick={() => { setPreferSummary(true); toggleReader(); }}
             >
               <BookOpenText />
             </ToolbarButton>
@@ -340,7 +343,7 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
             <ToolbarButton shortcut="D" label={conversationOpen ? '대화 닫기' : '이 Entry에 대해 묻기'} pressed={conversationOpen} onClick={toggleConversation}>
               <Bot />
             </ToolbarButton>
-            {(!position || position.index < position.total) && <Button variant="ghost" size="sm" className="ml-auto" onClick={() => onStep(1)}>다음 글<ChevronRight /></Button>}
+            {(!position || position.index < position.total) && <Button variant="ghost" size="sm" className="ml-auto" onClick={() => onStep(1)}>다음 글<ChevronDown className="-rotate-90" /></Button>}
           </footer>
           {conversationMounted && (
             <div hidden={!conversationOpen}>

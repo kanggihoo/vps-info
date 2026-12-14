@@ -71,6 +71,32 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('서재에 저장된 글', () => {
+  it('저장본은 원문 재요청 없이 표시하고 외부 이미지와 HTML은 자동 로드하지 않는다', async () => {
+    const original = vi.spyOn(apiClient, 'readOriginal');
+    vi.mocked(apiClient.storedBody).mockResolvedValue({ markdown: '서재 첫 문단\n\n다음 문단\n\n![그림](https://example.com/pixel)\n\n<img src="https://example.com/remote" />' });
+    const { container } = renderPanel({ withSelection: true });
+    expect(await screen.findByText('서재 첫 문단')).toBeTruthy();
+    expect(screen.getByText('다음 문단')).toBeTruthy();
+    expect(screen.getByText('1분')).toBeTruthy();
+    expect(container.querySelector('.reading-copy img')).toBeNull();
+    expect(original).not.toHaveBeenCalled();
+    expect(screen.queryByText(entry.summary!)).toBeNull();
+  });
+
+  it('저장본이 늦게 도착해도 사용자가 직접 연 원문을 덮지 않는다', async () => {
+    const deferred = makeDeferred<{ markdown: string | null }>();
+    vi.mocked(apiClient.storedBody).mockReturnValue(deferred.promise);
+    vi.spyOn(apiClient, 'readOriginal').mockResolvedValue({ title: null, markdown: '새 원문', siteName: null, byline: null });
+    renderPanel({ withSelection: true });
+    await userEvent.click(screen.getByRole('button', { name: '원문 읽기' }));
+    await screen.findByText('새 원문');
+    await act(async () => deferred.resolve({ markdown: '이전 저장본' }));
+    expect(screen.getByText('새 원문')).toBeTruthy();
+    expect(screen.queryByText('이전 저장본')).toBeNull();
+  });
+});
+
 describe('EntryPanel 주소로 바로 열기', () => {
   it('받는 동안 불러오는 중 표시를 보이고, 받으면 Entry와 Feed 이름을 보여 준다', async () => {
     const getEntry = vi.spyOn(apiClient, 'getEntry').mockResolvedValue(titledEntry);
@@ -307,31 +333,5 @@ describe('EntryPanel 순위 수치 표', () => {
     renderPanel({ withSelection: true, selection: { entry, rank: { rankedEntry, baselineName: '지난번' } } });
 
     expect(readRows()).toEqual([['수치', '지금'], ['순위', '3'], ['점수', '120']]);
-  });
-});
-
-describe('서재에 저장된 글', () => {
-  it('저장본은 원문 재요청 없이 표시하고 외부 이미지와 HTML은 자동 로드하지 않는다', async () => {
-    const original = vi.spyOn(apiClient, 'readOriginal');
-    vi.mocked(apiClient.storedBody).mockResolvedValue({ markdown: '서재 첫 문단\n\n다음 문단\n\n![그림](https://example.com/pixel)\n\n<img src="https://example.com/remote" />' });
-    const { container } = renderPanel({ withSelection: true });
-    expect(await screen.findByText('서재 첫 문단')).toBeTruthy();
-    expect(screen.getByText('다음 문단')).toBeTruthy();
-    expect(screen.getByText('1분')).toBeTruthy();
-    expect(container.querySelector('.reading-copy img')).toBeNull();
-    expect(original).not.toHaveBeenCalled();
-    expect(screen.queryByText(entry.summary!)).toBeNull();
-  });
-
-  it('저장본이 늦게 도착해도 사용자가 직접 연 원문을 덮지 않는다', async () => {
-    const deferred = makeDeferred<{ markdown: string | null }>();
-    vi.mocked(apiClient.storedBody).mockReturnValue(deferred.promise);
-    vi.spyOn(apiClient, 'readOriginal').mockResolvedValue({ title: null, markdown: '새 원문', siteName: null, byline: null });
-    renderPanel({ withSelection: true });
-    await userEvent.click(screen.getByRole('button', { name: '원문 읽기' }));
-    await screen.findByText('새 원문');
-    await act(async () => deferred.resolve({ markdown: '이전 저장본' }));
-    expect(screen.getByText('새 원문')).toBeTruthy();
-    expect(screen.queryByText('이전 저장본')).toBeNull();
   });
 });

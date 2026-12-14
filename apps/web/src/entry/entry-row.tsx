@@ -6,7 +6,7 @@
 import { Clock } from 'lucide-react';
 import { useState } from 'react';
 import type { EntryView } from '@trendboda/api-types';
-import { readingDate } from './reading-copy.tsx';
+import { readingDate, useReadingTime } from './reading-copy.tsx';
 import { FeedMark } from '@/library/feed-mark';
 import { BookmarkFailure, BookmarkToggle } from './bookmark-toggle.tsx';
 import { useEntryChanges } from './entry-changes.tsx';
@@ -35,8 +35,8 @@ type EntryRowProps = {
 };
 
 export function EntryRow({ entry: loadedEntry, presentation, feedTitle, href, selected, unread = false, passed = false, expanded = false, preview, onSelect }: EntryRowProps) {
-  const { withChanges, minutes } = useEntryChanges();
-  const duration = minutes.get(loadedEntry.id);
+  const { withChanges } = useEntryChanges();
+  const duration = useReadingTime(loadedEntry.id);
   const entry = withChanges(loadedEntry);
   const [bookmarkFailed, setBookmarkFailed] = useState(false);
   const release = presentation.cardKind === 'release';
