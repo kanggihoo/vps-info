@@ -55,7 +55,8 @@ _Avoid_: Previous Rank, Last Visit, Read Cursor
 
 **Entry**:
 Feed에서 발견된 항목 하나. 링크와 메타데이터를 보관하며 원문 본문 자체를 의미하지 않는다.
-화면에서 원문 페이지의 본문을 그때그때 가져와 보여 줄 수 있다. 읽기 버튼으로 가져온 본문은 파생 데이터로 따로 저장하지만 Entry의 일부는 아니다.
+원문은 읽기 요청이나 최근 3일 이내에 발견한 Entry의 자동 수집으로 확보해 파생 데이터로 따로 저장한다.
+원문 사이트 장애로 자동 수집을 보류한 Entry도 직접 읽을 수 있다. 읽기 요청에는 저장본을 우선 보여 준다. 저장본이 없거나 다시 불러올 때, 원티드 공고를 읽을 때는 원문을 새로 요청한다([ADR-0023](docs/adr/0023-prefetch-entry-content.md)).
 제목·요약의 한국어 번역은 Entry에 딸려 저장한다.
 같은 내용이라도 Feed가 다르면 별도의 Entry다.
 _Avoid_: Archive Item, Article, Post, News, Content
@@ -93,7 +94,8 @@ Read Cursor가 지나갔을 뿐인 Entry와 실제로 읽은 Entry를 가르는 
 _Avoid_: Read At, Visited
 
 **Reader Fetched At**:
-읽기 버튼으로 Entry의 본문을 처음 가져온 시각. 펼치기만 한 Entry와 본문까지 읽은 Entry를 가르는 신호다.
+사용자의 원문 읽기 요청이 처음 성공한 시각. 저장본을 바로 받은 경우도 포함한다.
+자동으로 미리 수집하거나 Entry를 펼치기만 해서는 기록되지 않는다. 다시 읽거나 새로고침해도 최초 시각을 유지한다.
 읽기 신호의 강도는 Read Cursor(지나감) < Opened At(열었음) < Reader Fetched At(본문 읽음) < Bookmark 순이다.
 기록하기 전에 읽은 Entry와 읽지 않은 Entry는 모두 비어 있어 구분할 수 없고, Opened At으로 추정하지 않는다.
 _Avoid_: Read At, Content Fetched At

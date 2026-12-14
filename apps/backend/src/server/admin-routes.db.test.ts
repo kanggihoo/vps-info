@@ -2,9 +2,9 @@ import { eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AdminAttemptPage, AdminOverview } from '@trendboda/api-types';
-import { runDueFeeds } from '../collector/feed-scheduler.ts';
+import { insertMissingFeeds, runDueFeeds } from '../collector/feed-scheduler.ts';
 import { connectionPool, database } from '../db/database-client.ts';
-import { collectorHeartbeat, feed, fetchAttempt } from '../db/schema.ts';
+import { collectorHeartbeat, contentDomainCircuit, feed, fetchAttempt } from '../db/schema.ts';
 import { feedDefinitions } from '../feed-definitions.ts';
 import { resetDatabase } from '../test-support/reset-database.ts';
 import { buildServer } from './build-server.ts';
@@ -136,3 +136,58 @@ describe('관리 API와 collector', () => {
     } finally { await usageServer.close(); await failedServer.close(); }
   });
 });
+
+it('본문 미리 수집만 바꾸면 목록 수집 일정과 실행 중인 스케줄 버전은 그대로다', async () => {
+  const readSettings = () => database.select({ enabled: feed.prefetchContent, revision: feed.scheduleRevision, next: feed.nextRunAt })
+    .from(feed).where(eq(feed.id, 'geeknews'));
+  const [before] = await readSettings();
+  for (const enabled of [true, false]) {
+    expect((await patch('geeknews', { prefetchContent: enabled })).statusCode).toBe(204);
+    expect(await readSettings()).toEqual([{ ...before, enabled }]);
+  }
+});
+
+it.each(['wanted-backend', 'openrouter-models', 'jumpit-backend', 'saramin-backend', 'dacon-competitions'])(
+  '%s는 본문 미리 수집을 지원하지 않는다', async (id) => {
+    await database.insert(feed).values({ id, intervalMinutes: 60 }).onConflictDoNothing();
+    const response = await patch(id, { prefetchContent: true });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({ message: '본문 미리 수집을 지원하지 않는 Feed입니다.' });
+    expect(await database.select({ enabled: feed.prefetchContent }).from(feed).where(eq(feed.id, id))).toEqual([{ enabled: false }]);
+  },
+);
+
+it('관리 개요는 Feed별 본문 설정과 차단·복구 확인·실패 누적 도메인만 보여 준다', async () => {
+  await insertMissingFeeds(feedDefinitions);
+  await patch('geeknews', { prefetchContent: true });
+  const updatedAt = new Date('2026-12-14T01:00:00Z');
+  const openedUntil = new Date('2026-12-14T02:00:00Z');
+  await database.insert(contentDomainCircuit).values([
+    { domain: 'fine.org', nextAllowedAt: openedUntil, updatedAt },
+    { domain: 'blocked.org', state: 'open', openedUntil, lastError: 'HTTP 429', consecutiveFailures: 3, updatedAt },
+    { domain: 'check.org', state: 'half_open', updatedAt },
+    { domain: 'slow.org', consecutiveFailures: 1, updatedAt },
+  ]);
+  const overview = (await server.inject('/api/admin/overview')).json<AdminOverview>();
+  const byId = new Map(overview.feeds.map((item) => [item.id, item]));
+  expect(byId.get('geeknews')).toMatchObject({ prefetchContent: true, prefetchContentSupported: true });
+  expect(byId.get('claude-dev-blog')).toMatchObject({ prefetchContent: true, prefetchContentSupported: true });
+  expect(byId.get('producthunt-weekly')).toMatchObject({ prefetchContent: false, prefetchContentSupported: true });
+  for (const id of ['wanted-backend', 'openrouter-models', 'saramin-backend', 'jumpit-backend', 'dacon-competitions']) {
+    expect(byId.get(id)).toMatchObject({ prefetchContent: false, prefetchContentSupported: false });
+  }
+  expect(overview.contentDomainCircuits.map(({ domain }) => domain).sort()).toEqual(['blocked.org', 'check.org', 'slow.org']);
+  expect(overview.contentDomainCircuits).toContainEqual({ domain: 'blocked.org', state: 'open', consecutiveFailures: 3,
+    openedUntil: openedUntil.toISOString(), lastError: 'HTTP 429', updatedAt: updatedAt.toISOString() });
+});
+
+it.each([{ origin: 'https://other.example' }, { 'sec-fetch-site': 'cross-site' }])(
+  '외부 요청 %o으로는 지원 Feed의 본문 미리 수집을 켤 수 없다', async (headers) => {
+    const response = await server.inject({ method: 'PATCH', url: '/api/admin/feeds/geeknews',
+      headers: { host: 'trendboda.example', ...headers }, payload: { prefetchContent: true } });
+    expect(response.statusCode).toBe(403);
+    expect(response.json()).toEqual({ message: '관리 요청은 같은 서비스 화면에서 보내야 합니다.' });
+    expect(await database.select({ enabled: feed.prefetchContent }).from(feed).where(eq(feed.id, 'geeknews')))
+      .toEqual([{ enabled: false }]);
+  },
+);
