@@ -3,7 +3,7 @@
  * 이 파일을 바꾼 뒤에는 `npm run db:generate`로 마이그레이션 SQL을 만든다.
  */
 import { sql } from 'drizzle-orm';
-import type { BriefingItem, BriefingKind, FeedNavigationItem } from '@trendboda/api-types';
+import type { ContentDomainCircuitState, EntryContentStatus, BriefingItem, BriefingKind, FeedNavigationItem } from '@trendboda/api-types';
 import { bigint, boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
 
 /** 개인용 공통 Feed Navigation Order. Group 정의는 코드에 있고 배치만 저장한다(ADR-0016). */
@@ -36,6 +36,8 @@ export const feed = pgTable('feed', {
   readCursorEntryId: bigint('read_cursor_entry_id', { mode: 'number' }),
   /** Ranked Feed가 한 번에 가져올 순위 수. Stream Feed는 비어 있다. 처음 한 번만 코드 값으로 채운다(ADR-0009). */
   rankLimit: integer('rank_limit'),
+  /** 목록 수집과 독립적으로 최근 Entry의 원문을 미리 수집한다(ADR-0023). */
+  prefetchContent: boolean('prefetch_content').notNull().default(false),
   /** 자동 수집·재시도를 쉬는 상태. 수동 요청은 허용한다(ADR-0017). */
   paused: boolean('paused').notNull().default(false),
   /** 아직 시작하지 않은 수동 수집 요청 시각. 수집 시작과 함께 소비한다. */
@@ -106,19 +108,27 @@ export const entryTranslation = pgTable('entry_translation', {
   translatedAt: timestamp('translated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
-/**
- * 읽기 버튼으로 가져온 본문의 Markdown(ADR-0019). Entry와 1:1이고, 읽기 버튼을 누른 Entry에만 행이 있다.
- * 가져올 때마다 최신 본문으로 덮어쓴다. 우리가 만든 파생 데이터라 정보원에서 가져온 `entry`와 나눠 두며,
- * 목록 조회에는 섞지 않고 본문이 필요한 곳에서만 읽는다.
- */
+/** 미리 수집하거나 읽기 버튼으로 가져온 본문과 자동 수집 실패 기록(ADR-0023). */
 export const entryContent = pgTable('entry_content', {
   entryId: bigint('entry_id', { mode: 'number' })
     .primaryKey()
     .references(() => entry.id, { onDelete: 'cascade' }),
-  markdown: text('markdown').notNull(),
-  /** 이 본문을 가져온 시각. 다시 가져오면 갱신한다. */
+  status: text('status').$type<EntryContentStatus>().notNull().default('ready'),
+  attemptCount: integer('attempt_count').notNull().default(0),
+  nextRetryAt: timestamp('next_retry_at', { withTimezone: true }),
+  markdown: text('markdown'),
+  title: text('title'),
+  siteName: text('site_name'),
+  byline: text('byline'),
+  errorReason: text('error_reason'),
+  errorMessage: text('error_message'),
   fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  check('entry_content_status_check', sql`${table.status} in ('ready', 'failed', 'deferred')`),
+  check('entry_content_retry_check', sql`(${table.status} = 'deferred') = (${table.nextRetryAt} is not null)`),
+  check('entry_content_attempt_check', sql`${table.attemptCount} between 0 and 3`),
+  check('entry_content_ready_markdown_check', sql`${table.status} <> 'ready' or ${table.markdown} is not null`),
+]);
 
 /** Fetch Attempt의 상태. */
 export type FetchAttemptStatus = 'running' | 'success' | 'failed';
@@ -218,3 +228,17 @@ export const briefing = pgTable(
     check('briefing_items_array_check', sql`jsonb_typeof(${table.items}) = 'array'`),
   ],
 );
+
+/** 단일 수집기가 갱신하고 관리 화면이 조회하는 도메인별 원문 요청 제한(ADR-0023). */
+export const contentDomainCircuit = pgTable('content_domain_circuit', {
+  domain: text('domain').primaryKey(),
+  state: text('state').$type<ContentDomainCircuitState>().notNull().default('closed'),
+  consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+  openCount: integer('open_count').notNull().default(0),
+  nextAllowedAt: timestamp('next_allowed_at', { withTimezone: true }),
+  openedUntil: timestamp('opened_until', { withTimezone: true }),
+  lastError: text('last_error'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  check('content_domain_circuit_state_check', sql`${table.state} in ('closed', 'open', 'half_open')`),
+]);

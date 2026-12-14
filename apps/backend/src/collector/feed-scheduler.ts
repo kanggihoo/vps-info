@@ -4,7 +4,7 @@
 import { and, asc, eq, isNotNull, lte, or, sql } from 'drizzle-orm';
 import { database } from '../db/database-client.ts';
 import { feed } from '../db/schema.ts';
-import type { FeedDefinition } from '../feed-definitions.ts';
+import { type FeedDefinition, initialContentPrefetchFeeds } from '../feed-definitions.ts';
 import { type EntryFetcher, type FetchAttemptResult, fetchEntriesWithRegisteredHandler, runFetchAttempt } from './fetch-attempt.ts';
 
 /**
@@ -19,6 +19,7 @@ export async function insertMissingFeeds(definitions: FeedDefinition[]): Promise
       definitions.map((definition) => ({
         id: definition.id,
         intervalMinutes: definition.intervalMinutes,
+        prefetchContent: initialContentPrefetchFeeds.has(definition.id),
         rankLimit: definition.kind === 'ranked' ? definition.rankLimit : null,
       })),
     )

@@ -99,6 +99,34 @@
       "when": 1797082940443,
       "tag": "0013_rank_view",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797200938550,
+      "tag": "0014_entry_content_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797200972477,
+      "tag": "0015_feed_prefetch",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797201121679,
+      "tag": "0016_content_domain_circuit",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797204604382,
+      "tag": "0017_content_retry",
+      "breakpoints": true
     }
   ]
 }

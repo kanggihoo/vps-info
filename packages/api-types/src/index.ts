@@ -406,3 +406,9 @@ export type BriefingView = {
 export type BriefingListView = {
   briefings: BriefingView[];
 };
+
+/** 원문 저장 성공, 최종 실패, 재시도 대기 상태를 구분한다(ADR-0023). */
+export type EntryContentStatus = 'ready' | 'failed' | 'deferred';
+
+/** 원문 미리 수집의 도메인별 서킷 상태(ADR-0023). */
+export type ContentDomainCircuitState = 'closed' | 'open' | 'half_open';
