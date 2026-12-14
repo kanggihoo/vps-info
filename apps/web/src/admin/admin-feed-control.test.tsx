@@ -11,6 +11,7 @@ const feed: AdminFeed = {
   title: 'Hacker News Best',
   kind: 'ranked',
   scheduledExternally: false,
+  prefetchContent: false, prefetchContentSupported: true,
   intervalMinutes: 60,
   nextRunAt: '2026-11-18T03:00:00.000Z',
   paused: false,
@@ -136,4 +137,21 @@ describe('AdminFeedControl 조치', () => {
     await screen.findByText('수집을 요청했습니다. 수집기가 순서대로 처리합니다.');
     expect(requestFeedFetch).toHaveBeenCalledWith('hn-best');
   });
+});
+
+it('본문 미리 수집 설정을 켜고 끄며 미지원 Feed에서는 변경할 수 없다', async () => {
+  const update = vi.spyOn(apiClient, 'updateAdminFeed').mockResolvedValue(undefined);
+  const onChanged = vi.fn(async () => {});
+  const { rerender } = render(<AdminFeedControl feed={feed} onChanged={onChanged} />);
+  const toggle = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Hacker News Best 본문 미리 수집' });
+  expect(toggle().getAttribute('aria-pressed')).toBe('false');
+  await userEvent.click(toggle());
+  expect(update).toHaveBeenCalledWith(feed.id, { prefetchContent: true });
+  rerender(<AdminFeedControl feed={{ ...feed, prefetchContent: true }} onChanged={onChanged} />);
+  expect(toggle().getAttribute('aria-pressed')).toBe('true');
+  await userEvent.click(toggle());
+  expect(update).toHaveBeenLastCalledWith(feed.id, { prefetchContent: false });
+  expect(onChanged).toHaveBeenCalledTimes(2);
+  rerender(<AdminFeedControl feed={{ ...feed, prefetchContentSupported: false }} onChanged={onChanged} />);
+  expect(toggle().disabled).toBe(true);
 });

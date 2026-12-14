@@ -1,11 +1,11 @@
 /** Feed 운영·수집기 응답·외부 사용량 조회 API. 실제 수집은 기존 collector에 요청한다(ADR-0017). */
-import { and, desc, eq, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, lt, ne, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { AdminAttemptPage, AdminFetchAttempt, AdminOverview, DeepLUsageView, UpdateAdminFeedRequest } from '@trendboda/api-types';
 import { computeNextRunAt } from '../collector/next-run-time.ts';
 import { database } from '../db/database-client.ts';
-import { collectorHeartbeat, feed, fetchAttempt } from '../db/schema.ts';
-import { feedDefinitions, feedKind, findFeedDefinition } from '../feed-definitions.ts';
+import { collectorHeartbeat, contentDomainCircuit as circuit, feed, fetchAttempt } from '../db/schema.ts';
+import { feedDefinitions, feedKind, findFeedDefinition, supportsContentPrefetch } from '../feed-definitions.ts';
 import { describeCollectorStatus } from './collector-status.ts';
 import { fetchDeepLUsage } from './deepl-usage.ts';
 
@@ -40,7 +40,7 @@ export async function registerAdminRoutes(server: FastifyInstance, options: Admi
 
   server.get('/api/admin/overview', async (): Promise<AdminOverview> => {
     const rows = await database.select({ id: feed.id, intervalMinutes: feed.intervalMinutes, nextRunAt: feed.nextRunAt,
-      paused: feed.paused, manualRequestedAt: feed.manualRequestedAt, consecutiveFailures: feed.consecutiveFailures }).from(feed);
+      prefetchContent: feed.prefetchContent, paused: feed.paused, manualRequestedAt: feed.manualRequestedAt, consecutiveFailures: feed.consecutiveFailures }).from(feed);
     const latest = await database.selectDistinctOn([fetchAttempt.feedId], attemptColumns).from(fetchAttempt)
       .orderBy(fetchAttempt.feedId, desc(fetchAttempt.id));
     const successes = await database.select({ feedId: fetchAttempt.feedId, lastSuccessAt: sql<Date | string | null>`max(${fetchAttempt.finishedAt})` })
@@ -49,14 +49,22 @@ export async function registerAdminRoutes(server: FastifyInstance, options: Admi
       .from(collectorHeartbeat).where(eq(collectorHeartbeat.id, 'main'));
     const [running] = await database.select({ feedId: fetchAttempt.feedId }).from(fetchAttempt)
       .where(eq(fetchAttempt.status, 'running')).orderBy(desc(fetchAttempt.id)).limit(1);
+    const circuits = await database.select({ domain: circuit.domain, state: circuit.state, consecutiveFailures: circuit.consecutiveFailures,
+      openedUntil: circuit.openedUntil, nextAllowedAt: circuit.nextAllowedAt, lastError: circuit.lastError, updatedAt: circuit.updatedAt })
+      .from(circuit).where(or(ne(circuit.state, 'closed'), gt(circuit.consecutiveFailures, 0)))
+      .orderBy(desc(circuit.updatedAt), circuit.domain);
     const rowsById = new Map(rows.map((row) => [row.id, row]));
     const latestById = new Map(latest.map((row) => [row.feedId, toAttempt(row)]));
     const successesById = new Map(successes.map((row) => [row.feedId, row.lastSuccessAt ? new Date(row.lastSuccessAt).toISOString() : null]));
     return {
+      contentDomainCircuits: circuits.map(({ nextAllowedAt, ...row }) => ({ ...row,
+        openedUntil: (row.openedUntil ?? nextAllowedAt)?.toISOString() ?? null,
+        updatedAt: row.updatedAt.toISOString() })),
       collector: describeCollectorStatus(heartbeat, running?.feedId ?? null),
       feeds: feedDefinitions.flatMap((definition) => {
         const row = rowsById.get(definition.id);
         return row ? [{ ...row, title: definition.title, kind: feedKind(definition), scheduledExternally: definition.scheduledExternally === true,
+          prefetchContentSupported: supportsContentPrefetch(definition),
           nextRunAt: row.nextRunAt.toISOString(), manualRequestedAt: row.manualRequestedAt?.toISOString() ?? null,
           latestAttempt: latestById.get(row.id) ?? null, lastSuccessAt: successesById.get(row.id) ?? null }] : [];
       }),
@@ -65,20 +73,28 @@ export async function registerAdminRoutes(server: FastifyInstance, options: Admi
 
   server.patch<{ Params: { feedId: string }; Body: UpdateAdminFeedRequest }>('/api/admin/feeds/:feedId', {
     schema: { params: feedParamsSchema, body: { type: 'object', additionalProperties: false, minProperties: 1,
-      properties: { intervalMinutes: { type: 'integer', minimum: 1, maximum: 525600 }, paused: { type: 'boolean' } } } },
+      properties: { intervalMinutes: { type: 'integer', minimum: 1, maximum: 525600 }, paused: { type: 'boolean' }, prefetchContent: { type: 'boolean' } } } },
   }, async (request, reply) => {
     const definition = findFeedDefinition(request.params.feedId);
     if (!definition) return reply.code(404).send({ message: '없는 Feed입니다.' });
+    const { prefetchContent } = request.body;
+    if (prefetchContent !== undefined && !supportsContentPrefetch(definition)) {
+      return reply.code(409).send({ message: '본문 미리 수집을 지원하지 않는 Feed입니다.' });
+    }
     if (definition.scheduledExternally) return reply.code(409).send({ message: '원티드는 맥에서 수집을 요청하므로 주기·일시정지를 변경하지 않습니다.' });
     const updated = await database.transaction(async (transaction) => {
       const [current] = await transaction.select({ intervalMinutes: feed.intervalMinutes, consecutiveFailures: feed.consecutiveFailures, paused: feed.paused,
         nextRunAt: feed.nextRunAt, scheduleRevision: feed.scheduleRevision }).from(feed).where(eq(feed.id, definition.id)).for('update');
       if (!current) return false;
       const { intervalMinutes = current.intervalMinutes, paused = current.paused } = request.body;
+      if (request.body.intervalMinutes === undefined && request.body.paused === undefined) {
+        if (prefetchContent !== undefined) await transaction.update(feed).set({ prefetchContent }).where(eq(feed.id, definition.id));
+        return true;
+      }
       const now = new Date();
       const nextRunAt = current.paused && !paused ? now : request.body.intervalMinutes !== undefined
         ? computeNextRunAt(current.consecutiveFailures, intervalMinutes, now) : current.nextRunAt;
-      await transaction.update(feed).set({ intervalMinutes, paused, nextRunAt, scheduleRevision: current.scheduleRevision + 1 }).where(eq(feed.id, definition.id));
+      await transaction.update(feed).set({ intervalMinutes, paused, prefetchContent, nextRunAt, scheduleRevision: current.scheduleRevision + 1 }).where(eq(feed.id, definition.id));
       return true;
     });
     return updated ? reply.code(204).send() : reply.code(404).send({ message: '등록되지 않은 Feed입니다.' });

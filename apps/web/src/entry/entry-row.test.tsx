@@ -126,3 +126,12 @@ describe('EntryRow 지나간 Entry', () => {
     expect(screen.getByText('변경 사항')).toBeTruthy();
   });
 });
+
+it('자동 수집 실패 여부와 관계없이 목록 줄은 똑같이 표시한다', () => {
+  const normal = renderRow();
+  const text = normal.container.textContent;
+  normal.unmount();
+  const failed = renderRow({ entry: { ...entry, contentStatus: 'failed' } });
+  expect(failed.container.textContent).toEqual(text);
+  expect(screen.queryByText('원문 가져오기 실패')).toBeNull();
+});

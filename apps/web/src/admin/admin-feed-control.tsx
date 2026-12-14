@@ -56,7 +56,14 @@ export function AdminFeedControl({ feed, onChanged }: { feed: AdminFeed; onChang
       {changed && !feed.scheduledExternally && <p className="text-caption text-muted-foreground">
         {feed.paused ? '자동 수집은 재개할 때 시작합니다.' : `저장 시 다음 ${feed.consecutiveFailures ? '재시도' : '수집'} ${formatAdminDate(previewNextRunAt(feed.consecutiveFailures, minutes))} 예상`}
       </p>}
-      <div>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" className="min-h-11 rounded-full text-caption shadow-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:min-h-8"
+          aria-label={`${feed.title} 본문 미리 수집`} aria-pressed={feed.prefetchContent}
+          disabled={!feed.prefetchContentSupported || pending}
+          onClick={() => void act(() => apiClient.updateAdminFeed(feed.id, { prefetchContent: !feed.prefetchContent }),
+            feed.prefetchContent ? '본문 미리 수집을 껐습니다.' : '본문 미리 수집을 켰습니다.')}>
+          본문 미리 수집 {feed.prefetchContentSupported ? (feed.prefetchContent ? '켜짐' : '꺼짐') : '미지원'}
+        </Button>
         <Button variant="outline" size="sm" className="min-h-11 rounded-full text-caption shadow-none md:min-h-8" disabled={busy || pending}
           onClick={() => void act(() => apiClient.requestFeedFetch(feed.id), '수집을 요청했습니다. 수집기가 순서대로 처리합니다.')}>
           {feed.latestAttempt?.status === 'running' ? '실행 중' : feed.manualRequestedAt ? '요청됨' : '지금 수집 요청'}

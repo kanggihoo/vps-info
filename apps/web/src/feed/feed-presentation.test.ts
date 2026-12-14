@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getFeedPresentation, PRESENTATION_RULE_IDS } from './feed-presentation.ts';
-import { feedDefinitions, feedGroupDefinitions } from '@trendboda/backend/feed-definitions';
+import { feedDefinitions, feedGroupDefinitions, supportsContentPrefetch } from '@trendboda/backend/feed-definitions';
 
 describe('getFeedPresentation cardKind', () => {
   it('Feed id, Feed Group id 순서로 찾고 없으면 글 카드다', () => {
@@ -53,6 +53,13 @@ describe('getFeedPresentation readerAvailable', () => {
   });});
 
 describe('표와 backend Feed 선언', () => {
+  it('외부 스케줄과 원문 읽기 미지원 Feed만 본문 미리 수집을 할 수 없다', () => {
+    for (const definition of feedDefinitions) {
+      const { readerAvailable } = getFeedPresentation(definition.id, definition.group);
+      expect(supportsContentPrefetch(definition), definition.id).toBe(!definition.scheduledExternally && readerAvailable);
+    }
+  });
+
   it('표의 모든 id가 backend의 Feed 또는 Feed Group으로 선언돼 있다', () => {
     const declaredIds = new Set([...feedDefinitions, ...feedGroupDefinitions].map((definition) => definition.id));
     expect(declaredIds.size).toBeGreaterThan(0);

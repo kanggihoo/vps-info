@@ -269,6 +269,9 @@ export type AdminFeed = {
   kind: FeedKind;
   /** 수집을 VPS가 아니라 외부(맥)가 깨우는 Feed. 주기 편집과 일시정지를 제공하지 않는다. */
   scheduledExternally: boolean;
+  prefetchContent: boolean;
+  /** 원티드와 원문 읽기 미지원 Feed는 false다. */
+  prefetchContentSupported: boolean;
   intervalMinutes: number;
   nextRunAt: string;
   paused: boolean;
@@ -285,14 +288,25 @@ export type CollectorStatus = {
   runningFeedId: string | null;
 };
 
+/** 자동 원문 수집 중 차단되거나 사이트 오류가 누적된 도메인(ADR-0023). */
+export type AdminContentDomainCircuit = {
+  domain: string;
+  state: ContentDomainCircuitState;
+  consecutiveFailures: number;
+  /** 다음 요청 가능 시각. closed 상태에서도 Retry-After에 따라 기다릴 수 있다. */
+  openedUntil: string | null;
+  lastError: string | null;
+  updatedAt: string;
+};
+
 /** 관리자 화면의 10초 갱신 데이터. 외부 연동 조회는 별도로 수행한다. */
-export type AdminOverview = { feeds: AdminFeed[]; collector: CollectorStatus };
+export type AdminOverview = { feeds: AdminFeed[]; collector: CollectorStatus; contentDomainCircuits: AdminContentDomainCircuit[] };
 
 /** 한 Feed의 이력 페이지. nextBefore가 있으면 그 id 이전을 요청한다. */
 export type AdminAttemptPage = { attempts: AdminFetchAttempt[]; nextBefore: number | null };
 
 /** Feed의 운영 값을 변경한다. 원티드에는 사용할 수 없다. */
-export type UpdateAdminFeedRequest = { intervalMinutes?: number; paused?: boolean };
+export type UpdateAdminFeedRequest = { intervalMinutes?: number; paused?: boolean; prefetchContent?: boolean };
 
 /** DeepL 공식 사용량. account와 API key 값을 구분하며 한도 미설정은 null이다. */
 export type DeepLUsageView = {

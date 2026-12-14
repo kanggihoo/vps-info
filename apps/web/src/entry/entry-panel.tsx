@@ -2,10 +2,10 @@
  * 오른쪽에 펼친 Entry(ADR-0011). 제목·메타·요약을 보여 주고, 도구줄에서 Bookmark·원문 읽기·번역·대화·원문 열기를 한다.
  * 대화(ADR-0015)는 본문 아래에 열리고, 닫아도 이 Entry를 보는 동안은 내용이 남는다.
  *
- * 펼치면 Opened At을 기록한다(GLOSSARY.md). 원문 읽기는 켤 때마다 서버가 원문을 다시 가져오고, 성공하면 서버가 본문을 저장한다(ADR-0019). 화면은 받은 본문을 보관하지 않는다.
+ * 펼치면 Opened At을 기록한다(GLOSSARY.md). 원문 읽기는 서버의 저장본을 우선 사용한다(ADR-0023). 화면은 받은 본문을 보관하지 않는다.
  * Entry가 바뀌면 부모가 `key`로 새로 만들므로 읽기 모드·번역 표시·진행 중인 요청이 모두 초기화된다.
  */
-import { ArrowLeft, BookOpenText, Bot, Check, ChevronDown, ChevronUp, Copy, ExternalLink, Languages, Star, X } from 'lucide-react';
+import { ArrowLeft, BookOpenText, Bot, Check, ChevronDown, ChevronUp, Copy, ExternalLink, Languages, RefreshCw, Star, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { EntryView, FeedSummary, ReaderFailureReason, ReaderView, TranslationFailureReason } from '@trendboda/api-types';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -57,7 +57,7 @@ const TRANSLATION_FAILURE_MESSAGES: Record<TranslationFailureReason, string> = {
 type ReaderState =
   | { status: 'off' }
   | { status: 'loading' }
-  | { status: 'loaded'; view: ReaderView }
+  | { status: 'loaded'; view: ReaderView; refreshing?: boolean; refreshError?: string }
   | { status: 'failed'; reason: ReaderFailureReason | undefined };
 
 type EntryPanelProps = {
@@ -77,7 +77,7 @@ type EntryPanelProps = {
 };
 
 export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoice, llmChoiceTitle }: EntryPanelProps) {
-  const { withChanges, toggleBookmark, markOpened, translate, applyDeadline, isPending } = useEntryChanges();
+  const { withChanges, toggleBookmark, markOpened, translate, applyDeadline, markContentReady, isPending } = useEntryChanges();
   const [loadedEntry, setLoadedEntry] = useState<EntryView | undefined>(selection?.entry);
   const [loadedFeedTitle, setLoadedFeedTitle] = useState<string | undefined>();
   const [loadState, setLoadState] = useState<'loading' | 'loaded' | 'not-found' | 'failed'>(selection ? 'loaded' : 'loading');
@@ -161,27 +161,36 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
     }
   };
 
-  const toggleReader = () => {
-    readerRequestRef.current?.abort();
-    if (reader.status !== 'off') {
-      setReader({ status: 'off' });
-      return;
-    }
+  const requestOriginal = () => {
+    const refresh = reader.status === 'loaded';
     const request = new AbortController();
     readerRequestRef.current = request;
-    setReader({ status: 'loading' });
+    setReader(refresh ? { status: 'loaded', view: reader.view, refreshing: true } : { status: 'loading' });
     apiClient
-      .readOriginal(entry.id, request.signal)
+      .readOriginal(entry.id, { signal: request.signal, refresh })
       .then((view) => {
+        if (request.signal.aborted) return;
         setReader({ status: 'loaded', view });
+        markContentReady(entry);
         // 서버가 마감일을 Entry에 저장했으니 목록 줄에도 바로 보이게 한다.
         if (view.deadline) applyDeadline(entry, view.deadline);
       })
       .catch((error: unknown) => {
         if (request.signal.aborted) return;
         console.error(error);
-        setReader({ status: 'failed', reason: error instanceof ApiError ? (error.reason as ReaderFailureReason | undefined) : undefined });
+        const reason = error instanceof ApiError ? (error.reason as ReaderFailureReason | undefined) : undefined;
+        if (refresh) {
+          setReader({ ...reader, refreshing: false, refreshError: reason ? READER_FAILURE_MESSAGES[reason] : '다시 불러오지 못했습니다.' });
+        } else {
+          setReader({ status: 'failed', reason });
+        }
       });
+  };
+
+  const toggleReader = () => {
+    if (reader.status === 'off') return requestOriginal();
+    readerRequestRef.current?.abort();
+    setReader({ status: 'off' });
   };
 
   /** 번역이 있으면 원문과 번역 사이를 오가고, 없으면 번역한다. */
@@ -211,7 +220,9 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
     if (reader.status === 'loaded') return reader.view.markdown;
     if (!readerAvailable) return null;
     try {
-      return (await apiClient.readOriginal(entry.id)).markdown;
+      const view = await apiClient.readOriginal(entry.id);
+      markContentReady(entry);
+      return view.markdown;
     } catch (error) {
       console.error(error);
       return null;
@@ -356,9 +367,14 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
           {copy ? <ReadingCopy entry={entry} markdown={copy} /> : <>
 
           {reader.status === 'off' ? (
-            <SummaryBody summary={summary} readerAvailable={readerAvailable} />
+            <>
+              {entry.contentStatus === 'failed' && (
+                <p className="mb-3 text-caption text-destructive">원문 가져오기 실패</p>
+              )}
+              <SummaryBody summary={summary} readerAvailable={readerAvailable} />
+            </>
           ) : (
-            <ReaderBody reader={reader} url={entry.url} translated={translated} />
+            <ReaderBody onRefresh={requestOriginal} reader={reader} url={entry.url} translated={translated} />
           )}
           </>}
           {(!reading || hasNext) && <footer className="story-actions">
@@ -397,7 +413,7 @@ function SummaryBody({ summary, readerAvailable }: { summary: string | null; rea
   return <p className="text-body-sm text-muted-foreground">{readerAvailable ? '요약이 없습니다. 원문 읽기로 본문을 볼 수 있습니다.' : '요약이 없습니다.'}</p>;
 }
 
-function ReaderBody({ reader, url, translated }: { reader: Exclude<ReaderState, { status: 'off' }>; url: string; translated: boolean }) {
+function ReaderBody({ reader, url, translated, onRefresh }: { onRefresh: () => void; reader: Exclude<ReaderState, { status: 'off' }>; url: string; translated: boolean }) {
   if (reader.status === 'loading') {
     return (
       <div className="flex flex-col gap-2" aria-busy="true" aria-label="원문을 가져오는 중">
@@ -424,13 +440,20 @@ function ReaderBody({ reader, url, translated }: { reader: Exclude<ReaderState, 
   const source = [view.siteName, view.byline].filter(Boolean).join(' · ');
   return (
     <>
-      {(source || translated) && (
-        <p className="mb-4 text-caption text-muted-foreground">
-          {source}
-          {source && translated && ' · '}
-          {translated && '원문 본문은 번역하지 않습니다.'}
-        </p>
-      )}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        {(source || translated) && (
+          <p className="min-w-0 text-caption break-words text-muted-foreground">
+            {source}
+            {source && translated && ' · '}
+            {translated && '원문 본문은 번역하지 않습니다.'}
+          </p>
+        )}
+        <Button variant="outline" size="sm" className="ml-auto h-11 rounded-full text-caption shadow-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:h-8"
+          disabled={reader.refreshing} onClick={onRefresh}>
+          <RefreshCw aria-hidden="true" className="size-4.5" strokeWidth={1.5} />{reader.refreshing ? '불러오는 중' : '원문 다시 불러오기'}
+        </Button>
+      </div>
+      {reader.refreshError && <p role="alert" className="mb-3 text-caption text-destructive">{reader.refreshError} 기존 본문을 표시합니다.</p>}
       <ReaderMarkdown markdown={view.markdown} />
     </>
   );

@@ -7,14 +7,14 @@
  * 바뀐 값만 여기에 모아 두고 그릴 때 `withChanges`로 덮어쓴다. 서버에 저장한 뒤의 값이라 새로고침하면 서버 응답이 같은 값을 준다.
  *
  * 저장이 진행 중인 Bookmark·번역은 같은 Entry에 다시 요청하지 않는다(`false`로 끝난다). 진행 여부는 `isPending`으로 읽는다.
- * 원문 읽기(`apiClient.readOriginal`)의 상태는 펼친 화면이 소유한다. 마감일만 `applyDeadline`으로 알린다.
+ * 원문 읽기(`apiClient.readOriginal`)의 상태는 펼친 화면이 소유한다. 성공 시 본문 상태와 마감일을 반영한다.
  */
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import type { EntryView } from '@trendboda/api-types';
 import { apiClient } from '@/api-client';
 
 /** 화면에서 바뀔 수 있는 Entry 필드. */
-type EntryChange = Pick<EntryView, 'openedAt' | 'bookmarkedAt' | 'translatedTitle' | 'translatedSummary' | 'extra'>;
+type EntryChange = Pick<EntryView, 'openedAt' | 'bookmarkedAt' | 'translatedTitle' | 'translatedSummary' | 'extra' | 'contentStatus'>;
 
 /** 저장 중인지 물을 수 있는 동작. */
 type PendingKind = 'bookmark' | 'translation';
@@ -35,6 +35,8 @@ type EntryChanges = {
    * @returns 번역했으면 `true`, 진행 중이라 건너뛰었으면 `false`. 실패하면 던진다(`ApiError.reason`에 이유).
    */
   translate: (entry: EntryView) => Promise<boolean>;
+  /** 직접 읽어 저장한 뒤에는 목록에서 다시 열어도 자동 수집 실패를 표시하지 않는다. */
+  markContentReady: (entry: EntryView) => void;
   /** 원문 읽기로 알게 된 마감일을 반영한다. 서버가 이미 `extra.deadline`에 저장했으므로 화면 반영만 한다(ADR-0013). */
   applyDeadline: (entry: EntryView, deadline: string) => void;
   /** Bookmark를 저장할 때마다 커지는 값. Bookmark 목록을 다시 받을 때를 안다. */
@@ -111,6 +113,8 @@ export function EntryChangesProvider({ children }: { children: ReactNode }) {
     [runExclusive, applyChange],
   );
 
+  const markContentReady = useCallback((entry: EntryView) => applyChange(entry, { contentStatus: 'ready' }), [applyChange]);
+
   const applyDeadline = useCallback(
     (entry: EntryView, deadline: string) => applyChange(entry, { extra: { ...withChanges(entry).extra, deadline } }),
     [withChanges, applyChange],
@@ -119,8 +123,8 @@ export function EntryChangesProvider({ children }: { children: ReactNode }) {
   const isPending = useCallback((entryId: number, kind: PendingKind) => pendingKeys.has(`${kind}:${entryId}`), [pendingKeys]);
 
   const value = useMemo(
-    () => ({ withChanges, toggleBookmark, markOpened, translate, applyDeadline, bookmarkRevision, isPending }),
-    [withChanges, toggleBookmark, markOpened, translate, applyDeadline, bookmarkRevision, isPending],
+    () => ({ withChanges, toggleBookmark, markOpened, translate, applyDeadline, markContentReady, bookmarkRevision, isPending }),
+    [withChanges, toggleBookmark, markOpened, translate, applyDeadline, markContentReady, bookmarkRevision, isPending],
   );
   return <EntryChangesContext value={value}>{children}</EntryChangesContext>;
 }
