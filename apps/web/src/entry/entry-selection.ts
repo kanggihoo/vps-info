@@ -13,6 +13,8 @@ export type RankSelection = {
 /** 목록이 이미 가진 Entry를 넘겨 펼친 화면이 다시 조회하지 않게 한다. 화면 주소로 바로 연 경우에는 없다. */
 export type EntrySelection = {
   entry: EntryView;
+  /** 현재 불러온 목록 안에서 고른 글의 위치. */
+  position?: { index: number; total: number };
   /** Ranked Feed 순위표에서 골랐을 때만 있다. 빠진 Entry에는 없다. */
   rank?: RankSelection;
 };

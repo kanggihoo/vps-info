@@ -3,7 +3,7 @@
  * Feed 줄에는 안 읽음 수(순위는 새것 점)를 보이고, 연속 실패는 경고로 알린다. Feed Group은 한 줄이다(ADR-0010).
  * 아래쪽에 대화 엔진·모델 드롭다운(ADR-0015)과 관리 링크를 둔다. 768px 미만에서는 목록 버튼과 전환 줄만 화면 위에 남고, 목록은 버튼을 누르면 화면을 덮으며 열린다(DESIGN.md).
  */
-import { CalendarDays, GripVertical, Keyboard, Layers, LayoutGrid, Menu, Moon, Search, Settings, Sun, TriangleAlert, X } from 'lucide-react';
+import { Ellipsis, CalendarDays, GripVertical, Keyboard, Layers, LayoutGrid, Menu, Search, Settings, TriangleAlert, X } from 'lucide-react';
 import { type MouseEvent, type ReactNode, useState } from 'react';
 import { closestCenter, DndContext, DragOverlay, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
@@ -21,7 +21,7 @@ import { makeScreenHash, type Screen } from '@/screen-route';
 import { RainButton } from '@/library/rain-button';
 import { FeedMark } from '@/library/feed-mark';
 import { Input } from '@/components/ui/input';
-import { useColorTheme } from '@/hooks/use-color-theme';
+import { ColorThemeToggle } from '@/library/theme-toggle';
 import type { FeedListToggle } from '@/hooks/use-reading-panels';
 import type { LlmChoice } from '@/hooks/use-llm-choice';
 
@@ -85,7 +85,7 @@ export function FeedSidebar({ sections, views, activeTab, bookmarkCounts, feedLi
           {feedList.open ? <X strokeWidth={1.5} /> : <Menu strokeWidth={1.5} />}
         </Button>
       ) : (
-        <div className="flex min-h-16 items-center justify-between pr-3 pl-5">
+        <div className="library-brand">
           <h1 className="flex items-center gap-2 text-app-title tracking-tight text-foreground">
             <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden className="text-sun">
               <path fill="currentColor" d="M2 17a14 14 0 1 1 28 0z" />
@@ -93,7 +93,7 @@ export function FeedSidebar({ sections, views, activeTab, bookmarkCounts, feedLi
             </svg>
             Trendboda
           </h1>
-          <ColorThemeToggle />
+          <span className="brand-theme"><ColorThemeToggle /></span>
         </div>
       )}
       {!feedList && <LibrarySearch screen={screen} />}
@@ -105,8 +105,9 @@ export function FeedSidebar({ sections, views, activeTab, bookmarkCounts, feedLi
           feedList && !feedList.open ? 'hidden' : 'flex flex-col',
         )}
       >
-        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        <div className="library-feeds min-h-0 flex-1 overflow-y-auto">
           {feedList && <LibrarySearch screen={screen} onSearch={() => feedList.setOpen(false)} />}
+          <h2 className="section-caption">{activeTab === 'bookmarks' ? '북마크' : VIEW_TITLES[activeTab] + ' Feed'}</h2>
           {activeTab === 'bookmarks' ? (
             <BookmarkRows screen={screen} counts={bookmarkCounts} onFollow={followLink} />
           ) : (
@@ -120,7 +121,7 @@ export function FeedSidebar({ sections, views, activeTab, bookmarkCounts, feedLi
                     <LayoutGrid className="size-4 shrink-0" strokeWidth={1.5} aria-hidden />
                     <span className="flex-1 truncate">모아 보기</span>
                   </SidebarLink>
-                  <h2 className="px-3 pt-3 pb-1 text-micro-uppercase text-muted-foreground">정보원</h2>
+
                 </>
               )}
               <SortableRows key={`${activeTab}:${Boolean(feedList)}`} rows={rows} selectedFeedId={selectedFeedId} enabled={canSort} onFollow={followLink}
@@ -137,42 +138,26 @@ export function FeedSidebar({ sections, views, activeTab, bookmarkCounts, feedLi
             {failed && <Button variant="outline" size="sm" className="ml-1" onClick={onRetryOrder}>다시 시도</Button>}
           </div>
         </div>
-        <div className="flex shrink-0 flex-col gap-1 border-t border-sidebar-border p-2">
+        <div className="library-footer">
           <RainButton />
-          <LlmChoiceSelect models={llmModels} choice={llmChoice} onChoose={onChooseLlm} />
-          <SidebarLink href={makeScreenHash({ kind: 'admin' })} selected={screen.kind === 'admin'} onClick={followLink}>
+          <details className="library-options">
+            <summary aria-label="서재 설정" title="서재 설정"><Ellipsis size={18} /></summary>
+            <div>
+              <LlmChoiceSelect models={llmModels} choice={llmChoice} onChoose={onChooseLlm} />
+              <Button variant="ghost" className="w-full justify-start" aria-keyshortcuts="?" onClick={onShowKeyboardHelp}>
+                <Keyboard aria-hidden />키보드<Kbd className="ml-auto">?</Kbd>
+              </Button>
+              <div className="flex items-center justify-between px-3 text-body-sm">화면 밝기 <ColorThemeToggle /></div>
+            </div>
+          </details>
+          <SidebarLink href={makeScreenHash({ kind: 'admin' })} selected={screen.kind === 'admin'} onClick={followLink} className="admin-shortcut" >
             <Settings className="size-4 shrink-0" strokeWidth={1.5} aria-hidden />
-            <span className="flex-1 truncate">관리</span>
-            {/* 다른 Feed View의 실패는 목록에 보이지 않으므로 여기서 전체 수를 알린다(ADR-0021). */}
+            <span className="sr-only">관리</span>
             {failingFeedCount > 0 && <FailureMark label={`${failingFeedCount}곳`} description=" 수집 실패 중" />}
           </SidebarLink>
-          {feedList ? (
-            <div className="flex items-center justify-between px-3 text-body-sm text-sidebar-foreground">화면 밝기 <ColorThemeToggle /></div>
-          ) : (
-            <Button variant="ghost" className="justify-start gap-2 rounded-sm px-3 text-body-sm text-sidebar-foreground" aria-keyshortcuts="?" onClick={onShowKeyboardHelp}>
-              <Keyboard className="size-4" strokeWidth={1.5} aria-hidden />
-              <span className="flex-1 text-left">키보드</span>
-              <Kbd>?</Kbd>
-            </Button>
-          )}
         </div>
       </div>
     </nav>
-  );
-}
-
-function ColorThemeToggle() {
-  const { colorTheme, toggleColorTheme } = useColorTheme();
-  return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      className="shrink-0 rounded-md text-sidebar-foreground max-md:size-11"
-      onClick={toggleColorTheme}
-      aria-label={colorTheme === 'dark' ? '라이트 모드로 바꾸기' : '다크 모드로 바꾸기'}
-    >
-      {colorTheme === 'dark' ? <Sun strokeWidth={1.5} /> : <Moon strokeWidth={1.5} />}
-    </Button>
   );
 }
 
@@ -324,7 +309,7 @@ function SidebarLink({ href, selected, children, className, ...props }: SidebarL
 /** 여러 Feed를 함께 살펴보는 최근 글과 검색은 개별 Feed의 Read Cursor를 옮기지 않는다. */
 function LibrarySearch({ screen, onSearch }: { screen: Screen; onSearch?: () => void }) {
   const query = screen.kind === 'all' ? screen.query : undefined;
-  return <div className="px-3">
+  return <div className="library-search">
     <form className="relative mb-2" onSubmit={(event) => {
       event.preventDefault();
       const term = event.currentTarget.querySelector('input')?.value.trim();
@@ -333,6 +318,7 @@ function LibrarySearch({ screen, onSearch }: { screen: Screen; onSearch?: () => 
     }}>
       <Search aria-hidden className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
       <Input key={query ?? ''} name="query" aria-label="글 검색" type="search" defaultValue={query} placeholder="글 검색" className="h-9 rounded-md pl-9" />
+      <Kbd className="search-key" aria-hidden>/</Kbd>
     </form>
     <SidebarLink selected={screen.kind === 'all'} href="#/all" onClick={onSearch}><Layers className="size-4" aria-hidden />전체 글</SidebarLink>
   </div>;

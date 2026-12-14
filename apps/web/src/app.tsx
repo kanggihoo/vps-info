@@ -178,7 +178,7 @@ export function App() {
   const showDetailColumn = activeTab !== 'rankings' || selectedEntryId !== undefined;
 
   return (
-    <div ref={rootRef} onFocusCapture={onFocusCapture} className="library-shell grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[240px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
+    <div ref={rootRef} onFocusCapture={onFocusCapture} className="library-shell grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[clamp(213px,17vw,265px)_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
       <FeedSidebar
         sections={sidebarSections}
         views={views}
@@ -207,7 +207,7 @@ export function App() {
       />
       {effectiveScreen.kind === 'admin' && <AdminPanel />}
       <Activity mode={effectiveScreen.kind === 'admin' ? 'hidden' : 'visible'}>
-        <main data-view={activeTab} className={cn('relative min-h-0 overflow-hidden', showDetailColumn && 'lg:grid lg:grid-cols-[clamp(340px,27vw,414px)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]')}>
+        <main data-view={activeTab} className={cn('relative min-h-0 overflow-hidden', showDetailColumn && 'lg:grid lg:grid-cols-[clamp(314px,26vw,408px)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]')}>
           <section className={cn('relative h-full min-h-0 min-w-0 overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', showDetailColumn && 'lg:border-r')} aria-label="Entry 목록" data-reading-panel="entries" tabIndex={-1} inert={entriesInert}>
             {showFeedListError && <LoadError message="Feed 목록을 불러오지 못했습니다." onRetry={refreshFeeds} />}
             {effectiveScreen.kind === 'feed' && !selectedFeed && feeds.length > 0 && (

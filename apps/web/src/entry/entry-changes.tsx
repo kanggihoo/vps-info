@@ -21,6 +21,9 @@ type PendingKind = 'bookmark' | 'translation';
 
 /** `useEntryChanges`가 돌려주는 동작 모음. */
 type EntryChanges = {
+  /** 목록에서는 펼쳐 본 글의 예상 시간만 재사용한다. 본문은 공유하지 않는다. */
+  minutes: ReadonlyMap<number, number>;
+  rememberMinutes: (id: number, value: number) => void;
   /** Entry에 화면에서 바뀐 값을 덮어 돌려준다. */
   withChanges: <Entry extends EntryView>(entry: Entry) => Entry;
   /**
@@ -47,6 +50,10 @@ const EntryChangesContext = createContext<EntryChanges | undefined>(undefined);
 
 /** 앱 전체를 감싼다. */
 export function EntryChangesProvider({ children }: { children: ReactNode }) {
+  const [minutes, setMinutes] = useState<ReadonlyMap<number, number>>(new Map());
+  const rememberMinutes = useCallback((id: number, value: number) => {
+    setMinutes(current => current.get(id) === value ? current : new Map(current).set(id, value));
+  }, []);
   const [changesById, setChangesById] = useState<ReadonlyMap<number, Partial<EntryChange>>>(new Map());
   const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(new Set());
   // 진행 중 guard는 클릭이 연달아 올 때 state 갱신을 기다리지 않고 바로 막아야 해서 ref로도 든다.
@@ -119,8 +126,8 @@ export function EntryChangesProvider({ children }: { children: ReactNode }) {
   const isPending = useCallback((entryId: number, kind: PendingKind) => pendingKeys.has(`${kind}:${entryId}`), [pendingKeys]);
 
   const value = useMemo(
-    () => ({ withChanges, toggleBookmark, markOpened, translate, applyDeadline, bookmarkRevision, isPending }),
-    [withChanges, toggleBookmark, markOpened, translate, applyDeadline, bookmarkRevision, isPending],
+    () => ({ minutes, rememberMinutes, withChanges, toggleBookmark, markOpened, translate, applyDeadline, bookmarkRevision, isPending }),
+    [minutes, rememberMinutes, withChanges, toggleBookmark, markOpened, translate, applyDeadline, bookmarkRevision, isPending],
   );
   return <EntryChangesContext value={value}>{children}</EntryChangesContext>;
 }

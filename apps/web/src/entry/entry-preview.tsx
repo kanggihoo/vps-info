@@ -4,7 +4,10 @@ import { createPortal } from 'react-dom';
 import type { EntryView } from '@trendboda/api-types';
 import { ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { FeedMark, Landscape } from '@/library/feed-mark';
+import { ReadingFormat } from '@/library/reading-format';
+import { ColorThemeToggle } from '@/library/theme-toggle';
+import { ReadingCopy, StoryHeader, useReadingCopy } from './reading-copy.tsx';
+import { Landscape } from '@/library/feed-mark';
 import { JobDetails } from '@/jobs/job-details';
 
 /** 현재 표시되는 목록 하나만 데스크톱의 빈 상세 칸을 받는다. */
@@ -15,20 +18,20 @@ export function EntryPreview({ entry, title, job, href, onOpen }: {
   entry?: EntryView; title: string; job?: boolean; href: (id: number) => string; onOpen: (entry: EntryView) => void;
 }) {
   const target = useContext(PreviewOutlet);
+  const copy = useReadingCopy(target && !job ? entry?.id : undefined);
   if (!target || !entry) return null;
   return createPortal(<div className="h-full overflow-y-auto" key={entry.id}>
     <div className="flex h-16 items-center justify-between border-b px-6 text-caption text-muted-foreground">
-      미리보기
+      <div className="flex items-center gap-1"><ColorThemeToggle /><ReadingFormat /></div>
       <Button asChild variant="ghost" size="sm">
         <a href={href(entry.id)} onClick={() => onOpen(entry)}>펼쳐 읽기<ArrowRight /></a>
       </Button>
     </div>
     <Landscape feedId={entry.feedId} />
     <article className="reader-article">
-      <div className="mb-4 flex items-center gap-2 text-caption text-muted-foreground"><FeedMark id={entry.feedId} title={title} />{title}</div>
-      <h2 className="mb-5 text-panel-title">{entry.translatedTitle ?? entry.title}</h2>
-      {job ? <JobDetails entry={entry} /> :
-        <p className="reader-summary border-t pt-5">{entry.translatedSummary ?? entry.summary ?? '펼쳐 읽기에서 상세 정보를 확인하세요.'}</p>}
+      <StoryHeader entry={entry} feedTitle={title} title={entry.translatedTitle ?? entry.title} job={job} body={copy} />
+      {job ? <JobDetails entry={entry} /> : copy ? <ReadingCopy entry={entry} markdown={copy} /> :
+        <p className="reader-summary">{entry.translatedSummary ?? entry.summary ?? '펼쳐 읽기에서 상세 정보를 확인하세요.'}</p>}
     </article>
   </div>, target);
 }

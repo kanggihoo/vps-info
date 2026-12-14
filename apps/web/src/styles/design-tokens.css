@@ -36,6 +36,15 @@
   --list: #faf7f0;
   --prose: #38342e;
   --sun: #aa4b1d;
+  --byline: #3b352e;
+  --lead: #2c261f;
+  --source: #625f59;
+  --headline: #2d2925;
+  --selected-title: #392215;
+  --selected-date: #785135;
+  --selected-border: #d9a881;
+  --faint: #6c675f;
+  --nav-current: #f5ddc7;
 }
 
 .dark {
@@ -74,6 +83,15 @@
   --list: #18171c;
   --prose: #cfccd1;
   --sun: #ffb78a;
+  --byline: #e3dfe1;
+  --lead: #f0e8e2;
+  --source: #bbb8c1;
+  --headline: #eae8eb;
+  --selected-title: #fff6ef;
+  --selected-date: #c7ada2;
+  --selected-border: #7c5c4b;
+  --faint: #939099;
+  --nav-current: #2b221e;
 }
 
 @theme inline {
@@ -112,23 +130,44 @@
   --color-list: var(--list);
   --color-prose: var(--prose);
   --color-sun: var(--sun);
+  --color-byline: var(--byline);
+  --color-lead: var(--lead);
+  --color-source: var(--source);
+  --color-headline: var(--headline);
+  --color-selected-title: var(--selected-title);
+  --color-selected-date: var(--selected-date);
+  --color-selected-border: var(--selected-border);
+  --color-faint: var(--faint);
+  --color-nav-current: var(--nav-current);
   --font-sans: "Geist Variable", "Pretendard Variable", system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --text-wordmark: 21px;
+  --text-wordmark--line-height: 1.2;
+  --text-wordmark--font-weight: 640;
+  --text-wordmark--letter-spacing: -0.055em;
   --text-app-title: 19px;
-  --text-app-title--line-height: 1.4;
-  --text-app-title--font-weight: 600;
-  --text-app-title--letter-spacing: -0.2px;
-  --text-panel-title: 32px;
-  --text-panel-title--line-height: 1.35;
-  --text-panel-title--font-weight: 600;
-  --text-panel-title--letter-spacing: -0.3px;
+  --text-app-title--line-height: 1.25;
+  --text-app-title--font-weight: 670;
+  --text-app-title--letter-spacing: -0.038em;
+  --text-panel-title: 42px;
+  --text-panel-title--line-height: 1.28;
+  --text-panel-title--font-weight: 730;
+  --text-panel-title--letter-spacing: -0.046em;
+  --text-panel-mobile: 28px;
+  --text-panel-mobile--line-height: 1.28;
+  --text-panel-mobile--font-weight: 730;
+  --text-panel-mobile--letter-spacing: -0.046em;
   --text-reading: 18px;
   --text-reading--line-height: 1.85;
   --text-reading--font-weight: 400;
-  --text-entry-title: 16px;
-  --text-entry-title--line-height: 1.4;
-  --text-entry-title--font-weight: 600;
-  --text-entry-title--letter-spacing: -0.1px;
+  --text-reading--letter-spacing: -0.008em;
+  --text-entry-title: 16.5px;
+  --text-entry-title--line-height: 1.45;
+  --text-entry-title--font-weight: 590;
+  --text-entry-title--letter-spacing: -0.023em;
+  --text-list-date: 12.5px;
+  --text-list-date--line-height: 1.2;
+  --text-list-date--font-weight: 440;
   --text-body-sm: 14px;
   --text-body-sm--line-height: 1.5;
   --text-body-sm--font-weight: 400;

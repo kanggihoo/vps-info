@@ -27,6 +27,6 @@
 
 ## 서재 풍경과 빗소리
 
-`public/library/{dark,light}-{0,1,2,3}.png`는 4안의 Canvas가 그린 산과 호수를 테마별로 내보낸 490×132 픽셀 그림이다. 비는 독립된 레이어로 그린다.
+`public/library/{dark,light}-{0,1,2,3}.png`는 4안의 Canvas가 그린 산과 호수를 테마별로 내보낸 490×132 픽셀 그림이다. 작은 화면에는 같은 장면의 266×132 픽셀 `-narrow.png`를 사용한다. 비는 독립된 레이어로 그린다.
 
 [forest-rain.mp3](public/library/forest-rain.mp3)는 rasunter255가 Freesound에 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)으로 공개한 [gentle rainfall.wav](https://freesound.org/people/rasunter255/sounds/416227/)의 [MP3 미리듣기](https://cdn.freesound.org/previews/416/416227_5438412-hq.mp3)를 편집했다. 5~110초를 필터링하고 5초 겹쳐 연결했다. 양 끝 1초는 인코딩 여유분이라 1~101초를 반복한다.

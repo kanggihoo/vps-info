@@ -64,6 +64,7 @@ export function FeedViewList({ screen, feeds, rankRows, groupRow, bookmarks, can
         feed={feed}
         title={title}
         groupBar={groupRow && <FeedGroupBar group={groupRow.group} feeds={groupRow.feeds} selectedFeed={feed} />}
+        onResolveSelection={onResolveSelection}
         onReadCursorSaved={onFeedsChanged}
         {...selectionProps}
       />

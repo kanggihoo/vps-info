@@ -1,5 +1,5 @@
 /** 본문 글자 크기와 행간은 Feed를 옮겨도 유지한다. */
-import { Minus, Plus, Type } from 'lucide-react';
+import { Minus, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger, DialogDescription } from '@/components/ui/dialog';
@@ -25,7 +25,7 @@ function Setting({ name, label, initial, min, max, step }: {
 export function ReadingFormat() {
   return <Dialog>
     <DialogTrigger asChild>
-      <Button variant="ghost" size="icon" aria-label="읽기 설정"><Type aria-hidden /></Button>
+      <Button variant="ghost" size="icon" aria-label="읽기 설정"><span aria-hidden className="reader-aa">Aa</span></Button>
     </DialogTrigger>
     <DialogContent className="max-w-xs">
       <DialogTitle>읽기 설정</DialogTitle>

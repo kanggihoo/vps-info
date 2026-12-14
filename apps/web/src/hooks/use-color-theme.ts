@@ -4,7 +4,7 @@
  *
  * 첫 화면이 번쩍이지 않도록 `index.html`의 인라인 스크립트가 React보다 먼저 `.dark`를 붙인다. 저장 키를 바꾸면 거기도 고친다.
  */
-import { useCallback, useState } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 
 /** `localStorage` 키. `index.html`의 인라인 스크립트와 같아야 한다. */
 const COLOR_THEME_STORAGE_KEY = 'color-theme';
@@ -16,9 +16,14 @@ function readCurrentColorTheme(): ColorTheme {
   return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
 }
 
+function subscribe(render: () => void) {
+  window.addEventListener('trendboda:theme', render);
+  return () => window.removeEventListener('trendboda:theme', render);
+}
+
 /** @returns 지금 테마와, 라이트·다크를 뒤집는 함수 */
 export function useColorTheme() {
-  const [colorTheme, setColorTheme] = useState<ColorTheme>(readCurrentColorTheme);
+  const colorTheme = useSyncExternalStore(subscribe, readCurrentColorTheme);
 
   const toggleColorTheme = useCallback(() => {
     const nextColorTheme: ColorTheme = readCurrentColorTheme() === 'dark' ? 'light' : 'dark';
@@ -28,7 +33,7 @@ export function useColorTheme() {
     } catch {
       // 저장소가 막힌 브라우저에서는 이번 방문 동안만 유지된다.
     }
-    setColorTheme(nextColorTheme);
+    window.dispatchEvent(new Event('trendboda:theme'));
   }, []);
 
   return { colorTheme, toggleColorTheme };

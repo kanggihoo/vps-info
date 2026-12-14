@@ -107,7 +107,7 @@ export function RankRow({ entry: loadedEntry, metricKey, columns, boardMaximum, 
             {change !== undefined && change !== 0 && (
               <span className={cn('block text-numeric-badge font-normal text-muted-foreground', columns && '@min-[641px]/list:hidden')}>{formatChange(change)}</span>
             )}
-            {boardMaximum && <span className="mt-1 block h-0.5 w-12 overflow-hidden rounded-full bg-border" aria-hidden>
+            {boardMaximum && <span className="mt-1 block h-0.75 w-14 overflow-hidden rounded-full bg-border" aria-hidden>
               <span className="block h-full bg-brand" style={{ width: `${100 * metric / boardMaximum}%` }} />
             </span>}
             {columns && <MetricBar metric={metric} change={change} maxMetric={columns.maxMetric} />}

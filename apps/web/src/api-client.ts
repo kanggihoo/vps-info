@@ -86,6 +86,10 @@ export const apiClient = {
   getFeedNavigationOrder: () => requestApi<FeedNavigationOrder>('/feed-navigation-order'),
   /** 두 구역의 전체 순서를 원자적으로 교체한다. */
   saveFeedNavigationOrder: (order: FeedNavigationOrder) => requestApi<FeedNavigationOrder>('/feed-navigation-order', { method: 'PUT', body: JSON.stringify(order) }),
+  /** 선택한 Entry의 저장본만 읽는다. 보관하지 않은 글은 요약으로 표시한다. */
+  storedBody: (entryId: number, signal: AbortSignal) =>
+    requestApi<{ markdown: string | null }>(`/entries/${entryId}/stored-body`, { signal }),
+
   /** 전체 글에서 First Seen 기준 날짜 구간을 이어 읽는다. */
   listRange: (from: string, to: string, afterId?: number) => {
     const query = new URLSearchParams({ from, to, limit: '500' });

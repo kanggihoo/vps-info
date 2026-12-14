@@ -210,6 +210,14 @@ export function useReadingPanels({ selectedEntryId, selectedFeedId, feedList, on
       onSwitchView(viewIndex);
       return;
     }
+    if (event.key === '/') {
+      const search = rootRef.current?.querySelector<HTMLInputElement>('[aria-label="글 검색"]');
+      if (search && !feedList) {
+        event.preventDefault();
+        search.focus();
+      }
+      return;
+    }
     if (event.key === '?') {
       event.preventDefault();
       onShowHelp?.();

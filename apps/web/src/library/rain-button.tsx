@@ -74,6 +74,6 @@ export function RainButton() {
     }}>
     <CloudRain aria-hidden />{label}
     <span aria-hidden className="sound-wave" />
-    {playing ? <Pause aria-hidden /> : <Play aria-hidden />}
+    <span className="rain-play">{playing ? <Pause aria-hidden /> : <Play aria-hidden />}</span>
   </Button>;
 }

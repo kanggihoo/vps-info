@@ -83,6 +83,7 @@ function stubApi() {
   vi.spyOn(apiClient, 'recordRankView').mockResolvedValue(undefined);
   vi.spyOn(apiClient, 'getRankSnapshot').mockResolvedValue(snapshot);
   vi.spyOn(apiClient, 'markOpened').mockResolvedValue(undefined);
+  vi.spyOn(apiClient, 'storedBody').mockResolvedValue({ markdown: null });
   vi.spyOn(apiClient, 'setBookmarked').mockResolvedValue(undefined);
   vi.spyOn(apiClient, 'getEntry').mockImplementation(async (entryId) => ({
     ...makeRankedEntry(entryId, entryId),
@@ -360,7 +361,7 @@ describe('App Feed View', () => {
     expect(tab('읽을거리').textContent).toContain('5개 안 읽음');
     expect(tab('모집').textContent).toContain('4개 안 읽음');
     expect(tab('순위').textContent).toContain('새로 진입 있음');
-    expect(tab('Bookmark').textContent).toContain('1개');
+    expect(tab('북마크').textContent).toContain('1개');
     expect(screen.getByRole('link', { name: /OpenAI News/ })).toBeTruthy();
     expect(screen.queryByRole('link', { name: /점핏/ })).toBeNull();
     // 다른 Feed View의 실패까지 합친 수를 관리 줄에서 알린다.
@@ -422,7 +423,7 @@ describe('App Feed View', () => {
     await openEntry('글 101');
 
     await userEvent.click(tab('순위'));
-    expect(await screen.findByRole('heading', { name: '모아 보기' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: '순위 모아 보기' })).toBeTruthy();
     expect(window.location.hash).toBe('#/rankings');
     expect(document.querySelector('[data-reading-panel="detail"]')).toBeNull();
     // 순위에서 Feed를 골라도 숨겨 둔 읽을거리 목록은 새로 열리지 않는다.

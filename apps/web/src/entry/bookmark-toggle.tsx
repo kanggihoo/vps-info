@@ -1,5 +1,5 @@
-/** 목록 줄의 Bookmark 별(DESIGN.md의 Bookmark 토글). 꺼진 별은 줄에 마우스나 포커스가 있을 때만 보이고, hover가 없는 기기에서는 늘 보인다. */
-import { Star } from 'lucide-react';
+/** 목록 줄의 Bookmark 버튼(DESIGN.md의 Bookmark 토글). 꺼진 별은 줄에 마우스나 포커스가 있을 때만 보이고, hover가 없는 기기에서는 늘 보인다. */
+import { Bookmark } from 'lucide-react';
 import type { EntryView } from '@trendboda/api-types';
 import { Button } from '@/components/ui/button';
 import { cn } from 'cn';
@@ -31,7 +31,7 @@ export function BookmarkToggle({ entry, onFailedChange, className }: BookmarkTog
       aria-pressed={bookmarked}
       aria-label={bookmarked ? 'Bookmark 해제' : 'Bookmark'}
     >
-      <Star className={cn('size-4', bookmarked && 'fill-current')} strokeWidth={1.5} />
+      <Bookmark className={cn('size-4', bookmarked && 'fill-current')} strokeWidth={1.5} />
     </Button>
   );
 }

@@ -81,7 +81,7 @@ it('목표일 저장·수정·삭제를 같은 탭에 반영하고 원래 마감
   await user.click(screen.getByRole('button', { name: /내 일정/ }));
   expect(screen.getByText('포트폴리오 제출')).toBeTruthy();
   expect(screen.getByLabelText('12월 20일 1건')).toBeTruthy();
-  expect(screen.getByText('2026-12-14')).toBeTruthy();
+  expect(screen.getByText('2026년 12월 14일')).toBeTruthy();
   fireEvent.change(screen.getByLabelText('목표일'), { target: { value: '2026-12-21' } });
   await user.click(screen.getByText('수정'));
   expect(screen.getByLabelText('12월 21일 1건')).toBeTruthy();

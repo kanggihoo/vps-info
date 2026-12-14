@@ -37,7 +37,7 @@ export function RankBoard({ rows, onPickVariant, selectedEntryId, ...selectionPr
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <ListHeader title="모아 보기" status={`정보원마다 상위 ${BOARD_ROW_COUNT}개`} />
+      <div className="board-heading"><ListHeader title="순위 모아 보기" status={`정보원별 상위 ${BOARD_ROW_COUNT}개 · Feed 이름을 누르면 비교표가 열립니다.`} /></div>
       <div
         ref={scrollAreaRef}
         className="grid min-h-0 flex-1 auto-rows-max grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] content-start gap-4 overflow-y-auto overscroll-contain p-4 [overflow-anchor:none]"

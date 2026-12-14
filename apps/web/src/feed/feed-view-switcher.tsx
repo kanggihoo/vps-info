@@ -1,11 +1,11 @@
 /** 사이드바 맨 위의 전환 줄(ADR-0021). 읽을거리·순위·모집·Bookmark를 오가며, 각 칸은 그 화면에서 마지막으로 보던 주소를 가리킨다. */
-import { Briefcase, ListOrdered, type LucideIcon, Newspaper, Star } from 'lucide-react';
+import { BookOpen, Bookmark, CalendarDays, ChartNoAxesColumn, type LucideIcon } from 'lucide-react';
 import type { MouseEvent, ReactNode } from 'react';
 import { cn } from 'cn';
 import { NewDot, UnreadBadge } from './feed-count-badge.tsx';
 import { VIEW_TABS, VIEW_TITLES, type ViewTab } from './feed-view.ts';
 
-export const VIEW_ICONS: Record<ViewTab, LucideIcon> = { reading: Newspaper, rankings: ListOrdered, jobs: Briefcase, bookmarks: Star };
+export const VIEW_ICONS: Record<ViewTab, LucideIcon> = { reading: BookOpen, rankings: ChartNoAxesColumn, jobs: CalendarDays, bookmarks: Bookmark };
 
 /** 전환 줄이 그릴 값. */
 export type ViewSummary = {
@@ -21,7 +21,8 @@ type FeedViewSwitcherProps = { views: Record<ViewTab, ViewSummary>; activeTab: V
 
 export function FeedViewSwitcher({ views, activeTab, onFollow }: FeedViewSwitcherProps) {
   return (
-    <fieldset aria-label="화면 전환" className="grid min-w-0 flex-1 grid-cols-4 gap-0.5 md:mx-3 md:my-1 md:flex-none md:grid-cols-1 md:border-b md:border-sidebar-border md:pb-2">
+    <fieldset aria-label="화면 전환" className="library-views">
+      <span className="section-caption">보기</span>
       {VIEW_TABS.map((tab, index) => {
         const Icon = VIEW_ICONS[tab];
         const { href, count = 0, hasNew } = views[tab];
@@ -48,8 +49,8 @@ export function FeedViewSwitcher({ views, activeTab, onFollow }: FeedViewSwitche
             )}
           >
             <Icon className="size-4.5" strokeWidth={1.5} aria-hidden />
-            <span className="truncate">{VIEW_TITLES[tab]}</span>
-            <span className="flex h-4.5 items-center md:ml-auto">{mark}</span>
+            <span className="truncate">{tab === 'bookmarks' ? '북마크' : VIEW_TITLES[tab]}</span>
+            <span className={tab === 'bookmarks' ? 'ml-auto font-mono' : 'sr-only'}>{mark}</span>
           </a>
         );
       })}

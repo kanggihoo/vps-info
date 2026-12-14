@@ -43,6 +43,15 @@ colors:
   list: "#faf7f0"
   prose: "#38342e"
   sun: "#aa4b1d"
+  byline: "#3b352e"
+  lead: "#2c261f"
+  source: "#625f59"
+  headline: "#2d2925"
+  selected-title: "#392215"
+  selected-date: "#785135"
+  selected-border: "#d9a881"
+  faint: "#6c675f"
+  nav-current: "#f5ddc7"
 
 colors-dark:
   background: "#1c1b20"
@@ -80,31 +89,58 @@ colors-dark:
   list: "#18171c"
   prose: "#cfccd1"
   sun: "#ffb78a"
+  byline: "#e3dfe1"
+  lead: "#f0e8e2"
+  source: "#bbb8c1"
+  headline: "#eae8eb"
+  selected-title: "#fff6ef"
+  selected-date: "#c7ada2"
+  selected-border: "#7c5c4b"
+  faint: "#939099"
+  nav-current: "#2b221e"
 
 typography:
+  wordmark:
+    fontFamily: Geist
+    fontSize: 21px
+    fontWeight: 640
+    lineHeight: 1.2
+    letterSpacing: -0.055em
   app-title:
     fontFamily: Geist
     fontSize: 19px
-    fontWeight: 600
-    lineHeight: 1.40
-    letterSpacing: -0.2px
+    fontWeight: 670
+    lineHeight: 1.25
+    letterSpacing: -0.038em
   panel-title:
     fontFamily: Geist
-    fontSize: 32px
-    fontWeight: 600
-    lineHeight: 1.35
-    letterSpacing: -0.3px
+    fontSize: 42px
+    fontWeight: 730
+    lineHeight: 1.28
+    letterSpacing: -0.046em
+  panel-mobile:
+    fontFamily: Geist
+    fontSize: 28px
+    fontWeight: 730
+    lineHeight: 1.28
+    letterSpacing: -0.046em
   reading:
     fontFamily: Geist
     fontSize: 18px
     fontWeight: 400
     lineHeight: 1.85
+    letterSpacing: -0.008em
   entry-title:
     fontFamily: Geist
-    fontSize: 16px
-    fontWeight: 600
-    lineHeight: 1.40
-    letterSpacing: -0.1px
+    fontSize: 16.5px
+    fontWeight: 590
+    lineHeight: 1.45
+    letterSpacing: -0.023em
+  list-date:
+    fontFamily: Geist
+    fontSize: 12.5px
+    fontWeight: 440
+    lineHeight: 1.2
   body-sm:
     fontFamily: Geist
     fontSize: 14px
@@ -204,7 +240,7 @@ components:
     rounded: "{rounded.sm}"
     padding: "8px 12px"
   feed-nav-item-active:
-    backgroundColor: "{colors.sidebar-accent}"
+    backgroundColor: "{colors.nav-current}"
     textColor: "{colors.sidebar-accent-foreground}"
     typography: "{typography.body-sm-medium}"
   feed-view-item:
@@ -247,19 +283,42 @@ components:
     backgroundColor: "{colors.brand}"
     textColor: "{colors.brand-foreground}"
     typography: "{typography.numeric-sm}"
+  story-date:
+    backgroundColor: "{colors.list}"
+    textColor: "{colors.faint}"
+    typography: "{typography.list-date}"
+  story-byline:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.byline}"
+    typography: "{typography.body-sm-medium}"
+  story-lead:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.lead}"
+    typography: "{typography.reading}"
+  story-source:
+    backgroundColor: "{colors.list}"
+    textColor: "{colors.source}"
+    typography: "{typography.caption}"
+  story-selected-date:
+    backgroundColor: "{colors.sidebar-accent}"
+    textColor: "{colors.selected-date}"
+    typography: "{typography.list-date}"
   entry-row:
     backgroundColor: "{colors.list}"
-    textColor: "{colors.foreground}"
+    textColor: "{colors.headline}"
     typography: "{typography.entry-title}"
-    padding: "12px 16px 12px 20px"
+    padding: "17px 15px"
   entry-row-passed:
     backgroundColor: "{colors.list}"
     textColor: "{colors.foreground}"
     typography: "{typography.body-sm-medium}"
-    padding: "8px 16px 8px 20px"
+    padding: "17px 15px"
   entry-row-selected:
     backgroundColor: "{colors.sidebar-accent}"
-    textColor: "{colors.foreground}"
+    textColor: "{colors.selected-title}"
+  entry-outline:
+    backgroundColor: "{colors.selected-border}"
+    height: 1px
   rank-row:
     backgroundColor: "{colors.background}"
     textColor: "{colors.foreground}"
@@ -316,7 +375,11 @@ components:
 
 ## Typography
 
-UI는 Geist와 Pretendard, 숫자는 Geist Mono를 쓴다. `entry-title`은 16px, 상세 제목은 최대 32px이다. 본문은 18px에 행간 1.85로 시작한다. 읽기 설정에서 14~25px와 1.45~2.35 범위로 조절한다. 글을 옮겨도 같은 탭에서는 유지한다. 읽기 칼럼은 최대 720px이고 긴 주소와 코드가 칸을 밀어내지 않아야 한다.
+UI는 Geist와 Pretendard, 숫자는 Geist Mono를 쓴다. 목록은 출처 13px/480, 제목 16.5px/590, 날짜 12.5px/440을 쓴다. 제목은 행간 1.45와 자간 −0.023em을 유지한다. 1120px 이하에서는 15px, 모바일에서는 17px이다.
+
+상세 제목은 `clamp(30px, 2.6vw, 42px)`와 굵기 730, 행간 1.28, 자간 −0.046em을 쓴다. 위아래 여백은 18px과 25px로 둔다. 모바일은 제목 28px, 여백 16px과 21px이다. 순위와 모집은 수치와 일정이 함께 보이도록 `clamp(24px, 2vw, 32px)`로 줄인다.
+
+본문은 18px, 모바일은 17px에 행간 1.85와 자간 −0.008em으로 시작한다. 첫 문단은 1.055배, 굵기 510, `lead` 색이다. 나머지는 400, `prose` 색을 쓰고 문단 간격은 1.25em으로 둔다. 읽기 설정에서 14~25px와 1.45~2.35 범위로 조절한다. 글을 옮겨도 같은 탭에서는 유지한다. 읽기 칼럼은 최대 720px이고 긴 주소와 코드가 칸을 밀어내지 않아야 한다.
 
 ## 서재의 그림과 소리
 
@@ -336,16 +399,17 @@ UI는 Geist와 Pretendard, 숫자는 Geist Mono를 쓴다. `entry-title`은 16px
 
 | 화면 | 데스크톱(`lg` 1024px 이상) |
 |---|---|
-| 읽을거리, 모집, Bookmark | 사이드바 240px + 목록 `clamp(340px, 27vw, 414px)` + 펼친 Entry `1fr`. Entry를 고르지 않아도 3열이다 |
-| 순위: 모아 보기, 비교표, 축 나란히 | 사이드바 240px + 목록 `1fr`. 펼친 Entry 칸이 없다 |
-| 순위에서 Entry를 골랐을 때 | 읽을거리와 같은 3열. 비교표는 340~414px 목록 모양으로 접힌다 |
+| 읽을거리, 모집, Bookmark | 사이드바 `clamp(213px, 17vw, 265px)` + 읽을거리 목록 `clamp(314px, 26vw, 408px)` + 펼친 Entry `1fr`. Entry를 고르지 않아도 3열이다 |
+| 순위: 모아 보기, 비교표, 축 나란히 | 같은 사이드바 + 목록 `1fr`. 펼친 Entry 칸이 없다 |
+| 순위에서 Entry를 골랐을 때 | 읽을거리와 같은 3열. 비교표는 334~415px 목록 모양으로 접힌다 |
 
+- 1024~1120px에서 사이드바는 192px, 읽을거리 목록은 292px이다. 달력과 열린 순위의 목록은 `clamp(334px, 28vw, 415px)`를 쓴다.
 - **접고 펼 때**: 비교표가 접히거나 펴져도 고른 줄은 화면의 같은 높이에 둔다. 열 너비를 애니메이션하지 않는다.
 - **비교표의 폭은 화면이 아니라 목록 칸을 기준으로** 정한다(container query). 640px 이하면 좁은 목록 모양, 641~999px이면 전체 스타 열을 빼고 막대를 숫자 밑으로 내린다.
 - **`md`~`lg`**: 사이드바 + 목록 2열. Entry를 고르면 펼친 Entry가 목록 칸을 덮고, 뒤로(`ArrowLeft`)나 브라우저 뒤로 가기로 돌아온다. 목록은 그 아래 그대로 있어 스크롤 위치를 잃지 않는다.
-- **768px 미만**(`md:` 아래): 1열. 화면 위에 목록 버튼(`Menu`)과 전환 줄을 고정하고, Feed 목록은 목록 버튼을 누르면 그 아래를 덮으며 열린다. Feed를 고르면 닫힌다.
+- **768px 미만**(`md:` 아래): 1열. 본문에서는 전환 줄을 접고 56px 도구줄만 남긴다. 목록에서는 위에 목록 버튼(`Menu`)과 전환 줄을 고정하고, Feed 목록은 목록 버튼을 누르면 그 아래를 덮으며 열린다. Feed를 고르면 닫힌다.
   페이지 자체의 가로 스크롤은 실패다. 축 선택 줄만 그 줄 안에서 가로로 스크롤할 수 있다. 탭 대상은 최소 44px.
-- **간격**: Tailwind 4px 단위를 쓴다. Entry 줄은 4px 간격을 두고, 모아 보기의 카드 사이는 16px(`gap-4`)이다.
+- **간격**: Tailwind 4px 단위를 쓴다. Entry 줄은 5px 간격을 두고, 모아 보기의 카드 사이는 16px(`gap-4`)이다.
 - 요소를 겹쳐 쌓지 않는다. 예외는 768px 미만에서 연 Feed 목록, 1024px 미만에서 목록을 덮는 펼친 Entry다.
 
 ## Elevation & Depth
@@ -360,15 +424,9 @@ UI는 Geist와 Pretendard, 숫자는 Geist Mono를 쓴다. `entry-title`은 16px
 
 ## Components
 
-- **화면 전환**: 데스크톱에서는 사이드바에 세로로, 모바일에서는 상단에 가로로 배치한다. 읽을거리·순위·모집·Bookmark 순서와 Shift+숫자 조합은 같다.
-  - 새것 표시: 읽을거리와 모집은 안 읽음 합계 배지, 순위는 8px 살구색 점, Bookmark는 배지 없이 개수(`muted-foreground`).
-  - 다른 Feed View에 갔다가 돌아오면 보던 Feed, 스크롤 위치, 펼친 Entry로 돌아온다.
-- **사이드바 목록** (`sidebar-section`): 고른 Feed View의 Feed만 Feed Navigation Order대로 보인다. 구역 머리글(`micro-uppercase` + `muted-foreground`)은 목록이 둘로 나뉠 때만 쓴다.
-  - 순위: 맨 위에 `모아 보기`, 그 아래 머리글 "정보원"과 순위 Feed.
-  - Bookmark: `전체`와 Feed View 이름 세 줄, 오른쪽에 개수.
-- **사이드바 아래쪽**: 빗소리 재생 버튼을 두고 위쪽 1px `sidebar-border`로 나누고 대화 엔진 드롭다운, `관리` 링크, `키보드 ?`를 둔다. 실패 중인 Feed가 있으면 `관리` 줄 오른쪽에 경고 아이콘과 `N곳`(`badge-failure`)을 붙인다.
-  다른 Feed View의 실패는 목록에 보이지 않기 때문이다.
-- **Feed 행** (`feed-nav-item`): `rounded-sm`, `px-3 py-2`, 한 줄 말줄임. 선택되면 `sidebar-accent` 바탕 + `text-body-sm-medium`. 오른쪽 끝에 배지. Ranked Feed 행에는 수 대신 새것 점을 찍는다.
+- **화면 전환**: 데스크톱에서는 전체 글, 북마크와 `보기` 아래의 읽을거리·순위·모집을 분리한다. 각 화면의 Feed 목록은 그 아래에 둔다. 모바일은 목록 위에 네 가지 화면을 한 줄로 놓는다. Shift+1~4는 기존 읽을거리·순위·모집·북마크 순서를 유지한다.
+- **사이드바 아래쪽**: 빗소리와 설정, 관리 아이콘을 한 줄에 둔다. 서재 설정에서 대화 엔진, 키보드 도움말과 화면 밝기를 조절한다. 수집 실패 수는 관리 아이콘 옆에 표시한다.
+- **Feed 행**: 18px 로고와 이름, 오른쪽 끝에 안 읽음 수 또는 순위의 새것 점을 둔다. 행 높이는 38px, 안쪽 여백은 좌우 11px이다. 선택하면 `nav-current` 바탕과 `brand-ink` 글자를 쓴다. 드래그 손잡이는 마우스나 포커스를 올렸을 때 보인다.
 - **Group 행** (`feed-nav-group`): Feed Group 한 줄(ADR-0010). Feed 행과 같은 모양이다. Stream Feed의 Group은 묶인 Feed의 안 읽음 합계 배지를, Ranked Feed의 Group은 새것 점을 오른쪽 끝에 둔다.
   묶인 Feed가 실패 중이면 가장 큰 연속 실패 수를 경고로 보이고, 툴팁에 실패한 Feed를 한 줄씩 적는다.
 - **새것 점** (`rank-new-dot`): 8px 살구색 원(`bg-brand`), 스크린 리더용 글자 "새로 진입 있음". 마지막으로 본 뒤 NEW가 생긴 Ranked Feed에 찍고, 비교표를 열면 사라진다. 한 번도 열지 않은 순위표에는 찍지 않는다(ADR-0022).
@@ -378,12 +436,8 @@ UI는 Geist와 Pretendard, 숫자는 Geist Mono를 쓴다. `entry-title`은 16px
 - **안 읽음 배지** (`badge-unread`): 사이드바에서는 배경 없는 Mono 숫자, 다른 곳에서는 `brand` 알약과 `brand-foreground` 숫자를 쓴다. 0이면 그리지 않는다.
 - **NEW 수 배지** (`badge-rank-new`): 순위의 축 선택 줄과 모아 보기 카드에 쓴다. 속이 빈 알약(1px `brand` 테두리) + `brand-ink` Mono 숫자. 아직 읽지 않은 글의 수가 아니라 순위표에 새로 들어온 수라서 안 읽음 배지(채운 알약)와 모양을 구분한다. 0이면 그리지 않는다.
 - **연속 실패** (`badge-failure`): 바탕 없이 경고 아이콘(`text-warn`) + Mono 숫자(`text-warn-ink`). 툴팁으로 다음 시도 시각을 보여 준다.
-- **목록 머리** (`list-header`): 목록 칸 맨 위에 고정하고 아래쪽 1px `border`. 첫 줄은 제목(`app-title`)과 오른쪽 조작, 둘째 줄은 상태(`caption` `muted-foreground`).
-  - 읽을거리와 모집: 상태는 `안 읽음 13개 · 다음 수집 10:17`. 조작은 지나간 글의 요약 펼치기(`AlignLeft` ghost 버튼)와 `모두 읽음`(보조 버튼). `모두 읽음`은 Read Cursor를 최신 Entry로 옮기고 목록 맨 아래를 보여 준다. 안 읽음이 없으면 그리지 않는다.
-- **Entry 줄** (`entry-row`): 읽을거리, 모집, Bookmark의 목록. 행 사이는 4px를 띄우고 선택한 행에 둥근 테두리를 표시한다. 제목 최대 3줄, 요약 2줄, 메타 한 줄.
-  - 안 읽은 Entry는 왼쪽 여백에 7px 살구색 점. hover는 `accent` 바탕.
-  - **지나간 Entry** (`entry-row-passed`): 이번에 Feed를 열기 전에 Read Cursor가 지나간 Entry는 제목을 `body-sm-medium`으로 줄이고 요약을 감춘다. 읽는 동안 지나간 Entry는 줄이지 않는다. 높이가 바뀌면 읽던 자리가 흔들리기 때문이다.
-  - 릴리스는 요약을 4줄까지 보이고, 지나간 뒤에도 1줄은 남긴다.
+- **목록 머리**: 64px 한 줄에 Feed 이름, 현재 불러온 글 수, 정렬 방향과 요약·모두 읽음 버튼을 놓는다. 읽을거리는 오래된 순으로 시작한다. 최신순으로 바꾸면 Feed의 마지막 페이지부터 표시한다. 최신순에서 스크롤만으로 Read Cursor를 옮기지 않는다.
+- **목록 행**: 출처, 제목, 형식과 날짜를 11px 간격으로 쌓는다. 위아래 17px, 좌우 15px 여백과 반경 13px를 쓴다. 좁은 데스크톱은 14px과 12px로 줄인다. 제목은 최대 세 줄이다. 이미 지나간 글도 제목 크기를 유지한다. 안 읽은 글은 출처 오른쪽에 6px 점을 표시한다. 요약은 목록 머리에서 펼칠 수 있다. 하단에 J 다음 글, K 이전 글, B 북마크를 안내한다.
 - **Bookmark 목록**: Feed View별로 묶고 묶음 머리에 아이콘, 이름, 개수를 둔다. 줄에 Feed 이름(`foreground`)을 함께 적는다. 순위와 변동은 보이지 않는다. Bookmark API가 주지 않는 값이다. 선언에서 빠진 Feed의 Entry는 읽을거리에 묶는다.
 - **Entry 메타** (`entry-meta`): 제목 아래 한 줄. `text-caption`, 사이 간격 12px(`gap-x-3`), 숫자는 `font-mono`. 카드 종류(`src/feed/feed-presentation.ts`)마다 보이는 것이 다르다.
   - 글(`article`): 호스트 · 작성자 · 시각 · 점수(`ArrowUp`) · 댓글(`MessageSquare`)
@@ -394,7 +448,7 @@ UI는 Geist와 Pretendard, 숫자는 Geist Mono를 쓴다. `entry-title`은 16px
   - 큰 수는 `44K`, `1M`처럼 줄인다. 순위에서는 메타 줄 대신 비교표의 열로 보인다.
 - **모아 보기** (`rank-board`): 순위의 첫 화면. 정보원마다 카드 하나(`bg-card`, 1px `border`, `rounded-lg`, 최소 폭 320px)에 상위 5개를 보인다. 카드는 폭에 맞춰 1~3열 이상으로 흐른다.
   - 카드 머리: 이름(비교표로 가는 링크, `ChevronRight`), 첫 번째 축 선택 줄, 수집 시각, NEW 수 배지, 비교 기준(`2일 전과 비교`), 대표 수치 이름. 줄은 비교표의 좁은 모양과 같고 변동도 보인다.
-  - Entry를 고르면 카드를 한 열로 쌓아 340~414px로 접고 오른쪽에 펼친 Entry를 연다.
+  - Entry를 고르면 카드를 한 열로 쌓아 334~415px로 접고 오른쪽에 펼친 Entry를 연다.
   - 상위 5개를 본 것만으로는 비교표를 본 것으로 치지 않는다. 점은 그대로 남는다.
 - **비교표** (`rank-table`): Ranked Feed 하나의 화면. 목록 머리 아래에 열 이름 줄을 고정하고 순위순으로 한 줄씩 놓는다. 줄 높이 최소 52px, 넓을 때는 줄 사이 선이 없다.
   - 목록 머리 둘째 줄: `12. 12. 09:17 수집 · 2일 전에 본 순위와 비교`. 비교 기준은 `foreground`에 굵게. 처음 보는 순위표는 `처음 보는 순위표라 직전 수집(12. 12. 03:17)과 비교`. 변동을 보이는 화면에서 이 문구를 빼지 않는다(ADR-0022).
@@ -412,11 +466,12 @@ UI는 Geist와 Pretendard, 숫자는 Geist Mono를 쓴다. `entry-title`은 16px
   - 지난 순위와 지금 순위를 선으로 잇지 않는다.
 - **축 선택 줄** (`rank-axis`): 순위에서 Group의 모든 축을 목록 머리 오른쪽에 알약 묶음으로 펼친다(기간, 언어, 구역). 고른 값은 `sidebar-accent` 바탕, 다른 값 옆에 NEW 수 배지. 맨 끝 묶음에서 `표`와 `기간 나란히` 같은 보기를 고른다.
 - **축 나란히** (`rank-axis-columns`): 축 하나의 값마다 칸을 만들어 같은 비교표 줄을 나란히 놓는다. 한 항목에 마우스나 포커스를 올리면 다른 칸의 같은 항목도 `accent` 바탕이 된다. 칸 사이를 선으로 잇지 않는다. 칸 머리에 값 이름, 수집 시각, 비교 기준을 적는다. 640px 이하이거나 Entry를 펼쳤을 때는 고른 값 하나만 보인다.
-- **Bookmark 토글** (`bookmark-toggle`): 32px 원형 탭 영역(모바일 44px). 꺼짐은 `subtle-foreground` 외곽선 별, 켜짐은 `brand-ink` 채운 별. 목록에서 꺼진 별은 줄에 마우스나 포커스가 있을 때만 보이고, hover가 없는 기기에서는 늘 보인다.
+- **Bookmark 토글** (`bookmark-toggle`): 32px 원형 탭 영역(모바일 44px). 꺼짐은 `subtle-foreground` 윤곽선, 켜짐은 `brand-ink`로 채운 북마크. 목록에서 꺼진 별은 줄에 마우스나 포커스가 있을 때만 보이고, hover가 없는 기기에서는 늘 보인다.
 - **선택된 Entry 줄** (`entry-row-selected`): 펼친 Entry의 줄. `sidebar-accent` 바탕. 줄 전체가 눌리는 링크이고, Bookmark와 메타 줄 링크는 그 위에 올린다. 읽을거리, 순위, 모집이 같다.
 - **펼친 Entry** (`entry-panel`): 위쪽 도구줄(아래 1px `border`) + `ScrollArea` 본문. 본문은 폭 84%, 작은 화면에서는 89%까지 넓힌다.
-  - 도구줄: 글자 크기와 행간을 바꾸는 읽기 설정을 추가한다. ghost 아이콘 버튼(`rounded-full`, 18px 아이콘) + `Tooltip`. 오른쪽 끝에 Bookmark(`Star`) · 원문 읽기(`BookOpenText`, 지원하지 않는 Feed에서는 숨기지 않고 흐리게 두어 6개 위치를 고정) · 복사(`Copy`) · 번역(`Languages`) · 대화(`Bot`) · 원문 열기(`ExternalLink`). 왼쪽 끝에 이전·다음 Entry(`ChevronUp`·`ChevronDown`)를 두고 순위에서는 `3 / 100`처럼 위치를 적는다(640px 미만에서는 도구가 넘치지 않게 뺀다. 읽을거리와 모집은 목록을 나눠 불러와 전체 수를 모르므로 적지 않는다). 오른쪽 맨 끝에 닫기(`X`). 좁은 화면에서는 이전·다음 대신 뒤로(`ArrowLeft`). 켜진 상태는 `accent` 바탕, 켜진 Bookmark만 `brand-ink`.
-  - 머리: Ranked Feed에서 열었으면 순위와 변동 표시 → 제목(`panel-title`) → 번역 중이면 원제목(`body-sm` `muted-foreground`) → 메타 줄(Feed 이름 `foreground` + Entry 메타) → Ranked Feed면 수치 표. 수치 표가 없으면 `Separator`를 둔다.
+  - 도구줄 왼쪽은 이전·다음 글과 위치다. 오른쪽에는 테마, Aa, 북마크, 원문 열기, 닫기를 둔다. 상단의 얇은 선은 읽은 비율이다. 원문 읽기, 복사, 번역, 대화는 본문 끝의 도구와 단축키에서 실행한다.
+  - 풍경과 출처의 간격은 `clamp(28px, 4.2dvh, 52px)`이다. 로고, Feed 이름, 날짜, 읽기 시간 또는 요약 여부를 한 줄에 놓고 이어서 제목을 표시한다. 한국어는 분당 470자, 영어는 분당 220단어 기준으로 추정한다.
+  - 저장된 본문이 있으면 외부 미디어를 제외하고 표시한다. 저장본이 없거나 조회에 실패하면 요약을 유지한다. 원문 읽기는 사용자가 직접 실행한다.
   - 수치 표: 순위, 대표 수치, 댓글 등을 줄로, `지금` · `지난번` · `변화`를 열로 둔다. 기준이 직전 수집이면 `지난번` 대신 `직전`이라고 적는다. 기준에 없던 Entry는 `지금`만 보인다.
   - 본문: 요약(`reading`) 또는 원문 본문. 원문을 가져오는 동안은 줄 모양 `Skeleton`, 실패하면 `Alert`(destructive)에 이유와 원문 링크.
   - 원문 본문 (`reader-body`): typography 플러그인 `prose prose-sm`. 색은 `index.css`에서 토큰으로 바꿔 쓴다. 이 칸에 한해 플러그인의 제목·목록 크기를 쓴다(토큰에 없는 글자 크기 금지의 예외). 링크는 `foreground` 밑줄.
@@ -425,12 +480,10 @@ UI는 Geist와 Pretendard, 숫자는 Geist Mono를 쓴다. `entry-title`은 16px
   - 질문은 `body-sm-medium` `foreground`, 답은 원문 본문과 같은 `prose prose-sm`이되 이미지와 HTML은 그리지 않는다. 답을 기다리는 동안은 줄 모양 `Skeleton` 세 줄.
   - 입력은 shadcn `Textarea`(`rounded-lg`). Enter로 보내고 Shift+Enter로 줄을 바꾼다. 첫 질문 전에만 보조 버튼 "요약", 주 버튼 "보내기"(둘 다 알약).
   - 실패는 `inline-error` 규칙 그대로: 이유 한 줄(`text-destructive`) + 보조 버튼 "다시 시도".
-- **대화 엔진 드롭다운** (`llm-choice-select`): 사이드바 아래쪽, `관리` 위. Feed Group의 언어 드롭다운과 같은 알약 모양 기본 `<select>`이고, 엔진마다 `optgroup`으로 묶는다. 인증 정보가 없는 엔진은 이름 옆에 "(인증 정보 없음)"을 붙이고 고를 수 없다.
-- **새 글 구분선** (`unread-divider`): 가운데 `text-caption-bold` 라벨(`brand-ink`), 양쪽으로 1px `brand` 선. 화면에 하나.
-- **목록 끝** (`timeline-end`): 마지막 Entry 아래에 "마지막 Entry입니다. 다음 수집은 14:30입니다."를 `text-caption` `muted-foreground`로 쓴다.
-  Read Cursor는 Entry가 화면 위쪽 밖으로 나가야 움직이므로 마지막 화면의 Entry는 스크롤만으로 읽음이 되지 않는다. 화면 높이만큼 빈 공간을 두는 대신 목록 머리의 `모두 읽음`으로 옮긴다.
+- **대화 엔진 드롭다운** (`llm-choice-select`): 서재 설정 안에 둔다. Feed Group의 언어 드롭다운과 같은 알약 모양 기본 `<select>`이고, 엔진마다 `optgroup`으로 묶는다. 인증 정보가 없는 엔진은 이름 옆에 "(인증 정보 없음)"을 붙이고 고를 수 없다.
+- **읽음 경계와 목록 끝**: 새 글 시작 위치로 이동하고 스크린 리더에 경계를 알린다. 각 행에는 점으로 표시한다. 마지막 글을 읽음으로 바꿀 때는 `모두 읽음`을 사용한다.
 - **버튼**: shadcn `Button`을 쓴다. 기본은 알약(`rounded-full`), 사이드바 안의 ghost 버튼만 `rounded-md`. 주 버튼 brand, 보조 버튼은 1px `border`만.
-- **다크 모드 토글**: 사이드바 앱 이름 오른쪽 ghost 아이콘 버튼(Lucide `Sun` / `Moon`). 기본은 다크, 선택은 `localStorage`에 남긴다. OS 설정(`prefers-color-scheme`)은 따르지 않는다.
+- **다크 모드 토글**: 본문 상단 또는 서재 설정의 ghost 아이콘 버튼(Lucide `Sun` / `Moon`). 기본은 다크, 선택은 `localStorage`에 남긴다. OS 설정(`prefers-color-scheme`)은 따르지 않는다.
 - **포커스**: 모든 상호작용 요소에 `focus-visible:ring-2 ring-ring ring-offset-2`. 없애지 않는다.
 - **아이콘**: 조작에는 `lucide-react`를 쓰고 Feed 로고는 로컬 파일을 쓴다. 선 굵기 1.5(`strokeWidth={1.5}`), 메타 14px, 버튼 18px. 유니코드 기호(★ ☆ ⚠ ▲ ↓)와 이모지는 쓰지 않는다.
 - **로딩** (`skeleton-block`): shadcn `Skeleton`으로 Entry 줄 모양 그대로(제목 1줄 + 요약 2줄 + 메타 1줄) 5개. 비교표는 순위 칸과 제목, 수치 칸 모양으로 10줄. 스피너 금지.
@@ -468,7 +521,7 @@ UI는 Geist와 Pretendard, 숫자는 Geist Mono를 쓴다. `entry-title`은 16px
 - 화면 문구는 한국어. 도메인 용어는 [GLOSSARY.md](../../GLOSSARY.md) 표기를 그대로 쓴다 — Feed, Entry, Bookmark, Read Cursor. Feed View와 Rank Baseline은 문서와 코드에서만 쓰고, 화면에는 `읽을거리`·`순위`·`모집`과 `지난번`이라고 적는다.
   - _Avoid_: 소스, 채널, 게시물, 기사, 즐겨찾기, 저장함
 - 짧고 사실만. 광고 문구 금지.
-- 날짜는 `Intl.DateTimeFormat('ko')`의 `9. 28. 14:30` 형식, `font-mono`.
+- 읽을거리의 날짜는 `2026년 12월 14일` 형식이다. 순위 비교 시각은 `12. 14. 14:30`과 `font-mono`를 쓴다.
 
 ## Do's and Don'ts
 
@@ -485,7 +538,7 @@ UI는 Geist와 Pretendard, 숫자는 Geist Mono를 쓴다. `entry-title`은 16px
 - `Inter`, 세리프, 이탤릭
 - 순수 검정 #000000, Tailwind 기본 팔레트, 임의 색 값
 - `brand-foreground` 대신 임의의 글자색을 강조색 위에 쓰기
-- Entry 줄을 카드로 감싸기. 카드는 모아 보기와 관리자 패널에만 쓴다
+- 모든 행에 테두리와 그림자를 더하기. 선택한 행은 테두리와 배경으로 구분한다
 - 목록과 본문 위에 떠 있는 버튼, 그림자, 발광, 그라디언트
 - 스피너, "데이터 없음"으로 끝나는 빈 상태
 - Entry 목록의 순차 등장(stagger) — 열자마자 새 글 구분선으로 스크롤하는 동작과 충돌한다
