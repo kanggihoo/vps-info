@@ -42,6 +42,8 @@ services:
         aliases: [vps-info-app]
 
   collector:
+    # 원문 HTML과 추가 바이너리 요청(각 15초)이 끝나고 DB 저장과 종료 기록을 마칠 시간을 준다.
+    stop_grace_period: 1m
     build: { context: ., target: collector }
     image: ghcr.io/kanggihoo/vps-info:${IMAGE_TAG:-local}-collector
     # 원티드는 VPS IP를 막아서 한국 IP의 프록시를 거친다(docs/sources/wanted.md). 비우면 직접 나간다.

@@ -4,7 +4,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as undici from 'undici';
-import { fetchOriginalPage } from './original-page.ts';
+import { fetchOriginalBytes, fetchOriginalPage } from './original-page.ts';
 
 // 기본은 진짜 구현이다. 외부 사이트의 응답이 필요한 테스트만 한 번씩 바꿔 넣는다.
 vi.mock('undici', async (importOriginal) => {
@@ -83,4 +83,26 @@ describe('fetchOriginalPage 응답', () => {
     await expect(fetchOriginalPage('https://example.com/large')).rejects.toMatchObject({ reason: 'too-large' });
     expect(body.destroy).toHaveBeenCalled();
   });
+});
+
+it('원문이 참조한 바이너리의 HTTP 상태도 사이트 장애 판정에 전달한다', async () => {
+  respondOnce(503, {});
+  await expect(fetchOriginalBytes('https://example.org/body.bin')).rejects.toMatchObject({ reason: 'upstream-status', httpStatus: 503 });
+});
+
+it('여섯 번째 리다이렉트에서 중단한다', async () => {
+  for (let index = 1; index <= 6; index++) respondOnce(302, { location: '/' + index });
+  await expect(fetchOriginalPage('https://example.org/0')).rejects.toMatchObject({ reason: 'unreachable', message: '리다이렉트가 5번을 넘습니다' });
+  expect(undici.request).toHaveBeenCalledTimes(6);
+});
+
+it('15초 제한이 지나면 timeout으로 분류한다', async () => {
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(AbortSignal.abort());
+  try {
+    vi.mocked(undici.request).mockRejectedValueOnce(new Error('aborted'));
+    await expect(fetchOriginalPage('https://example.org/slow')).rejects.toMatchObject({ reason: 'timeout' });
+    expect(timeout).toHaveBeenCalledWith(15_000);
+  } finally {
+    timeout.mockRestore();
+  }
 });

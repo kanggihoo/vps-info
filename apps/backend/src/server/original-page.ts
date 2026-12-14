@@ -1,5 +1,5 @@
 /**
- * Entry의 원문 페이지를 가져온다(ADR-0011). 원문 읽기에만 쓰고 수집기는 쓰지 않는다.
+ * Entry의 원문 페이지를 가져온다(ADR-0011). 읽기 버튼과 본문 미리 수집에서 함께 쓴다(ADR-0023).
  *
  * 수집기의 ofetch 클라이언트(Node `fetch`)는 OpenAI처럼 Cloudflare가 지키는 사이트에서 403을 받는다.
  * undici `request`에 브라우저와 비슷한 헤더를 붙이면 통과한다(2026-09-29 확인). 그래서 따로 둔다.
@@ -27,6 +27,7 @@ const BROWSER_HEADERS = {
 /** 가져온 원문 페이지. 상태 코드와 내용 종류는 판정하지 않고 그대로 돌려준다. */
 export type OriginalPage = {
   status: number;
+  retryAfter?: string;
   /** `content-type` 헤더. 없으면 빈 문자열. */
   contentType: string;
   html: string;
@@ -34,19 +35,26 @@ export type OriginalPage = {
   finalUrl: string;
 };
 
+/** 리다이렉트의 다음 요청을 보내기 전에 자동 수집 정책을 적용한다. */
+type BeforeRedirect = (destination: URL) => Promise<void>;
+
 /** 원문 페이지를 가져오는 함수. 테스트에서는 가짜로 바꿔 넣는다. */
-export type OriginalPageFetcher = (url: string) => Promise<OriginalPage>;
+export type OriginalPageFetcher = (url: string, beforeRedirect?: BeforeRedirect) => Promise<OriginalPage>;
 
 /** 원문 페이지가 참조하는 바이너리 본문(예: Higgsfield `.bin`)을 가져오는 함수. 테스트에서는 가짜로 바꿔 넣는다. */
-export type OriginalBytesFetcher = (url: string) => Promise<Uint8Array>;
+export type OriginalBytesFetcher = (url: string, beforeRedirect?: BeforeRedirect) => Promise<Uint8Array>;
 
 /** 원문 읽기가 실패한 이유를 담은 오류. 서버는 이 이유를 502 응답의 `reason`으로 돌려준다. */
 export class ReaderFailure extends Error {
   readonly reason: ReaderFailureReason;
+  readonly httpStatus?: number;
+  readonly retryAfter?: string;
 
-  constructor(reason: ReaderFailureReason, message: string) {
+  constructor(reason: ReaderFailureReason, message: string, httpStatus?: number, retryAfter?: string) {
     super(message);
     this.reason = reason;
+    this.httpStatus = httpStatus;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -122,11 +130,13 @@ async function readLimitedBody(body: AsyncIterable<Buffer> & { destroy: () => vo
 }
 
 /** 리다이렉트와 내부망 차단을 거쳐 응답 상태·헤더·원본 바이트를 받는다. */
-async function fetchOriginalResponse(url: string): Promise<{ status: number; contentType: string; bytes: Buffer; finalUrl: string }> {
+async function fetchOriginalResponse(url: string, beforeRedirect?: BeforeRedirect): Promise<{ status: number; retryAfter?: string; contentType: string; bytes: Buffer; finalUrl: string }> {
   const signal = AbortSignal.timeout(TIMEOUT_MILLISECONDS);
   let currentUrl = new URL(url);
-  try {
-    for (let redirectCount = 0; ; redirectCount += 1) {
+  for (let redirectCount = 0; ; redirectCount += 1) {
+    // 정책상 보류나 DB 오류를 네트워크 장애로 바꾸지 않는다.
+    if (redirectCount > 0) await beforeRedirect?.(currentUrl);
+    try {
       assertFetchableUrl(currentUrl);
       const response = await request(currentUrl, {
         dispatcher: (isWantedUrl(currentUrl) && wantedProxyAgent) || dispatcher,
@@ -141,13 +151,21 @@ async function fetchOriginalResponse(url: string): Promise<{ status: number; con
         continue;
       }
       const contentType = String(response.headers['content-type'] ?? '');
+      const retryAfter = response.headers['retry-after'];
+      // 오류 페이지를 읽다 크기 제한이나 타임아웃으로 HTTP 상태와 Retry-After를 잃지 않는다.
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        response.body.destroy();
+        return { status: response.statusCode, contentType, bytes: Buffer.alloc(0), finalUrl: currentUrl.href,
+          retryAfter: typeof retryAfter === 'string' ? retryAfter : undefined };
+      }
       const bytes = await readLimitedBody(response.body, Number(response.headers['content-length'] ?? 0));
-      return { status: response.statusCode, contentType, bytes, finalUrl: currentUrl.href };
+      return { status: response.statusCode, contentType, bytes, finalUrl: currentUrl.href,
+        retryAfter: typeof retryAfter === 'string' ? retryAfter : undefined };
+    } catch (error) {
+      if (error instanceof ReaderFailure) throw error;
+      if (signal.aborted) throw new ReaderFailure('timeout', `${TIMEOUT_MILLISECONDS / 1000}초 안에 원문을 받지 못했습니다`);
+      throw new ReaderFailure('unreachable', `원문에 연결하지 못했습니다: ${String(error)}`);
     }
-  } catch (error) {
-    if (error instanceof ReaderFailure) throw error;
-    if (signal.aborted) throw new ReaderFailure('timeout', `${TIMEOUT_MILLISECONDS / 1000}초 안에 원문을 받지 못했습니다`);
-    throw new ReaderFailure('unreachable', `원문에 연결하지 못했습니다: ${String(error)}`);
   }
 }
 
@@ -156,9 +174,9 @@ async function fetchOriginalResponse(url: string): Promise<{ status: number; con
  *
  * @throws {ReaderFailure} 타임아웃(`timeout`), 5MB 초과(`too-large`), 연결 실패·내부망 주소(`unreachable`)
  */
-export const fetchOriginalPage: OriginalPageFetcher = async (url) => {
-  const response = await fetchOriginalResponse(url);
-  return { status: response.status, contentType: response.contentType, html: decodeBody(response.bytes, response.contentType), finalUrl: response.finalUrl };
+export const fetchOriginalPage: OriginalPageFetcher = async (url, beforeRedirect) => {
+  const response = await fetchOriginalResponse(url, beforeRedirect);
+  return { status: response.status, retryAfter: response.retryAfter, contentType: response.contentType, html: decodeBody(response.bytes, response.contentType), finalUrl: response.finalUrl };
 };
 
 /**
@@ -166,8 +184,8 @@ export const fetchOriginalPage: OriginalPageFetcher = async (url) => {
  *
  * @throws {ReaderFailure} 2xx가 아니거나(`upstream-status`) 타임아웃·용량 초과·연결 실패일 때
  */
-export const fetchOriginalBytes: OriginalBytesFetcher = async (url) => {
-  const response = await fetchOriginalResponse(url);
-  if (response.status < 200 || response.status >= 300) throw new ReaderFailure('upstream-status', `원문이 ${response.status}로 응답했습니다`);
+export const fetchOriginalBytes: OriginalBytesFetcher = async (url, beforeRedirect) => {
+  const response = await fetchOriginalResponse(url, beforeRedirect);
+  if (response.status < 200 || response.status >= 300) throw new ReaderFailure('upstream-status', `원문이 ${response.status}로 응답했습니다`, response.status, response.retryAfter);
   return new Uint8Array(response.bytes);
 };
