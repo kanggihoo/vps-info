@@ -109,7 +109,11 @@ export function FeedTimeline({ feed, title = feed.title, groupBar, onReadCursorS
         chosen.closest('[data-entry-id]')?.scrollIntoView({ block: 'nearest' });
         return;
       }
-      if (pendingScroll.kind === 'to-divider') scrollArea.querySelector('[data-unread-divider]')?.scrollIntoView({ block: 'start' });
+      if (pendingScroll.kind === 'to-divider') {
+        // 남은 글이 짧아도 상위 패널과 헤더까지 스크롤하지 않는다.
+        const divider = scrollArea.querySelector('[data-unread-divider]');
+        if (divider) scrollArea.scrollTop += divider.getBoundingClientRect().top - scrollArea.getBoundingClientRect().top;
+      }
       if (pendingScroll.kind === 'to-bottom') scrollArea.scrollTop = scrollArea.scrollHeight;
       if (pendingScroll.kind === 'keep-position-after-prepend')
         scrollArea.scrollTop += scrollArea.scrollHeight - pendingScroll.previousScrollHeight;

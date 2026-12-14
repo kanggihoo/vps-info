@@ -121,8 +121,8 @@
 .reader-tools { position: relative; gap: 5px; }
 .reader-tools::after { content: ''; position: absolute; bottom: -1px; left: 0; height: 2px; width: 100%; transform-origin: left; transform: scaleX(var(--progress,0)); background: var(--brand-ink); }
 .reader-tools .reader-steps, .reader-tools > div { display: flex; align-items: center; gap: 5px; }
-.reader-tools [data-slot=button] { width: 34px; height: 34px; border-radius: 9px; color: var(--sidebar-foreground); padding: 0; }
-.reader-tools [data-slot=button] svg { width: 19px; height: 19px; stroke-width: 1.5; }
+.reader-tools :is(button,a) { width: 34px; height: 34px; border-radius: 9px; color: var(--sidebar-foreground); padding: 0; }
+.reader-tools :is(button,a) svg { width: 19px; height: 19px; stroke-width: 1.5; }
 .reader-tools [aria-pressed=true] svg { color: var(--brand-ink); }
 .reader-aa { font-size: var(--text-reading); font-weight: 550; letter-spacing: -.04em; }
 .reader-rule { display: block; width: 1px; height: 18px; margin-inline: 5px; background: var(--border); }
@@ -178,7 +178,7 @@
   .library-shell:has([data-reading-panel=detail]:not([hidden])) nav { grid-row: 1; grid-column: 1; }
   .library-shell main { grid-column: 1; }
   .library-shell .reader-tools { height: var(--bar); padding-block: 0; }
-  .reader-tools [data-slot=button] { height: 40px; }
+  .reader-tools :is(button,a) { height: 40px; }
   .library-shell:has([data-reading-panel=detail]:not([hidden])) nav:focus-within { display:flex; }
   .library-views { flex:1; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); padding:0; }
   .library-views [data-view-tab=bookmarks] {order:initial}
@@ -194,7 +194,7 @@
 }
 @media(max-width: 355px) {
   .reader-position {display: none}
-  .reader-tools [data-slot=button] {width:32px}
+  .reader-tools :is(button,a) {width:32px}
 }
 
 @media(max-width: 620px) {
@@ -233,4 +233,43 @@
   .library-shell .reader-tools { min-height:56px; }
   .board-heading + div { padding-inline:10px; }
   .library-footer .library-options { margin-left:auto; }
+}
+
+/* 원문 길이가 바뀌어도 조작은 스크롤 영역 밖의 같은 위치에 남는다. */
+.entry-detail { container: detail / inline-size; }
+.reader-actions .external-label { display: none; }
+.reader-tools[data-reading=true] .reader-actions {
+  margin-left: 6px;
+  border-left: 1px solid var(--border);
+  padding-left: 10px;
+}
+.reader-tools[data-reading=true] .reader-close { margin-left: 6px; }
+@container detail (min-width: 640px) or (max-width: 539px) {
+  .reader-actions .external-label { display: inline; }
+  .reader-tools[data-reading=true] .reader-actions a {
+    gap: 6px;
+    width: auto;
+    padding-inline: 11px;
+    border: 1px solid var(--border);
+    font-size: var(--text-caption);
+  }
+  .reader-tools[data-reading=true] .reader-actions a svg { width: 15px; height: 15px; }
+}
+@container detail (max-width: 539px) {
+  .entry-detail .reader-tools[data-reading=true] {
+    height: auto;
+    flex-wrap: wrap;
+    row-gap: 2px;
+    padding-block: 5px;
+  }
+  .reader-tools[data-reading=true] .reader-actions {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: space-between;
+    border: none;
+    border-top: 1px solid var(--fine-line);
+    margin: 0;
+    padding: 4px 0 0;
+  }
+  .reader-tools[data-reading=true] .reader-actions :is(button,a) { min-width: 44px; height: 44px; }
 }

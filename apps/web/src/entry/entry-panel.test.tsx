@@ -229,6 +229,31 @@ describe('EntryPanel 복사 버튼', () => {
   });
 });
 
+describe('읽기 도구 위치', () => {
+  it('읽을거리에서 원문을 펼치고 접어도 다섯 도구가 스크롤 영역 밖의 같은 헤더에 남는다', async () => {
+    vi.spyOn(apiClient, 'readOriginal').mockResolvedValue({ title: null, markdown: '긴 원문', siteName: null, byline: null });
+    const { container } = renderPanel({ withSelection: true, selection: { entry: { ...entry, feedId: 'geeknews' } } });
+    const header = container.querySelector('.reader-tools')!;
+    const actions = () => [...header.querySelectorAll('[data-tool-code]')].map(node => node.getAttribute('data-tool-code'));
+    const keys = ['KeyB', 'KeyO', 'KeyR', 'KeyC', 'KeyT', 'KeyD'];
+    expect(actions()).toEqual(keys);
+    expect(container.querySelector('.reader-scroll')?.contains(header)).toBe(false);
+    expect(screen.getAllByRole('link', { name: '원문 열기' })).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: '원문 읽기' }));
+    await screen.findByText('긴 원문');
+    expect(actions()).toEqual(keys);
+    await userEvent.click(screen.getByRole('button', { name: '요약으로 돌아가기' }));
+    expect(actions()).toEqual(keys);
+    expect(container.querySelector('footer [data-tool-code]')).toBeNull();
+  });
+
+  it('모집의 상세에서는 본문 아래의 도구를 유지한다', () => {
+    const { container } = renderPanel({ withSelection: true, selection: { entry: { ...entry, feedId: 'jumpit-backend' } } });
+    expect(container.querySelector('.reader-tools [data-tool-code="KeyC"]')).toBeNull();
+    expect(container.querySelector('footer [data-tool-code="KeyC"]')).toBeTruthy();
+  });
+});
+
 describe('EntryPanel 원문 읽기 버튼', () => {
   it('누르면 요약 대신 본문을 보이고 복사도 본문으로 하며, 다시 누르면 요약으로 돌아간다', async () => {
     userEvent.setup();

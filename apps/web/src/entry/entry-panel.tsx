@@ -23,6 +23,7 @@ import type { EntrySelection } from './entry-selection.ts';
 import { EmptyMessage, LoadError } from '@/load-states';
 import { RankMetricsTable } from '@/rank/rank-metrics-table';
 import { RankMovementMark } from '@/rank/rank-movement-mark';
+import { feedViewOfId } from '@/feed/feed-view';
 import { getFeedPresentation, READER_UNAVAILABLE_MESSAGE } from '@/feed/feed-presentation';
 import { ReaderMarkdown } from './reader-markdown.tsx';
 import { ToolbarButton } from '@/toolbar-button';
@@ -92,6 +93,11 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
   /** 대화를 한 번이라도 열었는지와 지금 보이는지. 닫아도 대화 내용을 잃지 않게 한 번 연 뒤로는 숨기기만 한다. */
   const [conversationMounted, setConversationMounted] = useState(false);
   const [conversationOpen, setConversationOpen] = useState(false);
+  const conversationRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (conversationOpen) conversationRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [conversationOpen]);
 
   // 화면 주소로 바로 열었으면 Entry를 받는다.
   useEffect(() => {
@@ -139,6 +145,8 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
   const translated = showTranslation && entry.translatedTitle !== null;
   const rank = selection?.rank;
   const position = rank?.position ?? selection?.position;
+  const hasNext = !position || position.index < position.total;
+  const reading = !rank && feedViewOfId(entry.feedId, feeds) === 'reading';
 
   const BookmarkIcon = rank ? Star : VIEW_ICONS.bookmarks;
   const bookmarking = isPending(entry.id, 'bookmark');
@@ -241,9 +249,51 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
     }
   };
 
+  const externalLink = (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon" className="rounded-full max-md:size-11 data-[shortcut-active=true]:bg-accent" asChild>
+          <a data-tool-code="KeyO" aria-keyshortcuts="O" href={entry.url} target="_blank" rel="noopener noreferrer" aria-label="원문 열기">
+            {reading && <span className="external-label">원문 열기</span>}
+            <ExternalLink strokeWidth={1.5} />
+          </a>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent className="flex items-center gap-2">원문 열기 <Kbd className="text-caption">O</Kbd></TooltipContent>
+    </Tooltip>
+  );
+  const articleTools = (
+    <>
+      <ToolbarButton
+        shortcut="R"
+        label={reader.status === 'off' ? '원문 읽기' : '요약으로 돌아가기'}
+        unavailableReason={readerAvailable ? undefined : READER_UNAVAILABLE_MESSAGE}
+        pressed={reader.status !== 'off'}
+        onClick={() => { setPreferSummary(true); toggleReader(); }}
+      >
+        <BookOpenText />
+      </ToolbarButton>
+      <ToolbarButton shortcut="C" label={copied ? '복사됨' : reader.status === 'loaded' || copy ? '본문 복사' : '복사'} onClick={() => { void copyContent(); }}>
+        {copied ? <Check /> : <Copy />}
+      </ToolbarButton>
+      <ToolbarButton
+        shortcut="T"
+        label={translating ? '번역 중' : translated ? '원문 보기' : entry.translatedTitle !== null ? '번역 보기' : '한국어로 번역'}
+        pressed={translated}
+        disabled={translating}
+        onClick={toggleTranslation}
+      >
+        <Languages className={cn(translating && 'animate-pulse motion-reduce:animate-none')} />
+      </ToolbarButton>
+      <ToolbarButton shortcut="D" label={conversationOpen ? '대화 닫기' : '이 Entry에 대해 묻기'} pressed={conversationOpen} onClick={toggleConversation}>
+        <Bot />
+      </ToolbarButton>
+    </>
+  );
+
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background">
-      <div className="reader-tools flex items-center gap-1 border-b px-2 py-2 lg:px-4">
+    <div className="entry-detail flex h-full min-h-0 flex-col bg-background">
+      <div className="reader-tools flex items-center gap-1 border-b px-2 py-2 lg:px-4" data-reading={reading}>
         <ToolbarButton label="목록으로" className="lg:hidden" onClick={onClose}>
           <ArrowLeft />
         </ToolbarButton>
@@ -260,20 +310,14 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
           <ToolbarButton shortcut="B" disabled={bookmarking} label={bookmarked ? 'Bookmark 해제' : 'Bookmark'} pressed={bookmarked} onClick={() => { void changeBookmark(); }} className={cn(bookmarked && 'text-brand-ink hover:text-brand-ink')}>
             <BookmarkIcon className={cn(bookmarked && 'fill-current')} />
           </ToolbarButton>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" className="rounded-full max-md:size-11 data-[shortcut-active=true]:bg-accent" asChild>
-                <a data-tool-code="KeyO" aria-keyshortcuts="O" href={entry.url} target="_blank" rel="noopener noreferrer" aria-label="원문 열기">
-                  <ExternalLink strokeWidth={1.5} />
-                </a>
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent className="flex items-center gap-2">원문 열기 <Kbd className="text-caption">O</Kbd></TooltipContent>
-          </Tooltip>
-          <ToolbarButton label="닫기" keyHint="Esc" className="hidden lg:inline-flex" onClick={onClose}>
-            <X />
-          </ToolbarButton>
         </div>
+        <div className="reader-actions">
+          {externalLink}
+          {reading && articleTools}
+        </div>
+        <ToolbarButton label="닫기" keyHint="Esc" className="reader-close hidden lg:inline-flex" onClick={onClose}>
+          <X />
+        </ToolbarButton>
       </div>
 
       <output aria-live="polite" aria-atomic="true" className={cn('px-4 text-caption text-muted-foreground', copied ? 'py-1' : 'sr-only')}>
@@ -317,36 +361,13 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
             <ReaderBody reader={reader} url={entry.url} translated={translated} />
           )}
           </>}
-          <footer className="story-actions">
-            {cardKind !== 'job' && <a href={entry.url} target="_blank" rel="noopener noreferrer">원문 열기 <ExternalLink size={15} /></a>}
-            <ToolbarButton
-              shortcut="R"
-              label={reader.status === 'off' ? '원문 읽기' : '요약으로 돌아가기'}
-              unavailableReason={readerAvailable ? undefined : READER_UNAVAILABLE_MESSAGE}
-              pressed={reader.status !== 'off'}
-              onClick={() => { setPreferSummary(true); toggleReader(); }}
-            >
-              <BookOpenText />
-            </ToolbarButton>
-            <ToolbarButton shortcut="C" label={copied ? '복사됨' : reader.status === 'loaded' || copy ? '본문 복사' : '복사'} onClick={() => { void copyContent(); }}>
-              {copied ? <Check /> : <Copy />}
-            </ToolbarButton>
-            <ToolbarButton
-              shortcut="T"
-              label={translating ? '번역 중' : translated ? '원문 보기' : entry.translatedTitle !== null ? '번역 보기' : '한국어로 번역'}
-              pressed={translated}
-              disabled={translating}
-              onClick={toggleTranslation}
-            >
-              <Languages className={cn(translating && 'animate-pulse motion-reduce:animate-none')} />
-            </ToolbarButton>
-            <ToolbarButton shortcut="D" label={conversationOpen ? '대화 닫기' : '이 Entry에 대해 묻기'} pressed={conversationOpen} onClick={toggleConversation}>
-              <Bot />
-            </ToolbarButton>
-            {(!position || position.index < position.total) && <Button variant="ghost" size="sm" className="ml-auto" onClick={() => onStep(1)}>다음 글<ChevronDown className="-rotate-90" /></Button>}
-          </footer>
+          {(!reading || hasNext) && <footer className="story-actions">
+            {!reading && cardKind !== 'job' && <a href={entry.url} target="_blank" rel="noopener noreferrer">원문 열기 <ExternalLink size={15} /></a>}
+            {!reading && articleTools}
+            {hasNext && <Button variant="ghost" size="sm" className="ml-auto" onClick={() => onStep(1)}>다음 글<ChevronDown className="-rotate-90" /></Button>}
+          </footer>}
           {conversationMounted && (
-            <div hidden={!conversationOpen}>
+            <div ref={conversationRef} hidden={!conversationOpen}>
               {llmChoice ? (
                 <EntryConversation
                   key={`${llmChoice.engine}:${llmChoice.model}`}
