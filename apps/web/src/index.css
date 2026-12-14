@@ -4,6 +4,8 @@
 /* shadcn 컴포넌트가 쓰는 변형(data-open:, data-closed: 등)과 아코디언 키프레임. 공식 init이 넣는 줄이다. */
 @import "shadcn/tailwind.css";
 @import "./styles/design-tokens.css";
+@import "./styles/library.css";
+@import "./styles/story.css";
 /* 원문 읽기 본문(Markdown)의 글자 모양. 색은 아래 `.prose` 규칙에서 DESIGN.md 토큰으로 바꾼다(DESIGN.md의 원문 본문). */
 @plugin "@tailwindcss/typography";
 

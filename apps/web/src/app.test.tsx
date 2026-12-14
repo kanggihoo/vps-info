@@ -83,6 +83,7 @@ function stubApi() {
   vi.spyOn(apiClient, 'recordRankView').mockResolvedValue(undefined);
   vi.spyOn(apiClient, 'getRankSnapshot').mockResolvedValue(snapshot);
   vi.spyOn(apiClient, 'markOpened').mockResolvedValue(undefined);
+  vi.spyOn(apiClient, 'storedBody').mockResolvedValue({ markdown: null });
   vi.spyOn(apiClient, 'setBookmarked').mockResolvedValue(undefined);
   vi.spyOn(apiClient, 'getEntry').mockImplementation(async (entryId) => ({
     ...makeRankedEntry(entryId, entryId),
@@ -360,11 +361,59 @@ describe('App Feed View', () => {
     expect(tab('읽을거리').textContent).toContain('5개 안 읽음');
     expect(tab('모집').textContent).toContain('4개 안 읽음');
     expect(tab('순위').textContent).toContain('새로 진입 있음');
-    expect(tab('Bookmark').textContent).toContain('1개');
+    expect(tab('북마크').textContent).toContain('1개');
     expect(screen.getByRole('link', { name: /OpenAI News/ })).toBeTruthy();
     expect(screen.queryByRole('link', { name: /점핏/ })).toBeNull();
     // 다른 Feed View의 실패까지 합친 수를 관리 줄에서 알린다.
     expect(screen.getByRole('link', { name: /^관리/ }).textContent).toContain('2곳');
+  });
+
+  it('글을 미리 보여주되 펼쳐 읽기를 누르기 전까지 Opened At과 Read Cursor를 기록하지 않는다', async () => {
+    stubViewportWidth(true);
+    renderApp();
+    const open = await screen.findByRole('link', { name: '펼쳐 읽기' });
+    expect(apiClient.markOpened).not.toHaveBeenCalled();
+    expect(apiClient.moveReadCursor).not.toHaveBeenCalled();
+    await userEvent.click(open);
+    await waitFor(() => expect(apiClient.markOpened).toHaveBeenCalledWith(101));
+    expect(window.location.hash).toBe('#/feeds/geeknews/entries/101');
+  });
+
+  it('모집 탭에서 달력을 열고 개별 Feed로 이동한 뒤에도 통합 달력으로 돌아온다', async () => {
+    stubViewportWidth(true);
+    vi.mocked(apiClient.listFeeds).mockResolvedValue([{ ...streamFeeds[2], latestEntryId: 81 }]);
+    vi.spyOn(apiClient, 'listEntriesBefore').mockResolvedValue([makeEntry(81, { feedId: 'jumpit-backend' })]);
+    window.location.hash = '#/jobs';
+    renderApp();
+    await screen.findByRole('link', { name: /글 81/ });
+    await userEvent.click(screen.getByRole('link', { name: /글 81/ }));
+    await waitFor(() => expect(window.location.hash).toBe('#/jobs/entries/81'));
+    expect(apiClient.moveReadCursor).not.toHaveBeenCalled();
+    await userEvent.click(document.querySelector('[data-navigation-item="feed:jumpit-backend"]')!);
+    await waitFor(() => expect(window.location.hash).toBe('#/feeds/jumpit-backend'));
+    await userEvent.click(screen.getByRole('link', { name: '모집 달력' }));
+    await waitFor(() => expect(window.location.hash).toBe('#/jobs'));
+  });
+
+  it('전체 글은 기간의 마지막 페이지까지 받고 검색과 이전 구간 조회를 이어간다', async () => {
+    stubViewportWidth(true);
+    const range = vi.spyOn(apiClient, 'listRange')
+      .mockResolvedValueOnce({ entries: [{ ...makeEntry(1), feedTitle: 'GeekNews' }], nextAfterId: 1 })
+      .mockResolvedValueOnce({ entries: [{ ...makeEntry(2, { summary: '검색어' }), feedTitle: 'GeekNews' }], nextAfterId: null })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ entries: [{ ...makeEntry(3, { title: '검색어 3' }), feedTitle: 'GeekNews' }], nextAfterId: null });
+    renderApp();
+    await screen.findByRole('link', { name: '글 101' });
+    await userEvent.click(screen.getByRole('link', { name: '전체 글' }));
+    await screen.findByRole('link', { name: '글 2' });
+    expect(range.mock.calls[1][2]).toBe(1);
+    await userEvent.type(screen.getByLabelText('글 검색'), '검색어{Enter}');
+    await waitFor(() => expect(screen.queryByRole('link', { name: '글 1' })).toBeNull());
+    expect(screen.getByRole('link', { name: '글 2' })).toBeTruthy();
+    await userEvent.click(screen.getByText('이전 7일 더 보기'));
+    await userEvent.click(await screen.findByText('다시 시도'));
+    await userEvent.click(await screen.findByRole('link', { name: '검색어 3' }));
+    await waitFor(() => expect(window.location.hash).toContain('#/all/entries/3?q='));
   });
 
   it('다른 Feed View에 다녀오면 보던 목록과 펼친 Entry로 돌아오고 목록을 다시 받지 않는다', async () => {
@@ -374,7 +423,7 @@ describe('App Feed View', () => {
     await openEntry('글 101');
 
     await userEvent.click(tab('순위'));
-    expect(await screen.findByRole('heading', { name: '모아 보기' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: '순위 모아 보기' })).toBeTruthy();
     expect(window.location.hash).toBe('#/rankings');
     expect(document.querySelector('[data-reading-panel="detail"]')).toBeNull();
     // 순위에서 Feed를 골라도 숨겨 둔 읽을거리 목록은 새로 열리지 않는다.

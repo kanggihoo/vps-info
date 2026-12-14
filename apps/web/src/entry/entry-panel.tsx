@@ -11,7 +11,6 @@ import type { EntryView, FeedSummary, ReaderFailureReason, ReaderView, Translati
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
-import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from 'cn';
@@ -24,10 +23,17 @@ import type { EntrySelection } from './entry-selection.ts';
 import { EmptyMessage, LoadError } from '@/load-states';
 import { RankMetricsTable } from '@/rank/rank-metrics-table';
 import { RankMovementMark } from '@/rank/rank-movement-mark';
+import { feedViewOfId } from '@/feed/feed-view';
 import { getFeedPresentation, READER_UNAVAILABLE_MESSAGE } from '@/feed/feed-presentation';
 import { ReaderMarkdown } from './reader-markdown.tsx';
 import { ToolbarButton } from '@/toolbar-button';
 import type { LlmChoice } from '@/hooks/use-llm-choice';
+import { VIEW_ICONS } from '@/feed/feed-view-switcher';
+import { ColorThemeToggle } from '@/library/theme-toggle';
+import { ReadingCopy, StoryHeader, useReadingCopy } from './reading-copy.tsx';
+import { Landscape } from '@/library/feed-mark';
+import { ReadingFormat } from '@/library/reading-format';
+import { JobDetails } from '@/jobs/job-details';
 
 /** 원문 읽기 실패 이유별 안내. */
 const READER_FAILURE_MESSAGES: Record<ReaderFailureReason, string> = {
@@ -87,6 +93,11 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
   /** 대화를 한 번이라도 열었는지와 지금 보이는지. 닫아도 대화 내용을 잃지 않게 한 번 연 뒤로는 숨기기만 한다. */
   const [conversationMounted, setConversationMounted] = useState(false);
   const [conversationOpen, setConversationOpen] = useState(false);
+  const conversationRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (conversationOpen) conversationRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [conversationOpen]);
 
   // 화면 주소로 바로 열었으면 Entry를 받는다.
   useEffect(() => {
@@ -115,6 +126,9 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
   );
 
   const entry = loadedEntry && withChanges(loadedEntry);
+  const [preferSummary, setPreferSummary] = useState(false);
+  const stored = useReadingCopy(entry?.id);
+  const copy = reader.status === 'off' && !preferSummary && !showTranslation ? stored : undefined;
 
   // 펼친 Entry는 연 것이다(Opened At). 이미 연 Entry는 markOpened가 다시 보내지 않는다.
   useEffect(() => {
@@ -130,7 +144,11 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
   const bookmarked = Boolean(entry.bookmarkedAt);
   const translated = showTranslation && entry.translatedTitle !== null;
   const rank = selection?.rank;
+  const position = rank?.position ?? selection?.position;
+  const hasNext = !position || position.index < position.total;
+  const reading = !rank && feedViewOfId(entry.feedId, feeds) === 'reading';
 
+  const BookmarkIcon = rank ? Star : VIEW_ICONS.bookmarks;
   const bookmarking = isPending(entry.id, 'bookmark');
   const translating = isPending(entry.id, 'translation');
 
@@ -216,7 +234,7 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
       author: entry.author,
       publishedAt: entry.publishedAt,
       deadline: view?.deadline,
-      body: view ? view.markdown : summary,
+      body: view?.markdown ?? copy ?? summary,
       clippedAt: new Date(),
     });
     try {
@@ -231,75 +249,90 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
     }
   };
 
+  const externalLink = (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon" className="rounded-full max-md:size-11 data-[shortcut-active=true]:bg-accent" asChild>
+          <a data-tool-code="KeyO" aria-keyshortcuts="O" href={entry.url} target="_blank" rel="noopener noreferrer" aria-label="원문 열기">
+            {reading && <span className="external-label">원문 열기</span>}
+            <ExternalLink strokeWidth={1.5} />
+          </a>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent className="flex items-center gap-2">원문 열기 <Kbd className="text-caption">O</Kbd></TooltipContent>
+    </Tooltip>
+  );
+  const articleTools = (
+    <>
+      <ToolbarButton
+        shortcut="R"
+        label={reader.status === 'off' ? '원문 읽기' : '요약으로 돌아가기'}
+        unavailableReason={readerAvailable ? undefined : READER_UNAVAILABLE_MESSAGE}
+        pressed={reader.status !== 'off'}
+        onClick={() => { setPreferSummary(true); toggleReader(); }}
+      >
+        <BookOpenText />
+      </ToolbarButton>
+      <ToolbarButton shortcut="C" label={copied ? '복사됨' : reader.status === 'loaded' || copy ? '본문 복사' : '복사'} onClick={() => { void copyContent(); }}>
+        {copied ? <Check /> : <Copy />}
+      </ToolbarButton>
+      <ToolbarButton
+        shortcut="T"
+        label={translating ? '번역 중' : translated ? '원문 보기' : entry.translatedTitle !== null ? '번역 보기' : '한국어로 번역'}
+        pressed={translated}
+        disabled={translating}
+        onClick={toggleTranslation}
+      >
+        <Languages className={cn(translating && 'animate-pulse motion-reduce:animate-none')} />
+      </ToolbarButton>
+      <ToolbarButton shortcut="D" label={conversationOpen ? '대화 닫기' : '이 Entry에 대해 묻기'} pressed={conversationOpen} onClick={toggleConversation}>
+        <Bot />
+      </ToolbarButton>
+    </>
+  );
+
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background">
-      <div className="flex items-center gap-1 border-b px-2 py-2 lg:px-4">
+    <div className="entry-detail flex h-full min-h-0 flex-col bg-background">
+      <div className="reader-tools flex items-center gap-1 border-b px-2 py-2 lg:px-4" data-reading={reading}>
         <ToolbarButton label="목록으로" className="lg:hidden" onClick={onClose}>
           <ArrowLeft />
         </ToolbarButton>
-        <div className="hidden items-center lg:flex">
-          <ToolbarButton label="이전 Entry" keyHint="K" onClick={() => onStep(-1)}>
-            <ChevronUp />
-          </ToolbarButton>
-          <ToolbarButton label="다음 Entry" keyHint="J" onClick={() => onStep(1)}>
-            <ChevronDown />
-          </ToolbarButton>
+        <div className="reader-steps">
+          <ToolbarButton label="이전 Entry" keyHint="K" onClick={() => onStep(-1)}><ChevronUp className="-rotate-90" /></ToolbarButton>
+          {position && <span className="reader-position">
+            {position.index} / {position.total}
+          </span>}
+          <ToolbarButton label="다음 Entry" keyHint="J" onClick={() => onStep(1)}><ChevronDown className="-rotate-90" /></ToolbarButton>
         </div>
-        {rank?.position && (
-          <span className="hidden px-1 font-mono text-numeric-sm sm:inline tabular-nums whitespace-nowrap text-muted-foreground">
-            {rank.position.index} / {rank.position.total}
-          </span>
-        )}
         <div className="ml-auto flex items-center gap-1">
+          <ColorThemeToggle />
+          <ReadingFormat /><span className="reader-rule" />
           <ToolbarButton shortcut="B" disabled={bookmarking} label={bookmarked ? 'Bookmark 해제' : 'Bookmark'} pressed={bookmarked} onClick={() => { void changeBookmark(); }} className={cn(bookmarked && 'text-brand-ink hover:text-brand-ink')}>
-            <Star className={cn(bookmarked && 'fill-current')} />
-          </ToolbarButton>
-          <ToolbarButton
-            shortcut="R"
-            label={reader.status === 'off' ? '원문 읽기' : '요약으로 돌아가기'}
-            unavailableReason={readerAvailable ? undefined : READER_UNAVAILABLE_MESSAGE}
-            pressed={reader.status !== 'off'}
-            onClick={toggleReader}
-          >
-            <BookOpenText />
-          </ToolbarButton>
-          <ToolbarButton shortcut="C" label={copied ? '복사됨' : reader.status === 'loaded' ? '본문 복사' : '복사'} onClick={() => { void copyContent(); }}>
-            {copied ? <Check /> : <Copy />}
-          </ToolbarButton>
-          <ToolbarButton
-            shortcut="T"
-            label={translating ? '번역 중' : translated ? '원문 보기' : entry.translatedTitle !== null ? '번역 보기' : '한국어로 번역'}
-            pressed={translated}
-            disabled={translating}
-            onClick={toggleTranslation}
-          >
-            <Languages className={cn(translating && 'animate-pulse motion-reduce:animate-none')} />
-          </ToolbarButton>
-          <ToolbarButton shortcut="D" label={conversationOpen ? '대화 닫기' : '이 Entry에 대해 묻기'} pressed={conversationOpen} onClick={toggleConversation}>
-            <Bot />
-          </ToolbarButton>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" className="rounded-full max-md:size-11 data-[shortcut-active=true]:bg-accent" asChild>
-                <a data-tool-code="KeyO" aria-keyshortcuts="O" href={entry.url} target="_blank" rel="noopener noreferrer" aria-label="원문 열기">
-                  <ExternalLink strokeWidth={1.5} />
-                </a>
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent className="flex items-center gap-2">원문 열기 <Kbd className="text-caption">O</Kbd></TooltipContent>
-          </Tooltip>
-          <ToolbarButton label="닫기" keyHint="Esc" className="hidden lg:inline-flex" onClick={onClose}>
-            <X />
+            <BookmarkIcon className={cn(bookmarked && 'fill-current')} />
           </ToolbarButton>
         </div>
+        <div className="reader-actions">
+          {externalLink}
+          {reading && articleTools}
+        </div>
+        <ToolbarButton label="닫기" keyHint="Esc" className="reader-close hidden lg:inline-flex" onClick={onClose}>
+          <X />
+        </ToolbarButton>
       </div>
 
       <output aria-live="polite" aria-atomic="true" className={cn('px-4 text-caption text-muted-foreground', copied ? 'py-1' : 'sr-only')}>
         {copied ? '복사됨' : bookmarking ? 'Bookmark를 저장하는 중입니다.' : ''}
       </output>
       {actionFailure && <p role="alert" className="px-4 py-1 text-caption text-destructive">{actionFailure}</p>}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <article className="mx-auto max-w-[760px] px-4 py-6 lg:px-8">
+      <div className="reader-scroll min-h-0 flex-1 overflow-y-auto" onScroll={event => {
+        const area = event.currentTarget;
+        area.parentElement?.style.setProperty('--progress', String(area.scrollTop / Math.max(1, area.scrollHeight - area.clientHeight)));
+      }}>
+        <Landscape feedId={entry.feedId} />
+        <article className="reader-article">
+          <StoryHeader entry={entry} feedTitle={feed?.title ?? loadedFeedTitle ?? entry.feedId}
+            title={(translated ? entry.translatedTitle : null) ?? entry.title}
+            body={reader.status === 'loaded' ? reader.view.markdown : copy} job={cardKind === 'job'} ranked={Boolean(rank)} />
           {rank && (
             <div className="mb-3 flex items-center gap-2 text-caption text-muted-foreground">
               <span>
@@ -308,27 +341,33 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
               <RankMovementMark rankedEntry={rank.rankedEntry} />
             </div>
           )}
-          <h2 className="text-panel-title break-words text-foreground">{translated ? entry.translatedTitle : entry.title}</h2>
           {translated && <p className="mt-1 text-body-sm break-words text-muted-foreground">{entry.title}</p>}
-          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted-foreground">
-            <span className="text-foreground">{feed?.title ?? loadedFeedTitle ?? entry.feedId}</span>
+          {cardKind !== 'job' && cardKind !== 'article' && <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted-foreground">
             <EntryMeta entry={entry} cardKind={cardKind} />
-          </div>
-          {showTags && <EntryTags entry={entry} />}
+          </div>}
+          {cardKind === 'job' ? <JobDetails entry={entry} /> : showTags && <EntryTags entry={entry} />}
           {translationFailure && (
             <p role="alert" className="mt-3 text-caption text-destructive">
               {TRANSLATION_FAILURE_MESSAGES[translationFailure]}
             </p>
           )}
-          {rank ? <RankMetricsTable rank={rank} changeMetricKey={changeMetricKey} /> : <Separator className="my-5" />}
+          {rank ? <RankMetricsTable rank={rank} changeMetricKey={changeMetricKey} /> : null}
           {rank && <div className="mt-5" />}
+          {copy ? <ReadingCopy entry={entry} markdown={copy} /> : <>
+
           {reader.status === 'off' ? (
             <SummaryBody summary={summary} readerAvailable={readerAvailable} />
           ) : (
             <ReaderBody reader={reader} url={entry.url} translated={translated} />
           )}
+          </>}
+          {(!reading || hasNext) && <footer className="story-actions">
+            {!reading && cardKind !== 'job' && <a href={entry.url} target="_blank" rel="noopener noreferrer">원문 열기 <ExternalLink size={15} /></a>}
+            {!reading && articleTools}
+            {hasNext && <Button variant="ghost" size="sm" className="ml-auto" onClick={() => onStep(1)}>다음 글<ChevronDown className="-rotate-90" /></Button>}
+          </footer>}
           {conversationMounted && (
-            <div hidden={!conversationOpen}>
+            <div ref={conversationRef} hidden={!conversationOpen}>
               {llmChoice ? (
                 <EntryConversation
                   key={`${llmChoice.engine}:${llmChoice.model}`}
@@ -349,12 +388,12 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
 }
 
 /** 오른쪽이 비었을 때(넓은 화면에서 아무 Entry도 고르지 않았을 때). */
-export function EntryPanelPlaceholder() {
-  return <EmptyMessage>목록에서 Entry를 고르면 여기에 펼쳐집니다.</EmptyMessage>;
+export function EntryPanelPlaceholder({ feedId }: { feedId?: string }) {
+  return <div className="flex h-full flex-col"><Landscape feedId={feedId ?? 'library'} /><EmptyMessage>목록에서 Entry를 고르면 여기에 펼쳐집니다.</EmptyMessage></div>;
 }
 
 function SummaryBody({ summary, readerAvailable }: { summary: string | null; readerAvailable: boolean }) {
-  if (summary) return <p className="text-body-sm break-words text-foreground">{summary}</p>;
+  if (summary) return <p className="reader-summary">{summary}</p>;
   return <p className="text-body-sm text-muted-foreground">{readerAvailable ? '요약이 없습니다. 원문 읽기로 본문을 볼 수 있습니다.' : '요약이 없습니다.'}</p>;
 }
 

@@ -3,9 +3,11 @@
  * 제목·Bookmark·요약은 모든 줄이 같고, 메타 줄은 카드 종류(글, 저장소, 모델, 논문, 릴리스, 모집)에 따라 다르다.
  * 번역한 Entry는 번역 제목만 보여 준다.
  */
+import { Clock } from 'lucide-react';
 import { useState } from 'react';
 import type { EntryView } from '@trendboda/api-types';
-import { cn } from 'cn';
+import { readingDate, useReadingTime } from './reading-copy.tsx';
+import { FeedMark } from '@/library/feed-mark';
 import { BookmarkFailure, BookmarkToggle } from './bookmark-toggle.tsx';
 import { useEntryChanges } from './entry-changes.tsx';
 import { EntryMeta, EntryTags } from './entry-meta.tsx';
@@ -25,60 +27,43 @@ type EntryRowProps = {
   unread?: boolean;
   /** 이번에 Feed를 열기 전에 이미 지나간 Entry인지. 제목을 줄이고 요약을 감춘다. */
   passed?: boolean;
+  /** 목록에서 본문 일부와 추가 정보를 펼칠 때 쓴다. */
+  expanded?: boolean;
+  preview?: boolean;
   /** 줄을 눌러 펼칠 때 부른다. 이미 펼친 Entry를 다시 눌러도 부른다(Stream Feed의 Read Cursor 이동용). */
   onSelect?: (selectedEntry: EntryView) => void;
 };
 
-export function EntryRow({ entry: loadedEntry, presentation, feedTitle, href, selected, unread = false, passed = false, onSelect }: EntryRowProps) {
+export function EntryRow({ entry: loadedEntry, presentation, feedTitle, href, selected, unread = false, passed = false, expanded = false, preview, onSelect }: EntryRowProps) {
   const { withChanges } = useEntryChanges();
+  const duration = useReadingTime(loadedEntry.id);
   const entry = withChanges(loadedEntry);
   const [bookmarkFailed, setBookmarkFailed] = useState(false);
-  const isRelease = presentation.cardKind === 'release';
-
-  return (
-    <article
-      className={cn(
-        'group/row relative border-b pr-4 pl-5 transition-colors duration-150 ease-out motion-reduce:transition-none',
-        passed ? 'py-2' : 'py-3',
-        selected ? 'bg-sidebar-accent' : 'hover:bg-accent',
-      )}
-    >
-      {unread && (
-        <span className={cn('absolute left-1.5 size-1.75 rounded-full bg-brand', passed ? 'top-4' : 'top-5')}>
-          <span className="sr-only">안 읽음</span>
-        </span>
-      )}
-      <a
-        data-navigation-item={`entry:${entry.id}`}
-        className={cn(
-          'scroll-my-12 line-clamp-3 outline-none',
-          // 줄 전체를 누를 수 있게 링크의 누르는 영역을 줄 크기로 넓힌다. Bookmark와 메타 줄 링크는 그 위에 올린다.
-          "after:absolute after:inset-0 after:content-['']",
-          'focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset',
-          // 긴 저장소 이름(owner/name)은 한 단어라 칸을 넘치지 않게 필요할 때만 중간에서 끊는다.
-          'break-words',
-          passed ? 'text-body-sm-medium' : 'text-entry-title',
-          entry.openedAt && !selected ? 'text-muted-foreground' : 'text-foreground',
-        )}
-        href={href}
-        aria-current={selected ? 'true' : undefined}
-        onClick={() => onSelect?.(entry)}
-      >
-        {entry.translatedTitle ?? entry.title}
-      </a>
-      {entry.summary && (!passed || isRelease) && (
-        // 릴리스는 요약이 곧 변경 사항이라 조금 더 길게 보여 준다.
-        <p className={cn('mt-1 text-body-sm text-muted-foreground', passed ? 'line-clamp-1' : isRelease ? 'line-clamp-4' : 'line-clamp-2')}>{entry.summary}</p>
-      )}
-      <div className="mt-1 flex items-end gap-2">
-        <div className="flex min-h-5 min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 text-caption text-muted-foreground">
-          {feedTitle && <span className="text-foreground">{feedTitle}</span>}
-          <EntryMeta entry={entry} cardKind={presentation.cardKind} />
-        </div>
-        <BookmarkToggle entry={entry} onFailedChange={setBookmarkFailed} className="-my-1.5 -mr-2 max-md:-my-3" />
-      </div>
-      {presentation.showTags && !passed && <EntryTags entry={entry} />}
-      {bookmarkFailed && <BookmarkFailure />}
-    </article>
-  );
+  const release = presentation.cardKind === 'release';
+  const showSummary = expanded || release;
+  const details = presentation.cardKind !== 'article' && !release;
+  return <article className="library-row story-row group/row" data-current={selected || preview}>
+    <div className="story-source">
+      <FeedMark id={entry.feedId} title={feedTitle ?? entry.feedId} />
+      <span className="truncate">{feedTitle ?? entry.feedId}</span>
+      <span className="ml-auto flex items-center gap-1">
+        <BookmarkToggle entry={entry} onFailedChange={setBookmarkFailed} className="story-bookmark" />
+        {unread && <span className="new-point"><span className="sr-only">안 읽음</span></span>}
+      </span>
+    </div>
+    <a data-navigation-item={`entry:${entry.id}`} className="story-link" href={href}
+      aria-current={selected ? 'true' : undefined} onClick={() => onSelect?.(entry)}>
+      {entry.translatedTitle ?? entry.title}
+    </a>
+    {entry.summary && showSummary && <p className="line-clamp-2 text-body-sm text-muted-foreground">{entry.translatedSummary ?? entry.summary}</p>}
+    <div className="story-date">
+      {duration ? <><Clock aria-hidden size={14} strokeWidth={1.5} />{duration}분</> : entry.summary ? '요약' : '링크'}
+      <span>·</span><span>{readingDate(entry)}</span>
+    </div>
+    {(details || expanded) && <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
+      <EntryMeta entry={entry} cardKind={presentation.cardKind} />
+    </div>}
+    {presentation.showTags && !passed && <EntryTags entry={entry} />}
+    {bookmarkFailed && <BookmarkFailure />}
+  </article>;
 }

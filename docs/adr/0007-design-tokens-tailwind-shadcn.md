@@ -22,7 +22,7 @@ px 값이 코드 곳곳에 박혀 있었다. 버튼·배지 같은 공통 컴포
    정확히 `"cn"`만 `src/lib/class-names.ts`로 돌린다. 그 파일이 `cn/config`의 `createCn`으로 DESIGN.md 글자 단계를 등록한 `cn`을 만든다.
 7. **타입 설정 분리**: 화면 코드는 `apps/web/tsconfig.json`(bundler 해석, `@/` → `apps/web/src`)을 쓰고, 서버·수집기는 `apps/backend/tsconfig.json`(nodenext)을 쓴다.
 8. **폰트**: Geist·Geist Mono·Pretendard(dynamic subset)를 npm 패키지로 받아 앱이 직접 서빙한다. 외부 CDN을 쓰지 않는다.
-9. **다크 모드**: `<html class="dark">` 토글. 기본은 라이트이고 OS 설정은 따르지 않는다.
+9. **다크 모드**: `<html class="dark">` 토글. 2026-12-14 서재 테마부터 기본은 다크이고 저장된 선택을 우선한다. OS 설정은 따르지 않는다(ADR-0021 보완).
 
 ## 검토한 대안들
 

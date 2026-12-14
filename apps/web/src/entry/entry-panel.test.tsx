@@ -60,6 +60,7 @@ function renderPanel({ withSelection, ...props }: { withSelection: boolean } & P
 
 beforeEach(() => {
   vi.spyOn(apiClient, 'markOpened').mockResolvedValue(undefined);
+  vi.spyOn(apiClient, 'storedBody').mockResolvedValue({ markdown: null });
   // 버튼에 마우스를 올리면 Radix 툴팁이 열리며 ResizeObserver를 쓴다. jsdom에는 없다.
   vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn(); });
 });
@@ -68,6 +69,32 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+describe('서재에 저장된 글', () => {
+  it('저장본은 원문 재요청 없이 표시하고 외부 이미지와 HTML은 자동 로드하지 않는다', async () => {
+    const original = vi.spyOn(apiClient, 'readOriginal');
+    vi.mocked(apiClient.storedBody).mockResolvedValue({ markdown: '서재 첫 문단\n\n다음 문단\n\n![그림](https://example.com/pixel)\n\n<img src="https://example.com/remote" />' });
+    const { container } = renderPanel({ withSelection: true });
+    expect(await screen.findByText('서재 첫 문단')).toBeTruthy();
+    expect(screen.getByText('다음 문단')).toBeTruthy();
+    expect(screen.getByText('1분')).toBeTruthy();
+    expect(container.querySelector('.reading-copy img')).toBeNull();
+    expect(original).not.toHaveBeenCalled();
+    expect(screen.queryByText(entry.summary!)).toBeNull();
+  });
+
+  it('저장본이 늦게 도착해도 사용자가 직접 연 원문을 덮지 않는다', async () => {
+    const deferred = makeDeferred<{ markdown: string | null }>();
+    vi.mocked(apiClient.storedBody).mockReturnValue(deferred.promise);
+    vi.spyOn(apiClient, 'readOriginal').mockResolvedValue({ title: null, markdown: '새 원문', siteName: null, byline: null });
+    renderPanel({ withSelection: true });
+    await userEvent.click(screen.getByRole('button', { name: '원문 읽기' }));
+    await screen.findByText('새 원문');
+    await act(async () => deferred.resolve({ markdown: '이전 저장본' }));
+    expect(screen.getByText('새 원문')).toBeTruthy();
+    expect(screen.queryByText('이전 저장본')).toBeNull();
+  });
 });
 
 describe('EntryPanel 주소로 바로 열기', () => {
@@ -199,6 +226,31 @@ describe('EntryPanel 복사 버튼', () => {
 
     expect((await screen.findByRole('alert')).textContent).toBe('복사하지 못했습니다. 클립보드 권한을 확인하고 다시 시도하세요.');
     expect(screen.getByRole('button', { name: '복사' })).toBeTruthy();
+  });
+});
+
+describe('읽기 도구 위치', () => {
+  it('읽을거리에서 원문을 펼치고 접어도 다섯 도구가 스크롤 영역 밖의 같은 헤더에 남는다', async () => {
+    vi.spyOn(apiClient, 'readOriginal').mockResolvedValue({ title: null, markdown: '긴 원문', siteName: null, byline: null });
+    const { container } = renderPanel({ withSelection: true, selection: { entry: { ...entry, feedId: 'geeknews' } } });
+    const header = container.querySelector('.reader-tools')!;
+    const actions = () => [...header.querySelectorAll('[data-tool-code]')].map(node => node.getAttribute('data-tool-code'));
+    const keys = ['KeyB', 'KeyO', 'KeyR', 'KeyC', 'KeyT', 'KeyD'];
+    expect(actions()).toEqual(keys);
+    expect(container.querySelector('.reader-scroll')?.contains(header)).toBe(false);
+    expect(screen.getAllByRole('link', { name: '원문 열기' })).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: '원문 읽기' }));
+    await screen.findByText('긴 원문');
+    expect(actions()).toEqual(keys);
+    await userEvent.click(screen.getByRole('button', { name: '요약으로 돌아가기' }));
+    expect(actions()).toEqual(keys);
+    expect(container.querySelector('footer [data-tool-code]')).toBeNull();
+  });
+
+  it('모집의 상세에서는 본문 아래의 도구를 유지한다', () => {
+    const { container } = renderPanel({ withSelection: true, selection: { entry: { ...entry, feedId: 'jumpit-backend' } } });
+    expect(container.querySelector('.reader-tools [data-tool-code="KeyC"]')).toBeNull();
+    expect(container.querySelector('footer [data-tool-code="KeyC"]')).toBeTruthy();
   });
 });
 

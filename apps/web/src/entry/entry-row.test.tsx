@@ -109,15 +109,15 @@ describe('EntryRow 선택', () => {
 });
 
 describe('EntryRow 지나간 Entry', () => {
-  it('안 읽은 줄에는 점과 요약을, 지나간 줄에는 제목과 메타만 보인다', () => {
-    const { unmount } = renderRow({ entry: { ...entry, summary: '요약' }, unread: true });
+  it('요약을 펼치면 안 읽은 줄에 점과 요약을, 기본 목록에는 제목과 날짜를 보인다', () => {
+    const { unmount } = renderRow({ entry: { ...entry, summary: '요약 문장' }, unread: true, expanded: true });
     expect(screen.getByText('안 읽음')).toBeTruthy();
-    expect(screen.getByText('요약')).toBeTruthy();
+    expect(screen.getByText('요약 문장')).toBeTruthy();
     unmount();
 
-    renderRow({ entry: { ...entry, summary: '요약' }, passed: true });
+    renderRow({ entry: { ...entry, summary: '요약 문장' }, passed: true });
     expect(screen.queryByText('안 읽음')).toBeNull();
-    expect(screen.queryByText('요약')).toBeNull();
+    expect(screen.queryByText('요약 문장')).toBeNull();
   });
 
   it('릴리스는 요약이 변경 사항이라 지나간 뒤에도 남긴다', () => {

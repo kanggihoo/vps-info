@@ -93,6 +93,14 @@ export async function registerEntryRoutes(server: FastifyInstance, options: Entr
     },
   );
 
+  // 서재에서 선택한 글 하나의 저장본만 조회한다. 외부 요청과 읽음 기록은 원문 읽기 버튼에 남긴다.
+  server.get<EntryIdRequest>('/api/entries/:entryId/stored-body', { schema: { params: entryIdParamsSchema } }, async (request, reply) => {
+    const [saved] = await database.select({ markdown: entryContent.markdown })
+      .from(entryContent).where(eq(entryContent.entryId, request.params.entryId));
+    reply.header('Cache-Control', 'private, no-store');
+    return { markdown: saved?.markdown ?? null };
+  });
+
   /** Opened At을 기록한다(Entry를 펼치거나 원문을 열 때). 처음 연 시각만 남기므로 여러 번 불러도 값이 바뀌지 않는다. */
   server.post<EntryIdRequest>('/api/entries/:entryId/open', { schema: { params: entryIdParamsSchema } }, async (request, reply) => {
     const updated = await database

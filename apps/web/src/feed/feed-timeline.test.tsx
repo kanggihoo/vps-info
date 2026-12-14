@@ -355,12 +355,34 @@ describe('FeedTimeline 지나간 Entry', () => {
     vi.spyOn(apiClient, 'listEntriesBefore').mockResolvedValue([{ ...makeEntry(1), summary: '지나간 요약' }]);
     vi.spyOn(apiClient, 'listEntriesAfter').mockResolvedValue([{ ...makeEntry(2), summary: '새 요약' }]);
     renderTimeline({ readCursorEntryId: 1, unreadCount: 1 });
-    await screen.findByText('새 요약');
+    await screen.findByText('글 2');
+    expect(screen.queryByText('새 요약')).toBeNull();
     expect(screen.queryByText('지나간 요약')).toBeNull();
 
-    await userEvent.click(screen.getByRole('button', { name: '지나간 글의 요약 펼치기' }));
+    await userEvent.click(screen.getByRole('button', { name: '요약 펼치기' }));
 
+    expect(screen.getByText('새 요약')).toBeTruthy();
     expect(screen.getByText('지나간 요약')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '지나간 글의 요약 접기' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: '요약 접기' }).getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
+describe('FeedTimeline 최신순', () => {
+  it('가장 최신 페이지부터 역순으로 보여 주고 스크롤로 읽음 위치를 바꾸지 않는다', async () => {
+    vi.spyOn(apiClient, 'listEntriesAfter').mockResolvedValue(makeEntries(1, 3));
+    vi.spyOn(apiClient, 'listEntriesBefore').mockResolvedValue(makeEntries(98, 3));
+    const moveReadCursor = vi.spyOn(apiClient, 'moveReadCursor').mockResolvedValue({ readCursorEntryId: 100 });
+    const { unmount } = renderTimeline({ latestEntryId: 100 });
+    await screen.findByText('글 1');
+    await userEvent.click(screen.getByRole('button', { name: '오래된 순' }));
+    const latest = await screen.findByText('글 100');
+    expect(apiClient.listEntriesBefore).toHaveBeenCalledWith(feed.id, 101, 50);
+    expect(readList().entryIds).toEqual([100, 99, 98]);
+    fireEvent.scroll(latest.closest('[data-entry-id]')!.parentElement!);
+    await userEvent.click(screen.getByRole('button', { name: '최신순' }));
+    await screen.findByText('글 1');
+    expect(readList().entryIds).toEqual([1, 2, 3]);
+    unmount();
+    expect(moveReadCursor).not.toHaveBeenCalled();
   });
 });

@@ -17,6 +17,8 @@ export type RankOptions = {
 export type Screen =
   | ({ kind: 'feed'; feedId: string; entryId?: number } & RankOptions)
   | { kind: 'rankings'; entryId?: number }
+  | { kind: 'jobs'; entryId?: number }
+  | { kind: 'all'; entryId?: number; query?: string }
   | { kind: 'bookmarks'; entryId?: number; feedView?: FeedView }
   | { kind: 'admin' }
   | { kind: 'none' };
@@ -44,7 +46,9 @@ export function readScreenFromHash(hash: string): Screen {
   const path = decodeURIComponent(queryStart < 0 ? hash : hash.slice(0, queryStart));
   const query = new URLSearchParams(queryStart < 0 ? '' : hash.slice(queryStart + 1));
   if (path === '#/admin') return { kind: 'admin' };
-  const listMatch = path.match(/^#\/(rankings|bookmarks)(?:\/entries\/([^/]*))?$/);
+  const listMatch = path.match(/^#\/(rankings|bookmarks|jobs|all)(?:\/entries\/([^/]*))?$/);
+  if (listMatch?.[1] === 'jobs') return { kind: 'jobs', ...readEntryId(listMatch[2]) };
+  if (listMatch?.[1] === 'all') return { kind: 'all', ...readEntryId(listMatch[2]), ...(query.get('q') ? { query: query.get('q')! } : {}) };
   if (listMatch?.[1] === 'rankings') return { kind: 'rankings', ...readEntryId(listMatch[2]) };
   if (listMatch) return { kind: 'bookmarks', ...readEntryId(listMatch[2]), ...readChoice(query, 'feedView', FEED_VIEWS) };
   // Feed id에 `/`가 들어갈 수 있어서, 끝의 `/entries/<id>`만 떼어 낸다.
@@ -66,6 +70,7 @@ export function makeScreenHash(screen: Exclude<Screen, { kind: 'none' }>): strin
   if (screen.kind === 'admin') return '#/admin';
   const base = screen.kind === 'feed' ? `#/feeds/${encodeURIComponent(screen.feedId)}` : `#/${screen.kind}`;
   const query = new URLSearchParams();
+  if (screen.kind === 'all' && screen.query) query.set('q', screen.query);
   if (screen.kind === 'bookmarks' && screen.feedView) query.set('feedView', screen.feedView);
   if (screen.kind === 'feed') for (const key of ['view', 'show', 'sort'] as const) if (screen[key]) query.set(key, screen[key]);
   return `${base}${screen.entryId === undefined ? '' : `/entries/${screen.entryId}`}${query.size > 0 ? `?${query}` : ''}`;

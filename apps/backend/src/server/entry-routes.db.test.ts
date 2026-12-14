@@ -74,6 +74,22 @@ describe('GET /api/entries/:entryId', () => {
   });
 });
 
+describe('GET /api/entries/:entryId/stored-body', () => {
+  it('저장된 글 하나만 반환하며 외부 요청과 열람 기록을 만들지 않는다', async () => {
+    const fetchOriginalPage = vi.fn(async () => page());
+    const app = await useServer({ fetchOriginalPage });
+    await database.insert(entryContent).values({ entryId: 1, markdown: '저장된 본문' });
+    const response = await app.inject('/api/entries/1/stored-body');
+    expect(response.json()).toEqual({ markdown: '저장된 본문' });
+    expect(response.headers['cache-control']).toContain('no-store');
+    expect((await app.inject('/api/entries/2/stored-body')).json()).toEqual({ markdown: null });
+    expect((await app.inject('/api/entries/1')).body).not.toContain('저장된 본문');
+    expect(fetchOriginalPage).not.toHaveBeenCalled();
+    const [signals] = await database.select({ openedAt: entry.openedAt, fetchedAt: entry.readerFetchedAt }).from(entry).where(eq(entry.id, 1));
+    expect(signals).toEqual({ openedAt: null, fetchedAt: null });
+  });
+});
+
 describe('GET /api/entries/:entryId/reader (ADR-0011)', () => {
   it('원문 페이지에서 본문을 Markdown으로 뽑아 준다', async () => {
     const fetchOriginalPage = vi.fn<OriginalPageFetcher>(async () => page());

@@ -1,0 +1,80 @@
+/* 서재 테마. 팔레트는 DESIGN.md, 낮과 밤의 풍경은 public/library에서 가져온다. */
+:root {
+  --sky-0: url('/library/light-0.png');
+  --sky-1: url('/library/light-1.png');
+  --sky-2: url('/library/light-2.png');
+  --sky-3: url('/library/light-3.png');
+  --reader-size: var(--text-reading);
+  --reader-leading: var(--text-reading--line-height);
+}
+.dark {
+  --sky-0: url('/library/dark-0.png');
+  --sky-1: url('/library/dark-1.png');
+  --sky-2: url('/library/dark-2.png');
+  --sky-3: url('/library/dark-3.png');
+}
+.preview-outlet:not(:empty) + div { display: none; }
+.library-shell { font-size: 14px; letter-spacing: -.015em; }
+.library-shell main:not([data-view=rankings]) [data-reading-panel=entries] { background: var(--list); }
+.rank-card > header { padding-block: 14px; gap: 8px; }
+@container list (max-width: 330px) {
+  .rank-card > header h3 { flex-basis: 100%; }
+  .rank-card > header p { flex-wrap: wrap; }
+  .rank-card > header p > span:first-child { flex-basis: 100%; }
+  .rank-card > header p > span:last-child { margin-left: auto; padding-right: 0; }
+}
+.rank-card li { min-height: 54px; padding-inline: 12px; column-gap: 8px; }
+.rank-card li a[data-navigation-item] { -webkit-line-clamp: 2; word-break: normal; overflow-wrap: anywhere; }
+.rank-card li a[data-navigation-item] + p { display: none; }
+.rank-card li [data-slot=button] { width: 24px; }
+.library-landscape {
+  position: relative;
+  width: 100%;
+  height: clamp(155px, min(26dvh, 17vw), 288px);
+  overflow: hidden;
+  background-position: center;
+  background-size: cover;
+  image-rendering: pixelated;
+}
+[data-view=jobs] .library-landscape, [data-view=rankings] .library-landscape { height: clamp(132px,19dvh,200px); background-position: 50% 65%; }
+.rain-button[aria-pressed=true] { color: var(--brand-ink); }
+.sound-wave {
+  width: 58px;
+  height: 15px;
+  opacity: .7;
+  background: repeating-linear-gradient(90deg,currentColor 0 2px,transparent 2px 5px);
+  clip-path: polygon(0 30%,12% 0,22% 35%,29% 15%,42% 35%,55% 0,67% 40%,81% 15%,90% 30%,100% 10%,100% 85%,86% 70%,72% 100%,60% 60%,48% 90%,33% 68%,19% 100%,0 70%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .library-shell:has(.rain-button[aria-pressed=true]) .library-landscape::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: url('/library/rain.svg');
+    animation: drizzle .65s linear infinite;
+  }
+  @keyframes drizzle { to { background-position: -18px 152px; } }
+}
+.jobs-calendar { container-type: inline-size; }
+.jobs-calendar header { max-height: 63dvh; }
+.calendar-pills { display: flex; gap: 3px; padding-block: 8px; flex-wrap: wrap; }
+.calendar-pills button { padding: 6px; gap: 4px; font-size: var(--text-caption); height: auto; color: var(--muted-foreground); }
+.calendar-pills span { font: 450 var(--text-micro-uppercase) var(--font-mono); }
+.jobs-calendar [aria-pressed=true] { background: var(--sidebar-accent); color: var(--brand-ink); }
+.month-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 3px; margin-bottom: 10px; }
+.month-grid > span { text-align:center; font-size: var(--text-micro-uppercase); color: var(--muted-foreground); padding-bottom: 6px; }
+.month-grid button { min-width: 0; height: clamp(30px,4.1dvh,41px); font: 500 var(--text-numeric-sm) var(--font-mono); gap: 2px; padding: 0; border-radius: var(--radius-sm); }
+.month-grid button:enabled { background: var(--accent); }
+.month-grid button:disabled { opacity: 1; color: var(--subtle-foreground); }
+.month-grid button[aria-current] { box-shadow: inset 0 0 0 1px var(--brand); }
+.month-grid small { color: var(--brand-ink); align-self: flex-start; margin-top: 4px; font-size: var(--text-micro-uppercase); }
+.month-grid button:enabled:hover { background: var(--sidebar-accent); }
+.month-grid button:enabled[aria-pressed=true] { background: var(--brand); color: var(--brand-foreground); }
+.month-grid [aria-pressed=true] small { color: inherit; }
+.vacancy { display: flex; flex-direction: column; gap: 7px; padding: 14px; border-radius: var(--radius-lg); border: 1px solid transparent; }
+.vacancy:hover { background: var(--accent); }
+.vacancy[aria-current] { background: var(--sidebar-accent); border-color: color-mix(in srgb,var(--brand) 40%,transparent); }
+.vacancy:focus-visible { outline: 2px solid var(--ring); }
+@container(max-width:370px) {
+  .calendar-pills button { font-size: var(--text-numeric-badge); gap: 3px; padding-inline: 4px; }
+}
