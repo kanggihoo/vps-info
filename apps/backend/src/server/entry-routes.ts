@@ -1,7 +1,7 @@
 /**
  * Entry 단위 API: Entry 하나 조회, Opened At 기록, Bookmark 토글, Bookmark 목록, 원문 읽기, 번역(ADR-0011, ADR-0019).
  */
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { ApiErrorBody, BookmarkedEntryView, EntryRangePage, FeedTitledEntryView, ReaderView, TranslationView } from '@trendboda/api-types';
 import { database } from '../db/database-client.ts';
@@ -9,8 +9,9 @@ import { entry, entryContent, entryTranslation } from '../db/schema.ts';
 import { feedDefinitions, findFeedDefinition } from '../feed-definitions.ts';
 import { type TextTranslator, TranslationFailure } from './deepl-translator.ts';
 import { type EntryRangeQuery, parseEntryRangeQuery } from './entry-range-query.ts';
-import { entryViewColumns, toEntryView, translationJoin } from './entry-view.ts';
+import { contentJoin, entryViewColumns, toEntryView, translationJoin } from './entry-view.ts';
 import { type OriginalPageFetcher, ReaderFailure } from './original-page.ts';
+import { isWantedJobUrl } from './wanted-job-page.ts';
 import { readOriginal } from './readable-content.ts';
 
 /** Bookmark 목록에서 돌려주는 최대 개수. ponytail: 넘치면 페이지를 나눈다. */
@@ -45,6 +46,7 @@ async function queryEntriesByRange(query: EntryRangeQuery): Promise<EntryRangePa
     .select(entryViewColumns)
     .from(entry)
     .leftJoin(entryTranslation, translationJoin)
+    .leftJoin(entryContent, contentJoin)
     .where(and(...conditions))
     .orderBy(asc(entry.id))
     .limit(query.limit + 1);
@@ -87,6 +89,7 @@ export async function registerEntryRoutes(server: FastifyInstance, options: Entr
         .select(entryViewColumns)
         .from(entry)
         .leftJoin(entryTranslation, translationJoin)
+        .leftJoin(entryContent, contentJoin)
         .where(eq(entry.id, request.params.entryId));
       if (!row) return reply.code(404).send(entryNotFound);
       return { ...toEntryView(row), feedTitle: feedTitleOf(row.feedId) };
@@ -137,6 +140,7 @@ export async function registerEntryRoutes(server: FastifyInstance, options: Entr
       .select(entryViewColumns)
       .from(entry)
       .leftJoin(entryTranslation, translationJoin)
+      .leftJoin(entryContent, contentJoin)
       .where(isNotNull(entry.bookmarkedAt))
       .orderBy(desc(entry.bookmarkedAt))
       .limit(MAX_BOOKMARK_COUNT);
@@ -144,18 +148,24 @@ export async function registerEntryRoutes(server: FastifyInstance, options: Entr
   });
 
   /**
-   * 원문 페이지를 가져와 본문을 Markdown으로 뽑아 돌려준다. 부를 때마다 원문을 다시 가져온다.
-   * 성공하면 본문을 `entry_content`에 최신으로 덮어쓰고, 처음 가져온 시각을 `reader_fetched_at`에 남긴다(ADR-0019).
+   * 저장된 원문이 있으면 바로 응답한다. 새로고침과 원티드 공고는 항상 다시 가져온다(ADR-0023).
    * 채용 공고의 마감일을 찾았으면 Entry의 `extra.deadline`에도 저장한다.
    * 받지 못했거나 본문이 비었으면 502와 실패 이유를 주고 아무것도 저장하지 않는다.
    */
-  server.get<EntryIdRequest>(
+  server.get<EntryIdRequest & { Querystring: { refresh?: string } }>(
     '/api/entries/:entryId/reader',
     { schema: { params: entryIdParamsSchema } },
     async (request, reply): Promise<ReaderView> => {
       const { entryId } = request.params;
-      const [row] = await database.select({ url: entry.url }).from(entry).where(eq(entry.id, entryId));
+      const [row] = await database.select({ url: entry.url, status: entryContent.status, title: entryContent.title,
+        markdown: entryContent.markdown, siteName: entryContent.siteName, byline: entryContent.byline })
+        .from(entry).leftJoin(entryContent, eq(entryContent.entryId, entry.id)).where(eq(entry.id, entryId));
       if (!row) return reply.code(404).send(entryNotFound);
+      if (request.query.refresh !== '1' && !isWantedJobUrl(row.url) && row.status === 'ready' && row.markdown !== null) {
+        await database.update(entry).set({ readerFetchedAt: sql`now()` })
+          .where(and(eq(entry.id, entryId), isNull(entry.readerFetchedAt)));
+        return { title: row.title, markdown: row.markdown, siteName: row.siteName, byline: row.byline };
+      }
       try {
         const view = await readOriginal(row.url, options.fetchOriginalPage);
         await database.transaction(async (transaction) => {
@@ -168,10 +178,11 @@ export async function registerEntryRoutes(server: FastifyInstance, options: Entr
               ...(view.deadline && { extra: sql`coalesce(${entry.extra}, '{}'::jsonb) || ${JSON.stringify({ deadline: view.deadline })}::jsonb` }),
             })
             .where(eq(entry.id, entryId));
-          await transaction
-            .insert(entryContent)
-            .values({ entryId, markdown: view.markdown })
-            .onConflictDoUpdate({ target: entryContent.entryId, set: { markdown: view.markdown, fetchedAt: sql`now()` } });
+          const { title, markdown, siteName, byline } = view;
+          const content = { title, markdown, siteName, byline, status: 'ready' as const,
+            errorReason: null, errorMessage: null, nextRetryAt: null, fetchedAt: sql`now()` };
+          await transaction.insert(entryContent).values({ entryId, ...content })
+            .onConflictDoUpdate({ target: entryContent.entryId, set: content });
         });
         return view;
       } catch (error) {

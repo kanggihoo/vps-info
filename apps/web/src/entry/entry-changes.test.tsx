@@ -17,6 +17,7 @@ const entry: EntryView = {
   extra: { company: '회사' },
   firstSeenAt: '2026-11-18T00:00:00.000Z',
   openedAt: null,
+  contentStatus: null,
   bookmarkedAt: null,
   translatedTitle: null,
   translatedSummary: null,

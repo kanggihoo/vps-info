@@ -5,7 +5,7 @@
  */
 import { eq } from 'drizzle-orm';
 import type { EntryView } from '@trendboda/api-types';
-import { entry, entryTranslation } from '../db/schema.ts';
+import { entry, entryContent, entryTranslation } from '../db/schema.ts';
 
 /** `entry` 테이블에서 조회하는 컬럼. `raw`는 일부러 뺐다. */
 const entryColumns = {
@@ -22,12 +22,16 @@ const entryColumns = {
   bookmarkedAt: entry.bookmarkedAt,
 };
 
-/** Entry를 조회할 때 쓰는 컬럼 목록. 번역 컬럼이 있으므로 `.leftJoin(entryTranslation, translationJoin)`과 함께 쓴다. */
+/** Entry를 조회할 때 쓰는 컬럼 목록. 번역과 본문 상태를 LEFT JOIN으로 채운다(ADR-0023). */
 export const entryViewColumns = {
   ...entryColumns,
+  contentStatus: entryContent.status,
   translatedTitle: entryTranslation.title,
   translatedSummary: entryTranslation.summary,
 };
+
+/** 본문이 없는 Entry도 결과에 포함한다. */
+export const contentJoin = eq(entryContent.entryId, entry.id);
 
 /** `entryViewColumns`의 번역 컬럼을 채우는 LEFT JOIN 조건. */
 export const translationJoin = eq(entryTranslation.entryId, entry.id);
@@ -37,7 +41,7 @@ type EntryViewRow = {
   [Key in keyof typeof entryColumns]: (typeof entryColumns)[Key]['_']['notNull'] extends true
     ? (typeof entryColumns)[Key]['_']['data']
     : (typeof entryColumns)[Key]['_']['data'] | null;
-} & { translatedTitle: string | null; translatedSummary: string | null };
+} & { contentStatus: EntryView['contentStatus']; translatedTitle: string | null; translatedSummary: string | null };
 
 /** 조회한 행을 응답 형태로 바꾼다. 날짜는 ISO 8601 문자열이 된다. */
 export function toEntryView(row: EntryViewRow): EntryView {

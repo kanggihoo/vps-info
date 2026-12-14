@@ -74,6 +74,8 @@ export type EntryView = {
   firstSeenAt: string;
   openedAt: string | null;
   bookmarkedAt: string | null;
+  /** 원문 상태만 제공한다. Markdown은 Reader API에서만 받는다(ADR-0023). */
+  contentStatus: EntryContentStatus | null;
   /** 제목의 한국어 번역. 번역 버튼을 누른 적이 없으면 `null`(ADR-0011). */
   translatedTitle: string | null;
   /** 요약의 한국어 번역. 번역하지 않았거나 원문 요약이 없으면 `null`. */
@@ -131,7 +133,7 @@ export type EntryRangePage = {
   nextAfterId: number | null;
 };
 
-/** `GET /api/entries/:entryId/reader`의 성공 응답. 원문 페이지에서 뽑은 본문이며 저장하지 않는다(ADR-0011). */
+/** `GET /api/entries/:entryId/reader`의 성공 응답. 저장본 또는 새로 추출한 원문 본문이다(ADR-0023). */
 export type ReaderView = {
   /** 원문 페이지의 제목. 페이지에서 찾지 못하면 `null`. */
   title: string | null;
