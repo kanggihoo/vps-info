@@ -10,6 +10,7 @@ import type {
   ApiErrorBody,
   BookmarkedEntryView,
   EntryConversationTurnRequest,
+  EntryRangePage,
   EntryConversationTurnView,
   EntryView,
   FeedGroupView,
@@ -85,6 +86,12 @@ export const apiClient = {
   getFeedNavigationOrder: () => requestApi<FeedNavigationOrder>('/feed-navigation-order'),
   /** 두 구역의 전체 순서를 원자적으로 교체한다. */
   saveFeedNavigationOrder: (order: FeedNavigationOrder) => requestApi<FeedNavigationOrder>('/feed-navigation-order', { method: 'PUT', body: JSON.stringify(order) }),
+  /** 전체 글에서 First Seen 기준 날짜 구간을 이어 읽는다. */
+  listRange: (from: string, to: string, afterId?: number) => {
+    const query = new URLSearchParams({ from, to, limit: '500' });
+    if (afterId !== undefined) query.set('afterId', String(afterId));
+    return requestApi<EntryRangePage>(`/entries?${query}`);
+  },
   listFeeds: () => requestApi<FeedSummary[]>('/feeds'),
 
   /** Feed Group 선언(ADR-0010). 코드에만 있는 값이라 배포 사이에는 바뀌지 않는다. */

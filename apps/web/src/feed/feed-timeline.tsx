@@ -14,6 +14,7 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import type { EntryView, FeedSummary } from '@trendboda/api-types';
 import { Button } from '@/components/ui/button';
 import { apiClient } from '@/api-client';
+import { EntryPreview } from '@/entry/entry-preview';
 import { EntryRow } from '@/entry/entry-row';
 import type { EntrySelectionProps } from '@/entry/entry-selection';
 import { getFeedPresentation } from './feed-presentation.ts';
@@ -150,6 +151,9 @@ export function FeedTimeline({ feed, title = feed.title, groupBar, onReadCursorS
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      <EntryPreview entry={entries?.find(item => item.id === firstUnreadEntryId) ?? entries?.at(-1)} title={feed.title}
+        job={presentation.cardKind === 'job'} href={makeEntryHref}
+        onOpen={entry => { jumpTo(entry.id); onSelectEntry({ entry }); }} />
       <ListHeader
         title={title}
         status={<>안 읽음 <span className="font-mono tabular-nums">{feed.unreadCount}</span>개 · 다음 수집 {nextRun}</>}
@@ -179,7 +183,7 @@ export function FeedTimeline({ feed, title = feed.title, groupBar, onReadCursorS
       ) : (
         // 위에 이전 Entry를 붙일 때 스크롤 위치는 keep-position-after-prepend가 직접 맞춘다.
         // 브라우저의 스크롤 앵커링(overflow-anchor)까지 켜 두면 두 번 보정되어 화면이 아래로 튄다.
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none]" ref={scrollAreaRef} onScroll={trackPassedEntries}>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 [overflow-anchor:none]" ref={scrollAreaRef} onScroll={trackPassedEntries}>
           {hasOlder && <LoadTrigger scrollAreaRef={scrollAreaRef} onVisible={loadOlder} />}
           {entries.map((entry) => (
             <div key={entry.id} data-entry-id={entry.id}>
@@ -194,6 +198,7 @@ export function FeedTimeline({ feed, title = feed.title, groupBar, onReadCursorS
               <EntryRow
                 entry={entry}
                 presentation={presentation}
+                feedTitle={feed.title}
                 href={makeEntryHref(entry.id)}
                 selected={entry.id === selectedEntryId}
                 unread={entry.id > readCursorEntryId}

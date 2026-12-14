@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import type { EntryView } from '@trendboda/api-types';
 import { cn } from 'cn';
+import { FeedMark } from '@/library/feed-mark';
 import { BookmarkFailure, BookmarkToggle } from './bookmark-toggle.tsx';
 import { useEntryChanges } from './entry-changes.tsx';
 import { EntryMeta, EntryTags } from './entry-meta.tsx';
@@ -38,11 +39,14 @@ export function EntryRow({ entry: loadedEntry, presentation, feedTitle, href, se
   return (
     <article
       className={cn(
-        'group/row relative border-b pr-4 pl-5 transition-colors duration-150 ease-out motion-reduce:transition-none',
+        'library-row group/row relative rounded-lg border border-transparent pr-4 pl-5 transition-colors duration-150 ease-out motion-reduce:transition-none',
         passed ? 'py-2' : 'py-3',
-        selected ? 'bg-sidebar-accent' : 'hover:bg-accent',
+        selected ? 'border-brand/40 bg-sidebar-accent' : 'hover:bg-accent',
       )}
     >
+      {feedTitle && <div className="mb-2 flex min-w-0 items-center gap-2 text-caption text-muted-foreground">
+        <FeedMark id={entry.feedId} title={feedTitle} /><span className="truncate">{feedTitle}</span>
+      </div>}
       {unread && (
         <span className={cn('absolute left-1.5 size-1.75 rounded-full bg-brand', passed ? 'top-4' : 'top-5')}>
           <span className="sr-only">안 읽음</span>
@@ -72,7 +76,6 @@ export function EntryRow({ entry: loadedEntry, presentation, feedTitle, href, se
       )}
       <div className="mt-1 flex items-end gap-2">
         <div className="flex min-h-5 min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 text-caption text-muted-foreground">
-          {feedTitle && <span className="text-foreground">{feedTitle}</span>}
           <EntryMeta entry={entry} cardKind={presentation.cardKind} />
         </div>
         <BookmarkToggle entry={entry} onFailedChange={setBookmarkFailed} className="-my-1.5 -mr-2 max-md:-my-3" />

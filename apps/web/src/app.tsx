@@ -11,6 +11,7 @@ import type { FeedGroupView, FeedSummary } from '@trendboda/api-types';
 import { cn } from 'cn';
 import { AdminPanel } from '@/admin/admin-panel';
 import { apiClient } from './api-client.ts';
+import { PreviewOutlet } from '@/entry/entry-preview';
 import { EntryPanel, EntryPanelPlaceholder } from '@/entry/entry-panel';
 import type { EntrySelection } from '@/entry/entry-selection';
 import { buildSidebarSections, hasNewRank, pickRowFeed, rowFeeds, saveLastFeedId, sumUnread, type SidebarRow } from '@/feed/feed-group';
@@ -37,6 +38,7 @@ const FEED_LIST_REFRESH_INTERVAL_MILLISECONDS = 60_000;
 
 export function App() {
   const navigation = useFeedNavigationOrder();
+  const [preview, setPreview] = useState<HTMLElement | null>(null);
   const [feeds, setFeeds] = useState<FeedSummary[]>([]);
   const [feedGroups, setFeedGroups] = useState<FeedGroupView[]>([]);
   const [groupsReady, setGroupsReady] = useState(false);
@@ -110,7 +112,8 @@ export function App() {
 
   // Feed 목록을 받기 전이거나 없는 Feed면 어느 칸인지 모른다. 그동안과 관리 화면에서는 마지막으로 보던 칸을 고른 것으로 둔다.
   let screenTab: ViewTab | undefined;
-  if (effectiveScreen.kind === 'rankings' || effectiveScreen.kind === 'bookmarks') screenTab = effectiveScreen.kind;
+  if (effectiveScreen.kind === 'rankings' || effectiveScreen.kind === 'jobs' || effectiveScreen.kind === 'bookmarks') screenTab = effectiveScreen.kind;
+  else if (effectiveScreen.kind === 'all') screenTab = 'reading';
   else if (selectedFeed) screenTab = feedViewOf(selectedFeed);
   const listScreen = screenTab && effectiveScreen.kind !== 'none' && effectiveScreen.kind !== 'admin' ? effectiveScreen : undefined;
   const rememberedScreen = screenTab && memory.screens[screenTab];
@@ -119,13 +122,13 @@ export function App() {
   const activeTab = screenTab ?? memory.tab;
 
   const defaultHref = (tab: ViewTab): string | undefined => {
-    if (tab === 'rankings' || tab === 'bookmarks') return makeScreenHash({ kind: tab });
+    if (tab === 'rankings' || tab === 'bookmarks' || tab === 'jobs') return makeScreenHash({ kind: tab });
     const row = rowsByView[tab][0];
     return row && makeScreenHash({ kind: 'feed', feedId: pickRowFeed(row).id });
   };
   const hrefOf = (tab: ViewTab) => {
     const remembered = memory.screens[tab];
-    return remembered ? makeScreenHash(remembered) : defaultHref(tab);
+    return remembered && remembered.kind !== 'all' ? makeScreenHash(remembered) : defaultHref(tab);
   };
   const views: Record<ViewTab, ViewSummary> = {
     reading: { href: hrefOf('reading'), count: sumUnread(rowsByView.reading.flatMap(rowFeeds)) },
@@ -175,7 +178,7 @@ export function App() {
   const showDetailColumn = activeTab !== 'rankings' || selectedEntryId !== undefined;
 
   return (
-    <div ref={rootRef} onFocusCapture={onFocusCapture} className="grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[240px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
+    <div ref={rootRef} onFocusCapture={onFocusCapture} className="library-shell grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[240px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
       <FeedSidebar
         sections={sidebarSections}
         views={views}
@@ -204,7 +207,7 @@ export function App() {
       />
       {effectiveScreen.kind === 'admin' && <AdminPanel />}
       <Activity mode={effectiveScreen.kind === 'admin' ? 'hidden' : 'visible'}>
-        <main className={cn('relative min-h-0 overflow-hidden', showDetailColumn && 'lg:grid lg:grid-cols-[minmax(340px,440px)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]')}>
+        <main data-view={activeTab} className={cn('relative min-h-0 overflow-hidden', showDetailColumn && 'lg:grid lg:grid-cols-[clamp(340px,27vw,414px)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]')}>
           <section className={cn('relative h-full min-h-0 min-w-0 overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', showDetailColumn && 'lg:border-r')} aria-label="Entry 목록" data-reading-panel="entries" tabIndex={-1} inert={entriesInert}>
             {showFeedListError && <LoadError message="Feed 목록을 불러오지 못했습니다." onRetry={refreshFeeds} />}
             {effectiveScreen.kind === 'feed' && !selectedFeed && feeds.length > 0 && (
@@ -215,28 +218,30 @@ export function App() {
               if (!listed) return null;
               return (
                 <Activity key={tab} mode={tab === screenTab ? 'visible' : 'hidden'}>
-                  <div className="h-full">
-                    <FeedViewList
-                      screen={listed}
-                      feeds={feeds}
-                      rankRows={rowsByView.rankings}
-                      groupRow={findGroupRow(listed)}
-                      bookmarks={bookmarks}
-                      canCompareColumns={canCompareColumns}
-                      visible={!entriesInert}
-                      openCount={openCounts[tab] ?? 0}
-                      onSelectEntry={(next) => {
-                        setSelections((current) => ({ ...current, [tab]: next }));
-                        revealDetail();
-                      }}
-                      onResolveSelection={(next) => setSelections((current) => ({ ...current, [tab]: next }))}
-                      onPickVariant={(feed) => {
-                        if (feed.group) saveLastFeedId(feed.group.id, feed.id);
-                        setPickedVariantId(feed.id);
-                      }}
-                      onFeedsChanged={refreshFeeds}
-                    />
-                  </div>
+                  <PreviewOutlet value={tab === screenTab ? preview : null}>
+                    <div className="h-full">
+                      <FeedViewList
+                        screen={listed}
+                        feeds={feeds}
+                        rankRows={rowsByView.rankings}
+                        groupRow={findGroupRow(listed)}
+                        bookmarks={bookmarks}
+                        canCompareColumns={canCompareColumns}
+                        visible={!entriesInert}
+                        openCount={openCounts[tab] ?? 0}
+                        onSelectEntry={(next) => {
+                          setSelections((current) => ({ ...current, [tab]: next }));
+                          revealDetail();
+                        }}
+                        onResolveSelection={(next) => setSelections((current) => ({ ...current, [tab]: next }))}
+                        onPickVariant={(feed) => {
+                          if (feed.group) saveLastFeedId(feed.group.id, feed.id);
+                          setPickedVariantId(feed.id);
+                        }}
+                        onFeedsChanged={refreshFeeds}
+                      />
+                    </div>
+                  </PreviewOutlet>
                 </Activity>
               );
             })}
@@ -255,8 +260,9 @@ export function App() {
               />
             </section>
           ) : showDetailColumn && (
-            <section className="hidden min-w-0 lg:block" aria-label="펼친 Entry">
-              <EntryPanelPlaceholder />
+            <section className="hidden min-h-0 min-w-0 lg:block" aria-label="미리보기">
+              <div ref={setPreview} className="preview-outlet h-full empty:hidden" />
+              <EntryPanelPlaceholder feedId={selectedFeedId} />
             </section>
           )}
         </main>

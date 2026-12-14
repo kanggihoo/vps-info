@@ -28,6 +28,9 @@ import { getFeedPresentation, READER_UNAVAILABLE_MESSAGE } from '@/feed/feed-pre
 import { ReaderMarkdown } from './reader-markdown.tsx';
 import { ToolbarButton } from '@/toolbar-button';
 import type { LlmChoice } from '@/hooks/use-llm-choice';
+import { FeedMark, Landscape } from '@/library/feed-mark';
+import { ReadingFormat } from '@/library/reading-format';
+import { JobDetails } from '@/jobs/job-details';
 
 /** 원문 읽기 실패 이유별 안내. */
 const READER_FAILURE_MESSAGES: Record<ReaderFailureReason, string> = {
@@ -233,7 +236,7 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
-      <div className="flex items-center gap-1 border-b px-2 py-2 lg:px-4">
+      <div className="reader-tools flex items-center gap-1 border-b px-2 py-2 lg:px-4">
         <ToolbarButton label="목록으로" className="lg:hidden" onClick={onClose}>
           <ArrowLeft />
         </ToolbarButton>
@@ -251,6 +254,7 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
           </span>
         )}
         <div className="ml-auto flex items-center gap-1">
+          <ReadingFormat />
           <ToolbarButton shortcut="B" disabled={bookmarking} label={bookmarked ? 'Bookmark 해제' : 'Bookmark'} pressed={bookmarked} onClick={() => { void changeBookmark(); }} className={cn(bookmarked && 'text-brand-ink hover:text-brand-ink')}>
             <Star className={cn(bookmarked && 'fill-current')} />
           </ToolbarButton>
@@ -299,7 +303,12 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
       </output>
       {actionFailure && <p role="alert" className="px-4 py-1 text-caption text-destructive">{actionFailure}</p>}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <article className="mx-auto max-w-[760px] px-4 py-6 lg:px-8">
+        <Landscape feedId={entry.feedId} />
+        <article className="reader-article">
+          <div className="mb-4 flex items-center gap-2 text-caption text-muted-foreground">
+            <FeedMark id={entry.feedId} title={feed?.title ?? loadedFeedTitle ?? entry.feedId} />
+            <span className="text-foreground">{feed?.title ?? loadedFeedTitle ?? entry.feedId}</span>
+          </div>
           {rank && (
             <div className="mb-3 flex items-center gap-2 text-caption text-muted-foreground">
               <span>
@@ -311,10 +320,9 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
           <h2 className="text-panel-title break-words text-foreground">{translated ? entry.translatedTitle : entry.title}</h2>
           {translated && <p className="mt-1 text-body-sm break-words text-muted-foreground">{entry.title}</p>}
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted-foreground">
-            <span className="text-foreground">{feed?.title ?? loadedFeedTitle ?? entry.feedId}</span>
-            <EntryMeta entry={entry} cardKind={cardKind} />
+            {cardKind !== 'job' && <EntryMeta entry={entry} cardKind={cardKind} />}
           </div>
-          {showTags && <EntryTags entry={entry} />}
+          {cardKind === 'job' ? <JobDetails entry={entry} /> : showTags && <EntryTags entry={entry} />}
           {translationFailure && (
             <p role="alert" className="mt-3 text-caption text-destructive">
               {TRANSLATION_FAILURE_MESSAGES[translationFailure]}
@@ -349,12 +357,12 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
 }
 
 /** 오른쪽이 비었을 때(넓은 화면에서 아무 Entry도 고르지 않았을 때). */
-export function EntryPanelPlaceholder() {
-  return <EmptyMessage>목록에서 Entry를 고르면 여기에 펼쳐집니다.</EmptyMessage>;
+export function EntryPanelPlaceholder({ feedId }: { feedId?: string }) {
+  return <div className="flex h-full flex-col"><Landscape feedId={feedId ?? 'library'} /><EmptyMessage>목록에서 Entry를 고르면 여기에 펼쳐집니다.</EmptyMessage></div>;
 }
 
 function SummaryBody({ summary, readerAvailable }: { summary: string | null; readerAvailable: boolean }) {
-  if (summary) return <p className="text-body-sm break-words text-foreground">{summary}</p>;
+  if (summary) return <p className="reader-summary">{summary}</p>;
   return <p className="text-body-sm text-muted-foreground">{readerAvailable ? '요약이 없습니다. 원문 읽기로 본문을 볼 수 있습니다.' : '요약이 없습니다.'}</p>;
 }
 

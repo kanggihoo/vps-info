@@ -3,6 +3,8 @@
  * 전환 줄의 칸마다 하나씩 만들어 두고, 다른 칸을 보는 동안에는 `App`이 숨겨 스크롤 위치와 목록을 지킨다.
  */
 import type { FeedSummary } from '@trendboda/api-types';
+import { JobsCalendar } from '@/jobs/jobs-calendar';
+import { AllEntries } from './all-entries.tsx';
 import { BookmarkList } from './bookmark-list.tsx';
 import type { EntrySelection } from '@/entry/entry-selection';
 import { FeedGroupBar } from './feed-group-bar.tsx';
@@ -46,6 +48,8 @@ export function FeedViewList({ screen, feeds, rankRows, groupRow, bookmarks, can
     makeEntryHref: (entryId: number) => makeScreenHash({ ...screen, entryId }),
     onSelectEntry,
   };
+  if (screen.kind === 'jobs') return <JobsCalendar feeds={feeds} {...selectionProps} />;
+  if (screen.kind === 'all') return <AllEntries feeds={feeds} query={screen.query} {...selectionProps} />;
   if (screen.kind === 'bookmarks') return <BookmarkList feeds={feeds} feedView={screen.feedView} {...bookmarks} {...selectionProps} />;
   if (screen.kind === 'rankings') return <RankBoard rows={rankRows} onPickVariant={onPickVariant} onResolveSelection={onResolveSelection} {...selectionProps} />;
 

@@ -27,6 +27,7 @@ type RankRowProps = {
   metricKey: string;
   /** 비교표일 때만 준다. 모아 보기와 축 나란히는 늘 좁은 모양이라 비운다. */
   columns?: RankColumns;
+  boardMaximum?: number;
   mostlyNew: boolean;
   /** 빠진 Entry의 예전 순위 앞에 적을 기준 이름. */
   baselineName: string;
@@ -37,7 +38,7 @@ type RankRowProps = {
   onSelect: (selectedEntry: EntryView) => void;
 };
 
-export function RankRow({ entry: loadedEntry, metricKey, columns, mostlyNew, baselineName, href, selected, highlighted = false, onSelect }: RankRowProps) {
+export function RankRow({ entry: loadedEntry, metricKey, columns, boardMaximum, mostlyNew, baselineName, href, selected, highlighted = false, onSelect }: RankRowProps) {
   const { withChanges } = useEntryChanges();
   const entry = withChanges(loadedEntry);
   const [bookmarkFailed, setBookmarkFailed] = useState(false);
@@ -106,6 +107,9 @@ export function RankRow({ entry: loadedEntry, metricKey, columns, mostlyNew, bas
             {change !== undefined && change !== 0 && (
               <span className={cn('block text-numeric-badge font-normal text-muted-foreground', columns && '@min-[641px]/list:hidden')}>{formatChange(change)}</span>
             )}
+            {boardMaximum && <span className="mt-1 block h-0.5 w-12 overflow-hidden rounded-full bg-border" aria-hidden>
+              <span className="block h-full bg-brand" style={{ width: `${100 * metric / boardMaximum}%` }} />
+            </span>}
             {columns && <MetricBar metric={metric} change={change} maxMetric={columns.maxMetric} />}
           </>
         )}
@@ -125,7 +129,7 @@ function MetricBar({ metric, change, maxMetric }: { metric: number; change: numb
   return (
     <span className="mt-1 hidden h-1 justify-end overflow-hidden rounded-xs @min-[641px]/list:flex @min-[1000px]/list:mt-0 @min-[1000px]/list:h-2 @min-[1000px]/list:justify-start" aria-hidden>
       <span className="bg-subtle-foreground opacity-45" style={{ width: toWidth(metric - gained) }} />
-      {gained > 0 && <span className="bg-foreground" style={{ width: toWidth(gained) }} />}
+      {gained > 0 && <span className="bg-brand" style={{ width: toWidth(gained) }} />}
     </span>
   );
 }
