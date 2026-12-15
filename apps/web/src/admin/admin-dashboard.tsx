@@ -20,9 +20,13 @@ const filters = [
 function Countdown({ target }: { target: number }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    const timer = window.setInterval(() => {
+      const time = Date.now();
+      setNow(time);
+      if (time >= target) window.clearInterval(timer);
+    }, 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [target]);
   return <span className="font-mono text-muted-foreground tabular-nums">{remaining(target, now)}</span>;
 }
 
@@ -88,6 +92,10 @@ export function AdminDashboard({ overview, checkedAt, refresh }: {
   const origin = useRef<{ id: string; top?: number } | null>(null);
   const counts = new Map<string, number>();
   for (const issue of unreadErrors) counts.set(issue.feedId, (counts.get(issue.feedId) ?? 0) + issue.count);
+  // 현재 실패가 미확인 요약에도 있으면 원인과 읽지 않은 횟수를 한 줄에 보여 준다.
+  const active = feeds.filter((feed) => delayed(feed, checkedAt) || (!feed.paused && feed.latestAttempt?.status === 'failed'));
+  const activeIds = new Set(active.map((feed) => feed.latestAttempt?.id));
+  const otherErrors = unreadErrors.filter((issue) => issue.attemptId === null || !activeIds.has(issue.attemptId));
   const next = upcoming(feeds, checkedAt);
   const found = feeds.filter((feed) => (feed.title + ' ' + feed.id).toLowerCase().includes(query.trim().toLowerCase()));
   const matches = filters.find(([key]) => key === filter)![2];
@@ -109,10 +117,18 @@ export function AdminDashboard({ overview, checkedAt, refresh }: {
   }
   return <>
     <section aria-label="수집 일정과 미확인 오류" className="admin-summary">
-      {feeds.filter((feed) => delayed(feed, checkedAt) || (!feed.paused && feed.latestAttempt?.status === 'failed')).map((feed) =>
-        <div key={feed.id} className="text-destructive"><h2><CircleAlert />{delayed(feed, checkedAt) ? '수집 지연' : '수집 실패'}</h2>
-          <p><strong>{feed.title}</strong> {delayed(feed, checkedAt) && <span>{formatAdminDate(feed.nextRunAt)}부터 대기 중</span>}
-            {feed.latestAttempt?.status === 'failed' && feed.latestAttempt.errorMessage}</p></div>)}
+      {active.map((feed) => {
+        const issue = unreadErrors.find((item) => item.attemptId === feed.latestAttempt?.id);
+        const late = delayed(feed, checkedAt);
+        return <div key={feed.id} className="text-destructive">
+          <h2><CircleAlert />{late ? '수집 지연' : '수집 실패'}</h2>
+          <p><time>{formatAdminDate(late ? feed.nextRunAt : feed.latestAttempt?.startedAt ?? null)}</time>
+            <Button size="sm" variant="ghost" onClick={() => select(feed, Boolean(issue))}>{feed.title}</Button>
+            {issue && <span className="text-warn-ink">미확인 {issue.count}건</span>}
+            <span>{late && '예정 시각보다 5분 이상 지연됐습니다. '}{feed.latestAttempt?.status === 'failed' && feed.latestAttempt.errorMessage}</span>
+          </p>
+        </div>;
+      })}
       {next.length > 0 && <div><h2><CalendarClock />다음 수집</h2>
         <p><time>{formatAdminDate(next[0].nextRunAt)}</time>
           {next.length === 1 ? <strong>{next[0].title}</strong> :
@@ -121,8 +137,8 @@ export function AdminDashboard({ overview, checkedAt, refresh }: {
             </Button>}
           <Countdown key={next[0].nextRunAt} target={Date.parse(next[0].nextRunAt)} /></p>
       </div>}
-      {unreadErrors.length > 0 && <div><h2 className="text-warn-ink"><Bell />미확인 오류 {unreadErrors.reduce((sum, row) => sum + row.count, 0)}건</h2>
-        <div>{unreadErrors.map((issue) => {
+      {otherErrors.length > 0 && <div><h2 className="text-warn-ink"><Bell />미확인 오류 {otherErrors.reduce((sum, row) => sum + row.count, 0)}건</h2>
+        <div>{otherErrors.map((issue) => {
           const feed = feeds.find((item) => item.id === issue.feedId);
           return feed && <p key={issue.id}>
             <time>{formatAdminDate(issue.occurredAt)}</time>

@@ -360,3 +360,19 @@ it('최신 수집에 성공해도 이전 오류를 종류별로 보여주며 종
   expect(list).toHaveBeenCalledWith('geeknews', undefined);
   expect(screen.getByRole('button', { name: '오류 4' }).getAttribute('aria-pressed')).toBe('true');
 });
+
+it('실패가 계속되면 미확인 요약과 중복하지 않고 읽은 뒤에도 원인을 보여준다', async () => {
+  const startedAt = new Date().toISOString();
+  const latestAttempt = { id: 10, status: 'failed' as const, startedAt, finishedAt: startedAt, feedId: 'geeknews', insertedEntryCount: null, errorMessage: 'RSS 실패' };
+  const overview = makeOverview([makeAdminFeed('geeknews', 'GeekNews', { nextRunAt: new Date(Date.now() + 60_000).toISOString(), latestAttempt })]);
+  const issue = { id: 2, count: 3, feedId: 'geeknews', attemptId: 10, entryId: null, domain: null, message: 'RSS 실패', occurredAt: startedAt, readAt: null };
+  vi.spyOn(apiClient, 'getAdminOverview').mockResolvedValueOnce({ ...overview, unreadErrors: [issue] }).mockResolvedValue(overview);
+  mockIntegrations();
+  render(<AdminPanel />);
+  const summary = within(await screen.findByRole('region', { name: '수집 일정과 미확인 오류' }));
+  expect(summary.getAllByText('RSS 실패')).toHaveLength(1);
+  expect(summary.getByText('미확인 3건')).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', { name: '수집 상태 새로고침' }));
+  await waitFor(() => expect(summary.queryByText('미확인 3건')).toBeNull());
+  expect(summary.getByText('RSS 실패')).toBeTruthy();
+});

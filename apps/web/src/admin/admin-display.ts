@@ -21,6 +21,7 @@ export function describeAdminFeed(feed: AdminFeed): string {
   if (feed.manualRequestedAt) return '요청됨';
   if (feed.paused) return '일시정지';
   if (feed.consecutiveFailures > 0) return `연속 ${feed.consecutiveFailures}회 실패`;
+  if (feed.latestAttempt?.status === 'failed') return '수집 실패';
   return feed.lastSuccessAt ? '정상' : '첫 수집 대기';
 }
 
@@ -73,7 +74,10 @@ export function nextCheck(feeds: AdminFeed[], checkedAt: number) {
 export function remaining(target: number, now: number) {
   const seconds = Math.ceil((target - now) / 1000);
   if (seconds <= 0) return '예정 시각 도달';
-  if (seconds >= 3600) return [Math.floor(seconds / 3600) + '시간', Math.floor(seconds / 60) % 60 + '분 후'].join(' ');
+  if (seconds >= 3600) {
+    const minutes = Math.floor(seconds / 60) % 60;
+    return Math.floor(seconds / 3600) + '시간' + (minutes ? ' ' + minutes + '분' : '') + ' 후';
+  }
   return [Math.floor(seconds / 60) ? Math.floor(seconds / 60) + '분' : '', seconds % 60 ? seconds % 60 + '초' : ''].filter(Boolean).join(' ') + ' 후';
 }
 
