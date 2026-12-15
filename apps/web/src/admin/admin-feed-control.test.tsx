@@ -10,7 +10,7 @@ const feed: AdminFeed = {
   id: 'hn-best',
   title: 'Hacker News Best',
   kind: 'ranked',
-  scheduledExternally: false,
+  scheduledExternally: false, rss: false,
   prefetchContent: false, prefetchContentSupported: true,
   intervalMinutes: 60,
   nextRunAt: '2026-11-18T03:00:00.000Z',

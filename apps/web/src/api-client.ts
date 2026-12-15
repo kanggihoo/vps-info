@@ -4,6 +4,7 @@
  */
 import type {
   AdminAttemptPage,
+  AdminErrorPage,
   AdminOverview,
   DeepLUsageView,
   UpdateAdminFeedRequest,
@@ -73,9 +74,16 @@ export const apiClient = {
   }),
   /** 수집은 collector에 맡긴다. */
   requestFeedFetch: (feedId: string) => requestApi<{ message: string }>(`/admin/feeds/${encodeURIComponent(feedId)}/fetch`, { method: 'POST' }),
+  /** 실패한 수집과 원문 저장 오류를 최신순으로 조회한다. */
+  listAdminErrors: (feedId: string, before?: number) => requestApi<AdminErrorPage>(
+    `/admin/feeds/${encodeURIComponent(feedId)}/errors${before ? '?before=' + before : ''}`),
+  /** 화면에서 확인한 오류만 읽음으로 기록한다. */
+  readAdminErrors: (feedId: string, ids: number[]) => requestApi<void>(`/admin/feeds/${encodeURIComponent(feedId)}/errors/read`, {
+    method: 'POST', body: JSON.stringify({ ids }),
+  }),
   /** 한 Feed의 수집 이력 페이지. */
   listAdminAttempts: (feedId: string, status?: 'success' | 'failed', before?: number) => {
-    const query = new URLSearchParams();
+    const query = new URLSearchParams({ limit: '3' });
     if (status) query.set('status', status);
     if (before !== undefined) query.set('before', String(before));
     return requestApi<AdminAttemptPage>(`/admin/feeds/${encodeURIComponent(feedId)}/attempts?${query}`);

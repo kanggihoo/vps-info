@@ -253,6 +253,8 @@ export type RecordRankViewRequest = {
 
 /** 관리자 화면에 보내는 수집 시도. raw나 Entry 본문은 포함하지 않는다(ADR-0017). */
 export type AdminFetchAttempt = {
+  /** 이 실패와 연결된 미확인 오류. */
+  unreadErrorId?: number | null;
   id: number;
   feedId: string;
   status: 'running' | 'success' | 'failed';
@@ -267,6 +269,7 @@ export type AdminFeed = {
   id: string;
   title: string;
   kind: FeedKind;
+  rss: boolean;
   /** 수집을 VPS가 아니라 외부(맥)가 깨우는 Feed. 주기 편집과 일시정지를 제공하지 않는다. */
   scheduledExternally: boolean;
   prefetchContent: boolean;
@@ -299,8 +302,24 @@ export type AdminContentDomainCircuit = {
   updatedAt: string;
 };
 
-/** 관리자 화면의 10초 갱신 데이터. 외부 연동 조회는 별도로 수행한다. */
-export type AdminOverview = { feeds: AdminFeed[]; collector: CollectorStatus; contentDomainCircuits: AdminContentDomainCircuit[] };
+/** 수집 시도 또는 원문 저장에서 발생한 오류 한 건. */
+export type AdminCollectionError = {
+  id: number;
+  feedId: string;
+  attemptId: number | null;
+  entryId: number | null;
+  domain: string | null;
+  message: string;
+  occurredAt: string;
+  readAt: string | null;
+};
+
+/** 미확인 오류를 Feed와 오류 종류별로 집계하고 가장 최근 사례를 보낸다. */
+export type AdminErrorSummary = AdminCollectionError & { count: number };
+export type AdminErrorPage = { errors: AdminCollectionError[]; nextBefore: number | null };
+
+/** 관리자 화면 진입·복귀·새로고침·변경 직후의 상태. */
+export type AdminOverview = { unreadErrors: AdminErrorSummary[]; feeds: AdminFeed[]; collector: CollectorStatus; contentDomainCircuits: AdminContentDomainCircuit[] };
 
 /** 한 Feed의 이력 페이지. nextBefore가 있으면 그 id 이전을 요청한다. */
 export type AdminAttemptPage = { attempts: AdminFetchAttempt[]; nextBefore: number | null };

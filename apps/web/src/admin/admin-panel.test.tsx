@@ -11,7 +11,7 @@ function makeAdminFeed(id: string, title: string, overrides: Partial<AdminFeed> 
     id,
     title,
     kind: 'standard',
-    scheduledExternally: false,
+    scheduledExternally: false, rss: false,
     prefetchContent: false, prefetchContentSupported: true,
     intervalMinutes: 60,
     nextRunAt: '2026-11-18T03:00:00.000Z',
@@ -25,7 +25,7 @@ function makeAdminFeed(id: string, title: string, overrides: Partial<AdminFeed> 
 }
 
 function makeOverview(feeds: AdminFeed[], runningFeedId: string | null = null): AdminOverview {
-  return { feeds, contentDomainCircuits: [], collector: { status: 'alive', lastSeenAt: '2026-11-18T02:59:00.000Z', runningFeedId } };
+  return { feeds, unreadErrors: [], contentDomainCircuits: [], collector: { status: 'alive', lastSeenAt: '2026-11-18T02:59:00.000Z', runningFeedId } };
 }
 
 const llmModels: LlmModelsView = { engines: [{ engine: 'anthropic', title: 'Claude', available: true, models: [{ value: 'claude-sonnet', title: 'Sonnet' }] }] };
