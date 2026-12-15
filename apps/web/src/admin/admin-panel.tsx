@@ -117,7 +117,7 @@ function AdminFeedTable({ title, description, feeds, selectedFeedId, onSelect, o
         <TableHeader><TableRow><TableHead>Feed</TableHead><TableHead>상태</TableHead><TableHead>주기</TableHead><TableHead>최근 성공</TableHead><TableHead>다음 실행</TableHead><TableHead>운영</TableHead></TableRow></TableHeader>
         <TableBody>{feeds.map((feed) => <TableRow key={feed.id} data-state={feed.id === selectedFeedId ? 'selected' : undefined}>
           <TableCell><button className="min-h-11 max-w-56 whitespace-normal text-left text-body-sm-medium underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring md:min-h-0"
-            onClick={() => onSelect(feed.id)} aria-label={`${feed.title} 수집 이력 보기`}>{feed.title}</button><p className="mt-1 text-caption text-muted-foreground">{feed.kind === 'ranked' ? 'Ranked' : 'Stream'}</p></TableCell>
+            onClick={() => onSelect(feed.id)} aria-label={`${feed.title} 수집 이력 보기`}>{feed.title}</button><p className="mt-1 text-caption text-muted-foreground">{feed.kind === 'ranked' ? 'Ranked' : 'Standard'}</p></TableCell>
           <TableCell className={feed.consecutiveFailures > 0 ? 'text-destructive' : ''}>{describeAdminFeed(feed)}{feed.paused && ['실행 중', '요청됨'].includes(describeAdminFeed(feed)) && <p className="text-muted-foreground">자동 수집 일시정지</p>}</TableCell>
           <TableCell className="font-mono tabular-nums">{feed.scheduledExternally ? '맥에서 요청' : formatInterval(feed.intervalMinutes)}</TableCell>
           <TableCell className="font-mono tabular-nums">{formatAdminDate(feed.lastSuccessAt)}</TableCell>

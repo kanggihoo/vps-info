@@ -427,7 +427,7 @@ UI는 Geist와 Pretendard, 숫자는 Geist Mono를 쓴다. 목록은 출처 13px
 - **화면 전환**: 데스크톱에서는 전체 글, 북마크와 `보기` 아래의 읽을거리·순위·모집을 분리한다. 각 화면의 Feed 목록은 그 아래에 둔다. 모바일은 목록 위에 네 가지 화면을 한 줄로 놓는다. Shift+1~4는 기존 읽을거리·순위·모집·북마크 순서를 유지한다.
 - **사이드바 아래쪽**: 빗소리와 설정, 관리 아이콘을 한 줄에 둔다. 서재 설정에서 대화 엔진, 키보드 도움말과 화면 밝기를 조절한다. 수집 실패 수는 관리 아이콘 옆에 표시한다.
 - **Feed 행**: 18px 로고와 이름, 오른쪽 끝에 안 읽음 수 또는 순위의 새것 점을 둔다. 행 높이는 38px, 안쪽 여백은 좌우 11px이다. 선택하면 `nav-current` 바탕과 `brand-ink` 글자를 쓴다. 드래그 손잡이는 마우스나 포커스를 올렸을 때 보인다.
-- **Group 행** (`feed-nav-group`): Feed Group 한 줄(ADR-0010). Feed 행과 같은 모양이다. Stream Feed의 Group은 묶인 Feed의 안 읽음 합계 배지를, Ranked Feed의 Group은 새것 점을 오른쪽 끝에 둔다.
+- **Group 행** (`feed-nav-group`): Feed Group 한 줄(ADR-0010). Feed 행과 같은 모양이다. Standard Feed의 Group은 묶인 Feed의 안 읽음 합계 배지를, Ranked Feed의 Group은 새것 점을 오른쪽 끝에 둔다.
   묶인 Feed가 실패 중이면 가장 큰 연속 실패 수를 경고로 보이고, 툴팁에 실패한 Feed를 한 줄씩 적는다.
 - **새것 점** (`rank-new-dot`): 8px 살구색 원(`bg-brand`), 스크린 리더용 글자 "새로 진입 있음". 마지막으로 본 뒤 NEW가 생긴 Ranked Feed에 찍고, 비교표를 열면 사라진다. 한 번도 열지 않은 순위표에는 찍지 않는다(ADR-0022).
 - **Feed Group 탭 줄** (`feed-group-bar`): 읽을거리와 모집에서 Group에 든 Feed를 볼 때 본문 위에 붙는 줄. 아래쪽 1px `border`, 목록 칸의 폭을 다 쓴다.

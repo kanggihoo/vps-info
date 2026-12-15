@@ -57,7 +57,7 @@ export function FeedViewList({ screen, feeds, rankRows, groupRow, bookmarks, can
   if (!feed) return null;
   const title = groupRow?.group.title ?? feed.title;
   const key = `${feed.id}:${openCount}`;
-  if (feed.kind === 'stream')
+  if (feed.kind === 'standard')
     return (
       <FeedTimeline
         key={key}

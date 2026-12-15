@@ -26,13 +26,13 @@ export type PlannedRankSnapshotItem = { dedupKey: string; metrics: Record<string
 export type FetchPlan = {
   /** 저장할 Entry. 게시 시각이 빠른 것부터 정렬되어 있다. */
   entries: PlannedEntry[];
-  /** Rank Snapshot에 남길 항목. Handler가 돌려준 순서이고 같은 Entry는 앞의 것만 남는다. Stream Feed는 `null`이다. */
+  /** Rank Snapshot에 남길 항목. Handler가 돌려준 순서이고 같은 Entry는 앞의 것만 남는다. Standard Feed는 `null`이다. */
   rankSnapshot: PlannedRankSnapshotItem[] | null;
 };
 
 /** `planFetchResult`가 선언과 DB에서 읽은 값 중 계획에 필요한 것. */
 export type FetchPlanSettings = {
-  /** Ranked Feed가 이번에 가져올 순위 수. Stream Feed는 `undefined`. */
+  /** Ranked Feed가 이번에 가져올 순위 수. Standard Feed는 `undefined`. */
   rankLimit: number | undefined;
   /** 0건을 정상으로 볼지 여부(ADR-0005). */
   allowEmpty: boolean | undefined;
@@ -41,7 +41,7 @@ export type FetchPlanSettings = {
 };
 
 /**
- * Ranked Feed가 이번에 가져올 순위 수. DB 값이 원본이고, 없으면 선언 값을 쓴다(ADR-0009). Stream Feed는 `undefined`.
+ * Ranked Feed가 이번에 가져올 순위 수. DB 값이 원본이고, 없으면 선언 값을 쓴다(ADR-0009). Standard Feed는 `undefined`.
  *
  * @param storedRankLimit - DB `feed.rank_limit`.
  */

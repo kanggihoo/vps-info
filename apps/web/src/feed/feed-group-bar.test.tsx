@@ -18,7 +18,7 @@ function makeFeed(id: string, variant: Record<string, string>, unreadCount: numb
   return {
     id,
     title: id,
-    kind: 'stream',
+    kind: 'standard',
     group: { id: group.id, variant },
     unreadCount,
     rankSnapshotNewCount: 0,

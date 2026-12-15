@@ -10,7 +10,7 @@ function makeAdminFeed(id: string, title: string, overrides: Partial<AdminFeed> 
   return {
     id,
     title,
-    kind: 'stream',
+    kind: 'standard',
     scheduledExternally: false,
     prefetchContent: false, prefetchContentSupported: true,
     intervalMinutes: 60,

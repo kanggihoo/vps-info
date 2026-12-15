@@ -9,7 +9,7 @@ import { type EntryFetcher, type FetchAttemptResult, fetchEntriesWithRegisteredH
 
 /**
  * 코드에 선언된 Feed 중 DB에 없는 것만 넣는다. 이미 있는 Feed의 주기는 덮어쓰지 않는다(ADR-0004).
- * `rank_limit`도 비어 있을 때만 채운다. Stream Feed였다가 Ranked Feed로 바뀐 Feed가 여기에 해당한다(ADR-0009).
+ * `rank_limit`도 비어 있을 때만 채운다. Standard Feed였다가 Ranked Feed로 바뀐 Feed가 여기에 해당한다(ADR-0009).
  */
 export async function insertMissingFeeds(definitions: FeedDefinition[]): Promise<void> {
   if (definitions.length === 0) return;

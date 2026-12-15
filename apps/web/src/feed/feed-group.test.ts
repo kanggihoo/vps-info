@@ -32,12 +32,12 @@ const weeklyPython = makeFeed('trendshift-weekly-python', 'ranked', { id: 'trend
 const monthly = makeFeed('trendshift-monthly', 'ranked', { id: 'trendshift', variant: { period: 'monthly', language: 'all' } });
 
 describe('buildSidebarSections', () => {
-  it('Stream 구역을 먼저 두고, 같은 Group의 Feed는 첫 Feed 자리에 한 줄로 합친다', () => {
+  it('Standard 구역을 먼저 두고, 같은 Group의 Feed는 첫 Feed 자리에 한 줄로 합친다', () => {
     const hnBest = makeFeed('hn-best', 'ranked');
-    const geeknews = makeFeed('geeknews', 'stream');
+    const geeknews = makeFeed('geeknews', 'standard');
     const sections = buildSidebarSections([hnBest, weekly, geeknews, weeklyPython], [trendshiftGroup]);
 
-    expect(sections.map((section) => section.kind)).toEqual(['stream', 'ranked']);
+    expect(sections.map((section) => section.kind)).toEqual(['standard', 'ranked']);
     expect(sections[0].rows).toEqual([{ kind: 'feed', feed: geeknews }]);
     expect(sections[1].rows).toEqual([
       { kind: 'feed', feed: hnBest },

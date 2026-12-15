@@ -14,8 +14,8 @@ describe('findFeedDefinition·feedKind', () => {
     expect(findFeedDefinition('removed-feed')).toBeUndefined();
   });
 
-  it('kind를 생략한 Feed는 stream, 선언한 Feed는 그 종류다', () => {
-    expect(feedKind(findFeedDefinition('geeknews')!)).toBe('stream');
+  it('kind를 생략한 Feed는 standard, 선언한 Feed는 그 종류다', () => {
+    expect(feedKind(findFeedDefinition('geeknews')!)).toBe('standard');
     expect(feedKind(findFeedDefinition('hn-best')!)).toBe('ranked');
   });
 

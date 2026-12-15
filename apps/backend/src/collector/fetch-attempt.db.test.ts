@@ -127,7 +127,7 @@ describe('runFetchAttempt Ranked Feed (ADR-0009)', () => {
     expect(row.extra).toEqual({ commentsUrl: 'https://example.com/a#comments', score: 7 });
   });
 
-  it('Stream Feed는 Rank Snapshot을 남기지 않는다', async () => {
+  it('Standard Feed는 Rank Snapshot을 남기지 않는다', async () => {
     await runFetchAttempt(definition, fetcherReturning([rankedDraft('a', 7)]));
     expect(await database.$count(rankSnapshot)).toBe(0);
   });

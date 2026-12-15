@@ -9,8 +9,8 @@ export type SidebarRow = { kind: 'feed'; feed: FeedSummary } | { kind: 'group'; 
 /** 왼쪽 목록의 구역. Feed 종류마다 하나다. */
 export type SidebarSection = { kind: FeedKind; rows: SidebarRow[] };
 
-/** 구역 순서. 새 글이 쌓이는 Stream을 위에 둔다. */
-const SECTION_ORDER: FeedKind[] = ['stream', 'ranked'];
+/** 구역 순서. 새 글이 쌓이는 Standard을 위에 둔다. */
+const SECTION_ORDER: FeedKind[] = ['standard', 'ranked'];
 
 /** 마지막으로 본 변형을 남기는 `localStorage` 키의 앞부분. 뒤에 Group id가 붙는다. */
 const LAST_FEED_STORAGE_KEY_PREFIX = 'feed-group-last-feed:';

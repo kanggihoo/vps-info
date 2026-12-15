@@ -30,7 +30,7 @@ type EntryRowProps = {
   /** 목록에서 본문 일부와 추가 정보를 펼칠 때 쓴다. */
   expanded?: boolean;
   preview?: boolean;
-  /** 줄을 눌러 펼칠 때 부른다. 이미 펼친 Entry를 다시 눌러도 부른다(Stream Feed의 Read Cursor 이동용). */
+  /** 줄을 눌러 펼칠 때 부른다. 이미 펼친 Entry를 다시 눌러도 부른다(Standard Feed의 Read Cursor 이동용). */
   onSelect?: (selectedEntry: EntryView) => void;
 };
 

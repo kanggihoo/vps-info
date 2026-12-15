@@ -9,12 +9,12 @@ import { bigint, boolean, check, index, integer, jsonb, pgTable, primaryKey, tex
 /** 개인용 공통 Feed Navigation Order. Group 정의는 코드에 있고 배치만 저장한다(ADR-0016). */
 export const feedNavigationOrder = pgTable('feed_navigation_order', {
   id: integer('id').primaryKey().default(1),
-  streamOrder: jsonb('stream_order').$type<FeedNavigationItem[]>().notNull(),
+  standardOrder: jsonb('stream_order').$type<FeedNavigationItem[]>().notNull(),
   rankedOrder: jsonb('ranked_order').$type<FeedNavigationItem[]>().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   check('feed_navigation_order_singleton', sql`${table.id} = 1`),
-  check('feed_navigation_order_arrays', sql`jsonb_typeof(${table.streamOrder}) = 'array' and jsonb_typeof(${table.rankedOrder}) = 'array'`),
+  check('feed_navigation_order_arrays', sql`jsonb_typeof(${table.standardOrder}) = 'array' and jsonb_typeof(${table.rankedOrder}) = 'array'`),
 ]);
 
 /**
@@ -32,9 +32,9 @@ export const feed = pgTable('feed', {
   nextRunAt: timestamp('next_run_at', { withTimezone: true }).notNull().defaultNow(),
   /** 연속으로 실패한 Fetch Attempt 수. 성공하면 0이 된다(ADR-0005). */
   consecutiveFailures: integer('consecutive_failures').notNull().default(0),
-  /** Read Cursor. 마지막으로 지나간 Entry의 id이며, 이보다 큰 id가 안 읽음이다. Stream Feed만 쓴다. */
+  /** Read Cursor. 마지막으로 지나간 Entry의 id이며, 이보다 큰 id가 안 읽음이다. Standard Feed만 쓴다. */
   readCursorEntryId: bigint('read_cursor_entry_id', { mode: 'number' }),
-  /** Ranked Feed가 한 번에 가져올 순위 수. Stream Feed는 비어 있다. 처음 한 번만 코드 값으로 채운다(ADR-0009). */
+  /** Ranked Feed가 한 번에 가져올 순위 수. Standard Feed는 비어 있다. 처음 한 번만 코드 값으로 채운다(ADR-0009). */
   rankLimit: integer('rank_limit'),
   /** 목록 수집과 독립적으로 최근 Entry의 원문을 미리 수집한다(ADR-0023). */
   prefetchContent: boolean('prefetch_content').notNull().default(false),

@@ -12,7 +12,7 @@ import { buildServer } from './build-server.ts';
 import { TranslationFailure, type TextTranslator } from './deepl-translator.ts';
 import { fetchOriginalPage, type OriginalPage, type OriginalPageFetcher, ReaderFailure } from './original-page.ts';
 
-// 라우트는 코드의 Feed 선언을 기준으로 동작하므로, 실제로 선언된 Feed id를 쓴다(geeknews: Stream, hn-best: Ranked).
+// 라우트는 코드의 Feed 선언을 기준으로 동작하므로, 실제로 선언된 Feed id를 쓴다(geeknews: Standard, hn-best: Ranked).
 
 const ARTICLE_HTML = `<!doctype html><html><head><title>Readable article</title><meta property="og:site_name" content="Example Blog"></head>
 <body><nav><a href="/">Home</a> <a href="/about">About</a></nav>

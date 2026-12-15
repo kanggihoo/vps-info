@@ -41,6 +41,6 @@ export function NewDot() {
 
 /** 드롭다운 선택지처럼 글자만 쓸 수 있는 곳의 같은 표시. 셀 것이 없으면 빈 문자열이다. */
 export function formatFeedCount(feed: FeedSummary): string {
-  if (feed.kind === 'stream') return feed.unreadCount > 0 ? ` · 안 읽음 ${feed.unreadCount}` : '';
+  if (feed.kind === 'standard') return feed.unreadCount > 0 ? ` · 안 읽음 ${feed.unreadCount}` : '';
   return feed.rankSnapshotNewCount > 0 ? ` · NEW ${feed.rankSnapshotNewCount}` : '';
 }

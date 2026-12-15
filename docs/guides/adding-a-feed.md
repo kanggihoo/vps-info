@@ -14,7 +14,7 @@
 - collector는 상주하면서 30초마다 자동 수집 기한이 된 Feed와 수동 요청이 있는 Feed를 찾아 **하나씩** 수집한다.
   일시정지한 Feed는 자동 수집·재시도에서 제외하지만 수동 요청은 허용한다(ADR-0017).
 - Feed 하나를 한 번 수집하는 것을 **Fetch Attempt**라 하고, 성공이든 실패든 `fetch_attempt`에 한 행이 남는다.
-- Feed는 **Stream Feed**(새 글이 쌓이는 목록, 기본)와 **Ranked Feed**(정보원이 매기는 순위표) 둘 중 하나다(ADR-0009).
+- Feed는 **Standard Feed**(새 글이 쌓이는 목록, 기본)와 **Ranked Feed**(정보원이 매기는 순위표) 둘 중 하나다(ADR-0009).
   Ranked Feed는 수집할 때마다 순위표를 `rank_snapshot`에 남기고, 화면은 사용자가 지난번에 본 순위표와 비교한 변동으로 보여 준다(ADR-0022).
 
 그림으로 보려면 [docs/diagrams/](../diagrams/)의 세 다이어그램을 연다.
@@ -72,8 +72,8 @@ Feed의 카드 종류는 화면 쪽 표 `apps/web/src/feed/feed-presentation.ts`
 | 선언 | Feed View |
 |---|---|
 | `kind: 'ranked'` | 순위 |
-| Stream이고 카드 종류가 `job` | 모집 |
-| 그 밖의 Stream | 읽을거리 |
+| Standard이고 카드 종류가 `job` | 모집 |
+| 그 밖의 Standard | 읽을거리 |
 
 채용 공고나 공모전 Feed에 `job`을 빠뜨리면 읽을거리에 나타난다. 한 Feed Group의 Feed는 같은 Feed View에 놓여야 하므로 카드 종류는 Group id로 적는다.
 
@@ -86,7 +86,7 @@ Feed의 카드 종류는 화면 쪽 표 `apps/web/src/feed/feed-presentation.ts`
 | `release` | 버전 릴리스 | 따로 읽는 필드 없음. 요약을 4줄까지 보인다 |
 | `job` | 채용 공고·공모전(마감이 있는 모집 글) | `author`(회사), `location`, `career`, `deadline`(`YYYY-MM-DD`), `alwaysOpen`, `tags`(기술스택·직무). 채용 Handler는 `job-posting.ts`의 변환을 함께 쓴다 |
 
-Stream Feed는 `extra`와 `metrics`가 합쳐진 처음 값을, Ranked Feed 순위표는 최신 Snapshot의 `metrics`를 보여 준다.
+Standard Feed는 `extra`와 `metrics`가 합쳐진 처음 값을, Ranked Feed 순위표는 최신 Snapshot의 `metrics`를 보여 준다.
 순위표의 대표 수치와 그 변화는 저장소 카드면 `starsGained`, 나머지는 `score`로 계산한다.
 그 수치를 주지 않는 정보원은 `feed-presentation.ts`의 규칙에 `changeMetricKey`를 적는다. HelloGitHub 순위는 `starsGained`가 없어 `clicks`를 쓴다.
 두 곳 중 어디에 넣을지 헷갈리면 "다음 수집 때 값이 바뀌는가"로 정한다. 표에 없는 필드를 화면에 보이려면 `entry-meta.tsx`를 고친다.
@@ -149,16 +149,16 @@ export const feedDefinitions: FeedDefinition[] = [
 ```
 
 - `id`: 소문자와 `-`로 짓는다. 바꾸면 기존 Entry와 연결이 끊긴 **새 Feed**가 된다.
-- 코드에서 선언을 찾거나 종류를 판정할 때는 `feed-definitions.ts`의 `findFeedDefinition(id)`와 `feedKind(definition)`만 쓴다. `feedDefinitions.find(…)`나 `definition.kind ?? 'stream'`을 직접 쓰지 않는다.
+- 코드에서 선언을 찾거나 종류를 판정할 때는 `feed-definitions.ts`의 `findFeedDefinition(id)`와 `feedKind(definition)`만 쓴다. `feedDefinitions.find(…)`나 `definition.kind ?? 'standard'`을 직접 쓰지 않는다.
   선언에 없는 id(DB에만 남은 Feed)를 어떻게 다룰지는 라우트마다 정한다(관리 API는 404, 목록 API는 건너뜀, Entry는 id를 이름 대신 표시).
 - `intervalMinutes`: Feed를 **처음 DB에 넣을 때만** 쓰인다. 이후 주기는 DB 값이 원본이다(7장 참고).
-- 화면 왼쪽 목록에서 새 Feed는 Stream 또는 Ranked 목록의 끝에 배열 순서대로 붙는다. 사용자가 순서를 바꾼 뒤에는 저장된 순서가 우선한다(ADR-0016).
+- 화면 왼쪽 목록에서 새 Feed는 Standard 또는 Ranked 목록의 끝에 배열 순서대로 붙는다. 사용자가 순서를 바꾼 뒤에는 저장된 순서가 우선한다(ADR-0016).
 
 ### 한 정보원이 기간·언어별 목록을 여러 개 주면: Feed Group
 
 변형(주간·월간, 언어별) 하나마다 Feed를 따로 선언하고, 화면에서는 Feed Group으로 한 줄에 묶는다(ADR-0010).
 
-1. `feedGroupDefinitions`에 Group과 축을 선언한다. Stream Feed의 Group은 첫 번째 축이 가운데 위쪽 탭, 나머지 축이 드롭다운이 된다. Ranked Feed의 Group은 모든 축이 비교표 위의 선택 줄이 된다(ADR-0021). `values` 순서가 탭·선택지 순서다.
+1. `feedGroupDefinitions`에 Group과 축을 선언한다. Standard Feed의 Group은 첫 번째 축이 가운데 위쪽 탭, 나머지 축이 드롭다운이 된다. Ranked Feed의 Group은 모든 축이 비교표 위의 선택 줄이 된다(ADR-0021). `values` 순서가 탭·선택지 순서다.
 2. 각 Feed 선언에 `group: { id: '<Group id>', variant: { <축 key>: '<값>' } }`을 넣는다. 모든 축의 값을 빠짐없이 적는다.
 3. 한 Group의 Feed는 종류(`kind`)가 같아야 한다. `feed-definitions.test.ts`가 축·값·종류가 어긋나면 실패한다.
 4. Bookmark 목록처럼 Feed 이름이 따로 보이는 곳이 있으므로 `title`에는 변형까지 적는다(`Trendshift 주간 · Python`).
@@ -192,7 +192,7 @@ RSS나 API가 몇 년 치 글·모델 전체를 매번 준다면(OpenAI News, Op
 
 - 정보원이 준 목록 순서가 그대로 Rank다. Handler는 순서를 바꾸지 않는다(점수로 다시 정렬하지 않는다).
 - 개수가 정해져 있는 정보원(Trendshift 25개 등)도 `rankLimit`은 적는다. 코어가 그 개수로 자를 뿐이다.
-- 끝난 기간의 확정 목록(지난주 인기 논문 등)은 순위가 바뀌지 않으므로 Stream Feed로 둔다.
+- 끝난 기간의 확정 목록(지난주 인기 논문 등)은 순위가 바뀌지 않으므로 Standard Feed로 둔다.
 - Ranked Feed에는 Read Cursor가 없다. 왼쪽 목록에는 안 읽음 수 대신 새것 점을 찍는다(ADR-0021·0022).
 
 수집기가 시작할 때 DB에 없는 Feed만 `feed` 테이블에 넣는다(`insertMissingFeeds`). 그래서 DB 작업이 필요 없다.
@@ -235,7 +235,7 @@ export const exampleHandler = defineHandler<{ period: 'day' | 'week' }>({
   페이지에 JSON-LD나 내장 JSON이 있으면 클래스 이름 대신 그것을 읽는다(`trendshift-handler.ts`). 화면 구조가 바뀌어도 덜 깨진다.
   RSS·Atom 문자열은 `rss-parser`의 `parseString`을 쓴다(`rss-handler.ts` 참고).
 - 순위 목록(트렌드, 주간 인기)은 "끝난 기간"을 가져오면 몇 번을 수집해도 결과가 같다
-  (`huggingface-papers-handler.ts`, `indiehackers-handler.ts`). 이런 Feed는 Stream Feed로 둔다.
+  (`huggingface-papers-handler.ts`, `indiehackers-handler.ts`). 이런 Feed는 Standard Feed로 둔다.
   진행 중인 순위를 가져오는 Feed는 Ranked Feed로 선언하고, 순위를 정보원이 준 순서 그대로 돌려준다.
   요청 수가 개수에 비례하면(항목별 조회) context의 `rankLimit`만큼만 요청한다(`hackernews-handler.ts`).
 - 요청을 여러 번 보내도 된다(목록 조회 → 항목별 조회 등). 병렬로 보낼 때는 개수에 상한을 둔다.
@@ -349,7 +349,7 @@ Ranked Feed는 순위표로 열리고, 목록에는 속이 빈 NEW 알약이 뜬
 |---|---|
 | 수집 주기 바꾸기 | `관리` 화면에서 분 단위 주기를 저장한다. 다음 실행 시각도 기존 백오프 규칙으로 다시 계산한다. 코드의 `intervalMinutes`를 바꿔도 이미 있는 Feed에는 반영되지 않는다 |
 | Ranked Feed가 가져올 순위 수 바꾸기 | `update feed set rank_limit = 50 where id = 'hn-best';` 다음 수집부터 적용된다. 재배포가 필요 없다. 늘리면 늘어난 순위만큼 NEW가, 줄이면 그만큼 빠짐이 한 번 뜬다 |
-| Stream Feed를 Ranked Feed로 바꾸기 | 선언에 `kind: 'ranked'`와 `rankLimit`을 넣는다. 비어 있던 `rank_limit`은 수집기가 시작할 때 선언 값으로 채운다. 주기는 DB에서 따로 바꾼다 |
+| Standard Feed를 Ranked Feed로 바꾸기 | 선언에 `kind: 'ranked'`와 `rankLimit`을 넣는다. 비어 있던 `rank_limit`은 수집기가 시작할 때 선언 값으로 채운다. 주기는 DB에서 따로 바꾼다 |
 | 지금 바로 다시 수집 | `관리` 화면의 `지금 수집 요청`. 기존 collector가 순서대로 처리한다. 일시정지 중에도 가능하다. 개발용 `--once`는 6-2 참고 |
 | 자동 수집 잠시 쉬기·재개 | `관리` 화면의 `일시정지`·`재개`. 진행 중 수집은 마치며 재개하면 한 번 수집한다. `scheduledExternally`가 선언된 Feed(원티드)는 조회·수동 요청만 지원한다 |
 | Feed 그만 받기 | `feed-definitions.ts`에서 선언을 뺀다. 수집과 화면 표시가 멈추고 데이터는 남는다 |
@@ -357,7 +357,7 @@ Ranked Feed는 순위표로 열리고, 목록에는 속이 빈 NEW 알약이 뜬
 | 망가진 Feed 찾기 | `관리` 화면의 연속 실패 수와 해당 Feed의 수집 이력·오류 상세를 확인한다 |
 
 모든 환경(로컬·운영)에 같이 적용해야 하는 운영 값 변경은 손으로 SQL을 치지 말고 **데이터 마이그레이션**으로 남긴다.
-Stream Feed를 Ranked Feed로 바꾸면서 주기도 바꾸는 경우가 여기에 해당한다(`apps/backend/drizzle/0002_ranked_feed_interval.sql` 참고).
+Standard Feed를 Ranked Feed로 바꾸면서 주기도 바꾸는 경우가 여기에 해당한다(`apps/backend/drizzle/0002_ranked_feed_interval.sql` 참고).
 
 1. `apps/backend`에서 `npx drizzle-kit generate --custom --name <무엇을 바꾸는지>`로 빈 마이그레이션을 만든다.
 2. `update` 문을 쓰되, **이전 값일 때만** 바꾸는 조건을 붙인다(`… and interval_minutes = 60`). 운영 중에 따로 정한 값을 덮어쓰지 않기 위해서다(ADR-0004).
@@ -388,7 +388,7 @@ Stream Feed를 Ranked Feed로 바꾸면서 주기도 바꾸는 경우가 여기�
 | `Handler가 0건을 돌려줬습니다` | 정보원 구조가 바뀌어 파싱이 빈 목록을 냈을 가능성이 크다. 응답을 직접 받아 보고 Handler를 고친다. 원래 새 글이 드문 Feed면 `allowEmpty: true` |
 | `FetchError … 404` / `403` | 주소가 바뀌었거나 봇을 막는다. 4xx는 재시도하지 않는다. 주소를 확인하거나 요청 헤더를 넘긴다(`httpClient(url, { headers })`) |
 | 같은 글이 계속 새 Entry로 들어온다 | `externalId`가 매번 바뀌거나 비어 있고 URL에 매번 다른 값이 붙는다. 안정적인 ID를 `externalId`로 넣는다 |
-| 화면에서 순서가 이상하다 | Stream Feed의 정렬은 처음 수집한 순서다. 한 번에 들어온 항목끼리는 `publishedAt`순이다. `publishedAt`이 빠졌는지 확인한다. Ranked Feed는 Handler가 돌려준 순서가 순위다 |
+| 화면에서 순서가 이상하다 | Standard Feed의 정렬은 처음 수집한 순서다. 한 번에 들어온 항목끼리는 `publishedAt`순이다. `publishedAt`이 빠졌는지 확인한다. Ranked Feed는 Handler가 돌려준 순서가 순위다 |
 | 선언했는데 목록에 안 보인다 | collector가 재시작되지 않아 DB에 안 들어갔다. `docker compose … restart collector` 또는 `--once`를 한 번 실행한다 |
 
 ## 체크리스트

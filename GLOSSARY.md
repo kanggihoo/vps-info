@@ -8,7 +8,7 @@ Trendboda는 여러 외부 정보원에서 링크와 메타데이터를 주기�
 **Feed**:
 한 정보원에서 주기적으로 수집하는 항목 목록 하나. 수집의 단위이자 화면에서 사용자가 고르는 대상이다.
 한 사이트가 여러 Feed를 가질 수 있다(Hacker News의 best와 show, Trendshift의 기간·언어별 순위, YouTube 관심 채널 각각).
-주제로 분류하지 않는다. 종류는 Stream Feed와 Ranked Feed 둘뿐이다.
+주제로 분류하지 않는다. 종류는 Standard Feed와 Ranked Feed 둘뿐이다.
 RSS 제공 여부와 무관하다 — 어떻게 가져오는지는 Feed의 성질이 아니다.
 _Avoid_: Source, Channel, Provider, Subscription
 
@@ -21,7 +21,7 @@ _Avoid_: Site, Source, Category
 
 **Feed View**:
 Feed를 읽는 방식에 따라 화면에서 나눈 갈래. 읽을거리(이어 읽는 글), 순위(비교하는 Ranked Feed), 모집(마감이 있는 채용 공고와 공모전) 셋이며, 모든 Feed는 하나에만 속한다.
-Feed의 종류(Stream, Ranked)와 다르다. 사람인은 Stream Feed이면서 모집에 속한다. 주제로 나눈 것도 아니다.
+Feed의 종류(Standard, Ranked)와 다르다. 사람인은 Standard Feed이면서 모집에 속한다. 주제로 나눈 것도 아니다.
 Bookmark는 여러 Feed View의 Entry를 모아 보는 화면이지 Feed View가 아니다.
 _Avoid_: Feed Type, Category, Section, Tab
 
@@ -29,8 +29,8 @@ _Avoid_: Feed Type, Category, Section, Tab
 화면에서 개별 Feed와 Feed Group의 줄을 배치하는 순서. 같은 Feed View 안에서 정하며, Feed Group은 한 줄로 움직이고 모든 기기에서 같은 순서를 쓴다.
 _Avoid_: Rank, Feed Rank, Sidebar Order
 
-**Stream Feed**:
-새 Entry가 나타난 순서대로 쌓아 읽는 Feed. RSS처럼 새 글이 계속 올라오는 정보원이 여기에 해당한다.
+**Standard Feed**:
+처음 발견한 Entry를 차례대로 쌓는 기본 Feed. RSS로 가져오는 GeekNews와 API로 가져오는 원티드가 모두 여기에 해당한다.
 _Avoid_: Timeline, Chronological Feed
 
 **Ranked Feed**:
@@ -74,14 +74,14 @@ _Avoid_: Collector, Adapter, Parser, Scraper
 _Avoid_: GUID, Hash, Unique Key
 
 **First Seen**:
-Entry를 처음 수집한 시각. Stream Feed에서 Entry의 정렬 축이자 Read Cursor의 기준 축이다.
+Entry를 처음 수집한 시각. Standard Feed에서 Entry의 정렬 축이자 Read Cursor의 기준 축이다.
 정보원이 주는 게시 시각은 표시용 메타데이터일 뿐 순서를 정하지 않는다.
 오래전에 게시된 글이 오늘 Feed에 새로 나타나면 그 글은 오늘의 새 Entry다.
 예외로, Feed가 게시일 하한을 선언했다면 그보다 먼저 게시된 항목은 Entry가 되지 않는다(과거 글 전체를 한꺼번에 주는 정보원용).
 _Avoid_: Created At, Collected At
 
 **Read Cursor**:
-Stream Feed마다 "여기까지 훑었다"를 나타내는 지점. 이보다 새로운 Entry가 안 읽음이다.
+Standard Feed마다 "여기까지 훑었다"를 나타내는 지점. 이보다 새로운 Entry가 안 읽음이다.
 최신 쪽으로만 이동하며, 제목만 보고 넘긴 Entry도 지나간 이상 훑은 것으로 친다.
 Entry가 지나갔다는 것은 스크롤되어 화면 위쪽 밖으로 나갔다는 뜻이다. 화면에 보이기만 한 Entry는 아직 지나가지 않았다. 사용자가 `모두 읽음`을 누르면 최신 Entry까지 지나간 것으로 친다.
 연 Entry(Opened At이 있는 Entry)가 있으면 그 Entry와 그보다 오래된 Entry도 지나간 것으로 친다 — 아래 Entry를 열었다면 위 Entry는 이미 훑었다.

@@ -11,7 +11,7 @@ async function loadDeclaredOrder(): Promise<FeedNavigationOrder> {
   const rows = await database.select({ id: feed.id }).from(feed);
   const registeredIds = new Set(rows.map((row) => row.id));
   const groupIds = new Set(feedGroupDefinitions.map((group) => group.id));
-  const order: FeedNavigationOrder = { stream: [], ranked: [] };
+  const order: FeedNavigationOrder = { standard: [], ranked: [] };
   for (const definition of feedDefinitions) {
     if (!registeredIds.has(definition.id)) continue;
     const item: FeedNavigationItem = definition.group && groupIds.has(definition.group.id)
@@ -43,9 +43,9 @@ function reconcileItems(saved: FeedNavigationItem[], declared: FeedNavigationIte
 export async function registerFeedNavigationRoutes(server: FastifyInstance): Promise<void> {
   server.get('/api/feed-navigation-order', async (): Promise<FeedNavigationOrder> => {
     const declared = await loadDeclaredOrder();
-    const [saved] = await database.select({ stream: feedNavigationOrder.streamOrder, ranked: feedNavigationOrder.rankedOrder })
+    const [saved] = await database.select({ standard: feedNavigationOrder.standardOrder, ranked: feedNavigationOrder.rankedOrder })
       .from(feedNavigationOrder).where(eq(feedNavigationOrder.id, 1));
-    return saved ? { stream: reconcileItems(saved.stream, declared.stream), ranked: reconcileItems(saved.ranked, declared.ranked) } : declared;
+    return saved ? { standard: reconcileItems(saved.standard, declared.standard), ranked: reconcileItems(saved.ranked, declared.ranked) } : declared;
   });
 
   const itemsSchema = {
@@ -55,17 +55,17 @@ export async function registerFeedNavigationRoutes(server: FastifyInstance): Pro
     } },
   } as const;
   server.put<{ Body: FeedNavigationOrder }>('/api/feed-navigation-order', {
-    schema: { body: { type: 'object', additionalProperties: false, required: ['stream', 'ranked'], properties: { stream: itemsSchema, ranked: itemsSchema } } },
+    schema: { body: { type: 'object', additionalProperties: false, required: ['standard', 'ranked'], properties: { standard: itemsSchema, ranked: itemsSchema } } },
   }, async (request, reply): Promise<FeedNavigationOrder> => {
     const declared = await loadDeclaredOrder();
-    for (const kind of ['stream', 'ranked'] as const) {
+    for (const kind of ['standard', 'ranked'] as const) {
       const expected = new Set(declared[kind].map(itemKey));
       const received = request.body[kind].map(itemKey);
       if (received.length !== expected.size || new Set(received).size !== received.length || received.some((key) => !expected.has(key))) {
         return reply.code(409).send({ message: 'Feed 목록이 바뀌었거나 순서가 유효하지 않습니다. 목록을 다시 불러오세요.' });
       }
     }
-    const values = { id: 1, streamOrder: request.body.stream, rankedOrder: request.body.ranked, updatedAt: new Date() };
+    const values = { id: 1, standardOrder: request.body.standard, rankedOrder: request.body.ranked, updatedAt: new Date() };
     await database.insert(feedNavigationOrder).values(values).onConflictDoUpdate({ target: feedNavigationOrder.id, set: values });
     return request.body;
   });

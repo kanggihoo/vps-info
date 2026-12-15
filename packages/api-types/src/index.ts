@@ -3,14 +3,14 @@
  * 날짜는 JSON으로 오가므로 ISO 8601 문자열이다.
  */
 
-/** Feed 종류(ADR-0009). Stream Feed는 시간순 타임라인, Ranked Feed는 순위표로 본다. */
-export type FeedKind = 'stream' | 'ranked';
+/** Feed 종류(ADR-0009). Standard Feed는 시간순 타임라인, Ranked Feed는 순위표로 본다. */
+export type FeedKind = 'standard' | 'ranked';
 
 /** Feed Navigation Order의 한 줄. Feed Group은 통째로 배치한다(ADR-0016). */
 export type FeedNavigationItem = { kind: 'feed' | 'group'; id: string };
 
 /** 조회·수정 API가 공유하는 개인용 공통 순서(ADR-0016). 배열 순서가 화면 순서다. */
-export type FeedNavigationOrder = { stream: FeedNavigationItem[]; ranked: FeedNavigationItem[] };
+export type FeedNavigationOrder = { standard: FeedNavigationItem[]; ranked: FeedNavigationItem[] };
 
 /** Feed Group의 축 하나(기간, 언어, 구역). `values`의 순서가 화면의 탭·선택지 순서다(ADR-0010). */
 export type FeedGroupAxis = {
@@ -47,7 +47,7 @@ export type FeedSummary = {
   group: FeedGroupMembership | null;
   /** Read Cursor보다 새로운 Entry 수. Ranked Feed는 Read Cursor가 없어서 항상 0이다. */
   unreadCount: number;
-  /** 마지막으로 본 순위표 뒤에 새로 들어온 Entry 수. 순위표를 보면 0이 된다. 한 번도 보지 않은 순위표와 Stream Feed는 0이다(ADR-0022). */
+  /** 마지막으로 본 순위표 뒤에 새로 들어온 Entry 수. 순위표를 보면 0이 된다. 한 번도 보지 않은 순위표와 Standard Feed는 0이다(ADR-0022). */
   rankSnapshotNewCount: number;
   /** Read Cursor. 마지막으로 지나간 Entry의 id. 한 번도 읽지 않았으면 `null`. */
   readCursorEntryId: number | null;

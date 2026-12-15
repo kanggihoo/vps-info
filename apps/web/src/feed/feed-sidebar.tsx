@@ -126,7 +126,7 @@ export function FeedSidebar({ sections, views, activeTab, bookmarkCounts, feedLi
               )}
               <SortableRows key={`${activeTab}:${Boolean(feedList)}`} rows={rows} selectedFeedId={selectedFeedId} enabled={canSort} onFollow={followLink}
                 onMove={(movedRows) => {
-                  const order: FeedNavigationOrder = { stream: [], ranked: [] };
+                  const order: FeedNavigationOrder = { standard: [], ranked: [] };
                   const movedKeys = new Set(movedRows.map(sidebarRowKey));
                   for (const section of sections) order[section.kind] = section.rows.some((row) => movedKeys.has(sidebarRowKey(row))) ? mergeViewOrder(section.rows, movedRows) : section.rows.map(sidebarRowItem);
                   onSaveOrder(order);
