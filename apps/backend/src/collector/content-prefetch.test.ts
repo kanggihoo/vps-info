@@ -7,9 +7,11 @@ import { request } from 'undici';
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 import type { AdminOverview, EntryView } from '@trendboda/api-types';
 import { connectionPool, database } from '../db/database-client.ts';
-import { contentDomainCircuit as circuit, entry, entryContent, feed } from '../db/schema.ts';
+import { collectionError, contentDomainCircuit as circuit, entry, entryContent, feed, fetchAttempt } from '../db/schema.ts';
 import { buildServer } from '../server/build-server.ts';
 import { resetDatabase } from '../test-support/reset-database.ts';
+import { markInterruptedAttemptsFailed, runFetchAttempt } from './fetch-attempt.ts';
+import { findFeedDefinition } from '../feed-definitions.ts';
 import { runCollector } from './collector-runner.ts';
 import { runContentPrefetchTurn } from './content-prefetch.ts';
 
@@ -256,4 +258,30 @@ it('복구 확인 중 같은 호스트의 HTML만 받고 바이너리에서 503�
   expect((await readOverview()).contentDomainCircuits).toMatchObject([{
     domain: 'higgsfield.ai', state: 'open', consecutiveFailures: 2, openedUntil: new Date(time + 3_600_000).toISOString(),
   }]);
+});
+
+it('수집 실패와 재시작 중단을 시도마다 한 번 기록하고 다음 성공 후에도 보존한다', async () => {
+  const definition = findFeedDefinition('geeknews')!;
+  await runFetchAttempt(definition, async () => { throw new Error('HTTP 503'); });
+  await database.insert(fetchAttempt).values({ feedId: 'geeknews', status: 'running' });
+  await markInterruptedAttemptsFailed();
+  await markInterruptedAttemptsFailed();
+  await runFetchAttempt(definition, async () => [{ title: '복구', url: 'https://example.org/ok', raw: {} }]);
+  const rows = await database.select({ message: collectionError.message, attempt: collectionError.attemptId, read: collectionError.readAt })
+    .from(collectionError).orderBy(collectionError.id);
+  expect(rows).toEqual([
+    { message: 'Error: HTTP 503', attempt: 2, read: null },
+    { message: '수집기가 시도 도중에 종료됐습니다', attempt: 3, read: null },
+  ]);
+});
+
+it('원문을 재시도해 성공해도 최초 오류와 실제 실패한 호스트를 보존한다', async () => {
+  const now = Date.now();
+  vi.mocked(request).mockResolvedValueOnce(respond(302, { location: 'https://other.example/post' }))
+    .mockResolvedValueOnce(respond(503));
+  await runContentPrefetchTurn({ now: () => new Date(now) });
+  await runContentPrefetchTurn({ now: () => new Date(now + 360_000), fetchOriginalPage: async (url) => makeArticle(url) });
+  expect((await server.inject('/api/entries/4')).json<EntryView>().contentStatus).toBe('ready');
+  expect(await database.select({ feedId: collectionError.feedId, entryId: collectionError.entryId, domain: collectionError.domain })
+    .from(collectionError)).toEqual([{ feedId: 'geeknews', entryId: 4, domain: 'other.example' }]);
 });

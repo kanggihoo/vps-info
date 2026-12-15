@@ -242,3 +242,19 @@ export const contentDomainCircuit = pgTable('content_domain_circuit', {
 }, (table) => [
   check('content_domain_circuit_state_check', sql`${table.state} in ('closed', 'open', 'half_open')`),
 ]);
+
+/** 수집에 실패할 때마다 남기는 알림. 재시도 결과나 읽음 여부와 무관하게 원래 오류를 보존한다(ADR-0017). */
+export const collectionError = pgTable('collection_error', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+  feedId: text('feed_id').notNull().references(() => feed.id, { onDelete: 'cascade' }),
+  attemptId: bigint('attempt_id', { mode: 'number' }).unique().references(() => fetchAttempt.id, { onDelete: 'cascade' }),
+  entryId: bigint('entry_id', { mode: 'number' }).references(() => entry.id, { onDelete: 'cascade' }),
+  domain: text('domain'),
+  message: text('message').notNull(),
+  occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull().defaultNow(),
+  readAt: timestamp('read_at', { withTimezone: true }),
+}, (table) => [
+  check('collection_error_origin', sql`num_nonnulls(${table.attemptId}, ${table.entryId}) = 1`),
+  index('collection_error_feed_id_index').on(table.feedId, table.id),
+  index('collection_error_unread_index').on(table.feedId, table.id).where(sql`${table.readAt} is null`),
+]);

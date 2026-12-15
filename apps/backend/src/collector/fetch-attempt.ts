@@ -4,7 +4,7 @@
  */
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { database } from '../db/database-client.ts';
-import { entry, feed, fetchAttempt, rankSnapshot } from '../db/schema.ts';
+import { collectionError, entry, feed, fetchAttempt, rankSnapshot } from '../db/schema.ts';
 import type { FeedDefinition } from '../feed-definitions.ts';
 import type { EntryDraft, Handler } from './handlers/define-handler.ts';
 import { handlers } from './handlers/index.ts';
@@ -97,6 +97,9 @@ export async function runFetchAttempt(
         .update(fetchAttempt)
         .set({ status: 'failed', finishedAt: now, errorMessage: String(error) })
         .where(eq(fetchAttempt.id, attempt.id));
+      await transaction.insert(collectionError).values({
+        feedId: definition.id, attemptId: attempt.id, message: String(error), occurredAt: now,
+      });
       await transaction
         .update(feed)
         .set({ consecutiveFailures, nextRunAt: sql`case when ${feed.scheduleRevision} = ${scheduleRevision} then ${computeNextRunAt(consecutiveFailures, current.intervalMinutes, now)}::timestamptz else ${feed.nextRunAt} end` })
@@ -131,8 +134,12 @@ async function insertRankSnapshot(transaction: Transaction, feedId: string, fetc
 
 /** 수집기가 시작할 때 부른다. 이전 프로세스가 도중에 죽어 `running`으로 남은 시도를 실패로 정리한다. */
 export async function markInterruptedAttemptsFailed(): Promise<void> {
-  await database
-    .update(fetchAttempt)
-    .set({ status: 'failed', finishedAt: sql`now()`, errorMessage: '수집기가 시도 도중에 종료됐습니다' })
-    .where(eq(fetchAttempt.status, 'running'));
+  const message = '수집기가 시도 도중에 종료됐습니다';
+  await database.transaction(async (transaction) => {
+    const interrupted = await transaction.update(fetchAttempt)
+      .set({ status: 'failed', finishedAt: sql`now()`, errorMessage: message })
+      .where(eq(fetchAttempt.status, 'running'))
+      .returning({ feedId: fetchAttempt.feedId, attemptId: fetchAttempt.id });
+    if (interrupted.length) await transaction.insert(collectionError).values(interrupted.map((row) => ({ ...row, message })));
+  });
 }

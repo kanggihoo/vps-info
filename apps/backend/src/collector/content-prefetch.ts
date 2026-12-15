@@ -2,7 +2,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { and, desc, eq, exists, gte, inArray, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm';
 import { database } from '../db/database-client.ts';
-import { contentDomainCircuit as circuit, entry, entryContent, feed } from '../db/schema.ts';
+import { collectionError, contentDomainCircuit as circuit, entry, entryContent, feed } from '../db/schema.ts';
 import { feedDefinitions, supportsContentPrefetch } from '../feed-definitions.ts';
 import { fetchOriginalBytes, fetchOriginalPage, ReaderFailure, type OriginalPageFetcher } from '../server/original-page.ts';
 import { readOriginal } from '../server/readable-content.ts';
@@ -125,6 +125,10 @@ async function prefetch(candidate: Candidate, owners: Map<string, number>, fetch
     }
     const updatedAt = now();
     await database.transaction(async (transaction) => {
+      await transaction.insert(collectionError).values({
+        feedId: candidate.feedId, entryId: candidate.id, domain: domain || null,
+        message: error.message, occurredAt: updatedAt,
+      });
       const siteFailure = domain && isSiteFailure(error);
       if (siteFailure) {
         const current = limit ?? { consecutiveFailures: 0, openCount: 0 };
