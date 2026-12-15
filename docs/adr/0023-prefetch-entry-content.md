@@ -2,6 +2,7 @@
 
 - 상태: 수용
 - 결정일: 2026-12-14
+- 운영 기록: [원문 리다이렉트 처리 중 collector 반복 종료와 Reader 502](../incidents/2026-12-14-original-response-abort.md)
 - 관련: [ADR-0004](0004-resident-collector-with-db-schedule.md), [ADR-0011](0011-read-original-on-demand-and-translate-on-request.md), [ADR-0013](0013-wanted-job-detail-from-page-data.md), [ADR-0017](0017-admin-panel-operational-boundary.md), [ADR-0019](0019-store-reader-content-for-fetched-entries.md)
 
 ## 배경
