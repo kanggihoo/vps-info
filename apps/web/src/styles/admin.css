@@ -44,8 +44,21 @@
   background: var(--background); grid-template-rows: auto minmax(0, 1fr) auto;
   box-shadow: none; overflow: hidden;
 }
-.admin-drawer .admin-tab[data-slot=button] { border-radius: 0; padding: 0 2px; min-height: 44px; color: var(--muted-foreground); border-bottom: 2px solid transparent; }
-.admin-drawer .admin-tab[aria-pressed=true] { border-color: var(--brand-ink); color: var(--foreground); }
+/* 선택은 아래 선으로, 키보드 포커스는 버튼 안쪽의 둥근 링으로 구분한다. */
+.admin-drawer .admin-tab[data-slot=button] {
+  position: relative; min-height: 44px; padding: 0 6px; border: 0;
+  color: var(--muted-foreground); background: transparent; transition-property: color;
+}
+.admin-drawer .admin-tab:is([aria-pressed=true], :hover, :focus-visible) { color: var(--foreground); }
+.admin-drawer .admin-tab[aria-pressed=true]::after {
+  content: ""; position: absolute; inset: auto 4px 0; height: 2px; background: var(--brand-ink);
+}
+.admin-drawer .admin-tab[data-slot=button]:focus-visible, .admin-drawer [data-slot=dialog-title]:focus {
+  outline: none;
+}
+.admin-drawer .admin-tab:focus-visible::before {
+  content: ""; position: absolute; inset: 6px 0; border-radius: var(--radius-md); outline: 2px solid var(--ring);
+}
 @media (prefers-reduced-motion: no-preference) {
   .admin-drawer[data-state=open] { animation: admin-enter 210ms cubic-bezier(.22,.7,.24,1); }
   .admin-drawer[data-state=closed] { animation: admin-exit 150ms ease-in forwards; }

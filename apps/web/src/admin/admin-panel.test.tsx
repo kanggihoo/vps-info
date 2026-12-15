@@ -204,6 +204,9 @@ describe('AdminPanel Feed 조치와 이력', () => {
 
     await screen.findByRole('region', { name: 'Hacker News Best 수집 기록' });
     expect(listAdminAttempts).toHaveBeenCalledWith('hn-best', undefined, undefined);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Hacker News Best' }));
+    await userEvent.tab();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '수집 기록' }));
     expect(scrollTo).not.toHaveBeenCalled();
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

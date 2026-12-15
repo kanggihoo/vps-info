@@ -1,5 +1,5 @@
 /** 관리자 화면에서 현재 목록 위치를 유지한 채 Feed 상세를 전환한다. */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Bell, ChevronLeft, ChevronRight, History, Layers, SlidersHorizontal, X } from 'lucide-react';
 import type { AdminFeed } from '@trendboda/api-types';
 import { Button } from '@/components/ui/button';
@@ -27,12 +27,14 @@ type DrawerProps = {
 
 /** 닫힘 애니메이션이 끝나면 목록의 원래 행에 포커스를 돌린다. */
 export function FeedDrawer({ feed, feeds, tab, unread, onSelect, onClose, restoreFocus, refresh }: DrawerProps) {
+  const title = useRef<HTMLHeadingElement>(null);
   const [open, setOpen] = useState(true);
   const index = feeds.findIndex(({ id }) => id === feed.id);
   const previous = feeds[index - 1];
   const next = feeds[index + 1];
   return <Dialog open={open} onOpenChange={setOpen}>
     <DialogContent showCloseButton={false} className="admin-drawer" aria-describedby="admin-description"
+      onOpenAutoFocus={(event) => { event.preventDefault(); title.current?.focus({ preventScroll: true }); }}
       onCloseAutoFocus={(event) => { event.preventDefault(); onClose(); restoreFocus(); }}>
       <header className="border-b px-4 pt-2 sm:px-6 sm:pt-4">
         <div className="flex items-center justify-between gap-2">
@@ -46,7 +48,7 @@ export function FeedDrawer({ feed, feeds, tab, unread, onSelect, onClose, restor
         <div className="mt-4 flex items-center gap-3 sm:mt-6 [&>img]:size-10">
           <FeedMark id={feed.id} title={feed.title} />
           <div>
-            <DialogTitle className="text-app-title">{feed.title}</DialogTitle>
+            <DialogTitle ref={title} tabIndex={-1} className="text-app-title">{feed.title}</DialogTitle>
             <p className="mt-1 font-mono text-caption text-muted-foreground">{feed.id}</p>
           </div>
         </div>
