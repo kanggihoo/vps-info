@@ -127,6 +127,20 @@
       "when": 1797204604382,
       "tag": "0017_content_retry",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797376303654,
+      "tag": "0018_collection_error",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797377155080,
+      "tag": "0019_standard_feed_comments",
+      "breakpoints": true
     }
   ]
 }

@@ -53,7 +53,7 @@ export async function registerFeedRoutes(server: FastifyInstance): Promise<void>
           title: definition.title,
           kind,
           group: definition.group ?? null,
-          // Ranked Feed에는 Read Cursor가 없다(ADR-0009). Stream Feed였던 때의 커서가 남아 있어도 세지 않는다.
+          // Ranked Feed에는 Read Cursor가 없다(ADR-0009). Standard Feed였던 때의 커서가 남아 있어도 세지 않는다.
           unreadCount: kind === 'ranked' ? 0 : row.unreadCount,
           nextRunAt: row.nextRunAt.toISOString(),
         },
@@ -113,7 +113,7 @@ export async function registerFeedRoutes(server: FastifyInstance): Promise<void>
     },
   );
 
-  /** Ranked Feed의 최신 Rank Snapshot을 지난번에 본 것과 비교해 돌려준다(ADR-0022). 선언되지 않았거나 Stream Feed면 404다. */
+  /** Ranked Feed의 최신 Rank Snapshot을 지난번에 본 것과 비교해 돌려준다(ADR-0022). 선언되지 않았거나 Standard Feed면 404다. */
   server.get<{ Params: { feedId: string } }>(
     '/api/feeds/:feedId/rank-snapshot',
     { schema: { params: feedIdParamsSchema } },

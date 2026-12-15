@@ -18,7 +18,7 @@ type Baseline = Snapshot & { viewedAt: Date | null };
 
 /**
  * Feed 목록(`feed` 테이블 조회)의 select에 넣는 하위 쿼리: 마지막으로 본 Snapshot 뒤에 생긴 NEW 수(ADR-0022).
- * 최신 순위표를 이미 봤거나 한 번도 보지 않았으면 0이다. Stream Feed도 본 기록이 없어 0이다.
+ * 최신 순위표를 이미 봤거나 한 번도 보지 않았으면 0이다. Standard Feed도 본 기록이 없어 0이다.
  * `"feed"."id"`를 바깥 쿼리에서 참조하므로 `feed` 테이블을 조회하는 쿼리에서만 쓴다. NEW 조건은 순위표의 `decideMovement`와 같다.
  */
 export const rankSnapshotNewCount = sql<number>`(

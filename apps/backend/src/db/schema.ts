@@ -9,12 +9,12 @@ import { bigint, boolean, check, index, integer, jsonb, pgTable, primaryKey, tex
 /** 개인용 공통 Feed Navigation Order. Group 정의는 코드에 있고 배치만 저장한다(ADR-0016). */
 export const feedNavigationOrder = pgTable('feed_navigation_order', {
   id: integer('id').primaryKey().default(1),
-  streamOrder: jsonb('stream_order').$type<FeedNavigationItem[]>().notNull(),
+  standardOrder: jsonb('stream_order').$type<FeedNavigationItem[]>().notNull(),
   rankedOrder: jsonb('ranked_order').$type<FeedNavigationItem[]>().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   check('feed_navigation_order_singleton', sql`${table.id} = 1`),
-  check('feed_navigation_order_arrays', sql`jsonb_typeof(${table.streamOrder}) = 'array' and jsonb_typeof(${table.rankedOrder}) = 'array'`),
+  check('feed_navigation_order_arrays', sql`jsonb_typeof(${table.standardOrder}) = 'array' and jsonb_typeof(${table.rankedOrder}) = 'array'`),
 ]);
 
 /**
@@ -32,9 +32,9 @@ export const feed = pgTable('feed', {
   nextRunAt: timestamp('next_run_at', { withTimezone: true }).notNull().defaultNow(),
   /** 연속으로 실패한 Fetch Attempt 수. 성공하면 0이 된다(ADR-0005). */
   consecutiveFailures: integer('consecutive_failures').notNull().default(0),
-  /** Read Cursor. 마지막으로 지나간 Entry의 id이며, 이보다 큰 id가 안 읽음이다. Stream Feed만 쓴다. */
+  /** Read Cursor. 마지막으로 지나간 Entry의 id이며, 이보다 큰 id가 안 읽음이다. Standard Feed만 쓴다. */
   readCursorEntryId: bigint('read_cursor_entry_id', { mode: 'number' }),
-  /** Ranked Feed가 한 번에 가져올 순위 수. Stream Feed는 비어 있다. 처음 한 번만 코드 값으로 채운다(ADR-0009). */
+  /** Ranked Feed가 한 번에 가져올 순위 수. Standard Feed는 비어 있다. 처음 한 번만 코드 값으로 채운다(ADR-0009). */
   rankLimit: integer('rank_limit'),
   /** 목록 수집과 독립적으로 최근 Entry의 원문을 미리 수집한다(ADR-0023). */
   prefetchContent: boolean('prefetch_content').notNull().default(false),
@@ -241,4 +241,20 @@ export const contentDomainCircuit = pgTable('content_domain_circuit', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   check('content_domain_circuit_state_check', sql`${table.state} in ('closed', 'open', 'half_open')`),
+]);
+
+/** 수집에 실패할 때마다 남기는 알림. 재시도 결과나 읽음 여부와 무관하게 원래 오류를 보존한다(ADR-0017). */
+export const collectionError = pgTable('collection_error', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+  feedId: text('feed_id').notNull().references(() => feed.id, { onDelete: 'cascade' }),
+  attemptId: bigint('attempt_id', { mode: 'number' }).unique().references(() => fetchAttempt.id, { onDelete: 'cascade' }),
+  entryId: bigint('entry_id', { mode: 'number' }).references(() => entry.id, { onDelete: 'cascade' }),
+  domain: text('domain'),
+  message: text('message').notNull(),
+  occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull().defaultNow(),
+  readAt: timestamp('read_at', { withTimezone: true }),
+}, (table) => [
+  check('collection_error_origin', sql`num_nonnulls(${table.attemptId}, ${table.entryId}) = 1`),
+  index('collection_error_feed_id_index').on(table.feedId, table.id),
+  index('collection_error_unread_index').on(table.feedId, table.id).where(sql`${table.readAt} is null`),
 ]);

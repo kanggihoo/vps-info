@@ -6,10 +6,10 @@ import { ApiError, apiClient } from '@/api-client';
 import { useFeedNavigationOrder } from './use-feed-navigation-order.ts';
 
 const serverOrder: FeedNavigationOrder = {
-  stream: [{ kind: 'feed', id: 'a' }, { kind: 'feed', id: 'b' }],
+  standard: [{ kind: 'feed', id: 'a' }, { kind: 'feed', id: 'b' }],
   ranked: [{ kind: 'group', id: 'trendshift' }],
 };
-const reorderedOrder: FeedNavigationOrder = { ...serverOrder, stream: [{ kind: 'feed', id: 'b' }, { kind: 'feed', id: 'a' }] };
+const reorderedOrder: FeedNavigationOrder = { ...serverOrder, standard: [{ kind: 'feed', id: 'b' }, { kind: 'feed', id: 'a' }] };
 
 /** 테스트가 직접 끝내는 요청. 요청이 진행 중인 동안의 화면 상태를 확인할 때 쓴다. */
 function makeDeferred<Value>() {
@@ -124,7 +124,7 @@ describe('useFeedNavigationOrder 저장', () => {
   });
 
   it('목록이 바뀌어 409로 거절되면 같은 순서를 다시 저장하지 않고 목록을 다시 불러온다', async () => {
-    const latestOrder: FeedNavigationOrder = { stream: [{ kind: 'feed', id: 'c' }], ranked: [] };
+    const latestOrder: FeedNavigationOrder = { standard: [{ kind: 'feed', id: 'c' }], ranked: [] };
     const getFeedNavigationOrder = vi
       .spyOn(apiClient, 'getFeedNavigationOrder')
       .mockResolvedValueOnce(serverOrder)

@@ -5,11 +5,13 @@ import { Readable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { request } from 'undici';
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
-import type { AdminOverview, EntryView } from '@trendboda/api-types';
+import type { AdminErrorPage, AdminAttemptPage, AdminOverview, EntryView } from '@trendboda/api-types';
 import { connectionPool, database } from '../db/database-client.ts';
-import { contentDomainCircuit as circuit, entry, entryContent, feed } from '../db/schema.ts';
+import { collectionError, contentDomainCircuit as circuit, entry, entryContent, feed, fetchAttempt } from '../db/schema.ts';
 import { buildServer } from '../server/build-server.ts';
 import { resetDatabase } from '../test-support/reset-database.ts';
+import { markInterruptedAttemptsFailed, runFetchAttempt } from './fetch-attempt.ts';
+import { findFeedDefinition } from '../feed-definitions.ts';
 import { runCollector } from './collector-runner.ts';
 import { runContentPrefetchTurn } from './content-prefetch.ts';
 
@@ -256,4 +258,70 @@ it('복구 확인 중 같은 호스트의 HTML만 받고 바이너리에서 503�
   expect((await readOverview()).contentDomainCircuits).toMatchObject([{
     domain: 'higgsfield.ai', state: 'open', consecutiveFailures: 2, openedUntil: new Date(time + 3_600_000).toISOString(),
   }]);
+});
+
+it('수집 실패와 재시작 중단을 시도마다 한 번 기록하고 다음 성공 후에도 보존한다', async () => {
+  const definition = findFeedDefinition('geeknews')!;
+  await runFetchAttempt(definition, async () => { throw new Error('HTTP 503'); });
+  await database.insert(fetchAttempt).values({ feedId: 'geeknews', status: 'running' });
+  await markInterruptedAttemptsFailed();
+  await markInterruptedAttemptsFailed();
+  await runFetchAttempt(definition, async () => [{ title: '복구', url: 'https://example.org/ok', raw: {} }]);
+  const rows = await database.select({ message: collectionError.message, attempt: collectionError.attemptId, read: collectionError.readAt })
+    .from(collectionError).orderBy(collectionError.id);
+  expect(rows).toEqual([
+    { message: 'Error: HTTP 503', attempt: 2, read: null },
+    { message: '수집기가 시도 도중에 종료됐습니다', attempt: 3, read: null },
+  ]);
+});
+
+it('원문을 재시도해 성공해도 최초 오류와 실제 실패한 호스트를 보존한다', async () => {
+  const now = Date.now();
+  vi.mocked(request).mockResolvedValueOnce(respond(302, { location: 'https://other.example/post' }))
+    .mockResolvedValueOnce(respond(503));
+  await runContentPrefetchTurn({ now: () => new Date(now) });
+  await runContentPrefetchTurn({ now: () => new Date(now + 360_000), fetchOriginalPage: async (url) => makeArticle(url) });
+  expect((await server.inject('/api/entries/4')).json<EntryView>().contentStatus).toBe('ready');
+  expect(await database.select({ feedId: collectionError.feedId, entryId: collectionError.entryId, domain: collectionError.domain })
+    .from(collectionError)).toEqual([{ feedId: 'geeknews', entryId: 4, domain: 'other.example' }]);
+});
+
+it('본 오류만 읽음 처리하고 같은 Feed의 새 실패와 다른 Feed의 오류를 남긴다', async () => {
+  const fail = async () => { throw new Error('수집 실패'); };
+  const url = '/api/admin/feeds/geeknews';
+  const read = (ids: number[]) => server.inject({ method: 'POST', url: url + '/errors/read', payload: { ids } });
+  await runFetchAttempt(findFeedDefinition('geeknews')!, fail);
+  const first = (await server.inject(url + '/attempts?limit=1')).json<AdminAttemptPage>();
+  expect(first.attempts).toHaveLength(1);
+  expect(first.attempts[0].unreadErrorId).toBe(1);
+  expect(first.nextBefore).toBe(first.attempts[0].id);
+  await runFetchAttempt(findFeedDefinition('geeknews')!, fail);
+  await runFetchAttempt(findFeedDefinition('openai-news')!, fail);
+  await runContentPrefetchTurn({ now: () => new Date(), fetchOriginalPage: async (address) => makeArticle(address, 503) });
+  expect((await readOverview()).unreadErrors).toMatchObject([
+    { feedId: 'geeknews', count: 1, entryId: 4 }, { feedId: 'openai-news', count: 1 }, { feedId: 'geeknews', count: 2, id: 2 },
+  ]);
+  expect((await read([])).statusCode).toBe(400);
+  expect((await read([1, 3])).statusCode).toBe(204);
+  const errors = async () => (await server.inject(url + '/errors')).json<AdminErrorPage>().errors;
+  const rows = await errors();
+  expect(rows.map((row) => row.id)).toEqual([4, 2, 1]);
+  expect(rows[2].readAt).toBeTruthy();
+  expect((await read([1])).statusCode).toBe(204);
+  expect((await errors())[2].readAt).toBe(rows[2].readAt);
+  expect((await readOverview()).unreadErrors.map((row) => row.id)).toEqual([4, 3, 2]);
+  expect((await server.inject(url + '/attempts?status=failed')).json<AdminAttemptPage>().attempts.map((item) => item.unreadErrorId)).toEqual([2, null]);
+  expect((await server.inject('/api/admin/feeds/missing/errors')).statusCode).toBe(404);
+  expect((await server.inject({ method: 'POST', url: url + '/errors/read', headers: { 'sec-fetch-site': 'cross-site' }, payload: { ids: [2] } })).statusCode).toBe(403);
+});
+
+it('오류 20건 뒤에는 커서로 나머지를 조회한다', async () => {
+  await database.insert(collectionError).values(Array.from({ length: 21 }, () => ({ feedId: 'geeknews', entryId: 4, message: '연결 실패' })));
+  const url = '/api/admin/feeds/geeknews/errors';
+  const first = (await server.inject(url)).json<AdminErrorPage>();
+  expect(first.errors).toHaveLength(20);
+  expect(first.nextBefore).toBe(2);
+  const last = (await server.inject(url + '?before=' + first.nextBefore)).json<AdminErrorPage>();
+  expect(last.errors.map((item) => item.id)).toEqual([1]);
+  expect(last.nextBefore).toBeNull();
 });

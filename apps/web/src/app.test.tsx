@@ -78,7 +78,7 @@ const snapshot: RankSnapshotView = {
 function stubApi() {
   vi.spyOn(apiClient, 'listFeeds').mockResolvedValue([feed]);
   vi.spyOn(apiClient, 'listFeedGroups').mockResolvedValue([]);
-  vi.spyOn(apiClient, 'getFeedNavigationOrder').mockResolvedValue({ stream: [], ranked: [{ kind: 'feed', id: feed.id }] });
+  vi.spyOn(apiClient, 'getFeedNavigationOrder').mockResolvedValue({ standard: [], ranked: [{ kind: 'feed', id: feed.id }] });
   vi.spyOn(apiClient, 'listLlmModels').mockResolvedValue({ engines: [] });
   vi.spyOn(apiClient, 'listBookmarks').mockResolvedValue([]);
   vi.spyOn(apiClient, 'recordRankView').mockResolvedValue(undefined);
@@ -327,7 +327,7 @@ describe('App 키보드 단축키', () => {
 });
 
 describe('App Feed View', () => {
-  const streamFeeds = [
+  const standardFeeds = [
     makeFeed({ id: 'geeknews', title: 'GeekNews', unreadCount: 2, latestEntryId: 102 }),
     makeFeed({ id: 'openai-news', title: 'OpenAI News', unreadCount: 3, consecutiveFailures: 1 }),
     makeFeed({ id: 'jumpit-backend', title: '점핏', unreadCount: 4, consecutiveFailures: 2 }),
@@ -337,9 +337,9 @@ describe('App Feed View', () => {
     window.location.hash = '';
     vi.stubGlobal('IntersectionObserver', class { observe = vi.fn(); disconnect = vi.fn(); });
     vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn(); });
-    vi.spyOn(apiClient, 'listFeeds').mockResolvedValue([...trendshiftFeeds, ...streamFeeds]);
+    vi.spyOn(apiClient, 'listFeeds').mockResolvedValue([...trendshiftFeeds, ...standardFeeds]);
     vi.spyOn(apiClient, 'listFeedGroups').mockResolvedValue([trendshiftGroup]);
-    vi.spyOn(apiClient, 'getFeedNavigationOrder').mockResolvedValue({ stream: [], ranked: [] });
+    vi.spyOn(apiClient, 'getFeedNavigationOrder').mockResolvedValue({ standard: [], ranked: [] });
     vi.spyOn(apiClient, 'moveReadCursor').mockResolvedValue({ readCursorEntryId: 101 });
     vi.spyOn(apiClient, 'listEntriesAfter').mockImplementation(async (feedId) => (feedId === 'geeknews' ? [makeEntry(101), makeEntry(102)] : []));
     vi.spyOn(apiClient, 'listBookmarks').mockResolvedValue([{ ...makeEntry(300, { title: '저장한 글', bookmarkedAt: '2026-12-12T00:00:00.000Z' }), feedTitle: 'GeekNews' }]);
@@ -382,7 +382,7 @@ describe('App Feed View', () => {
 
   it('모집 탭에서 달력을 열고 개별 Feed로 이동한 뒤에도 통합 달력으로 돌아온다', async () => {
     stubViewportWidth(true);
-    vi.mocked(apiClient.listFeeds).mockResolvedValue([{ ...streamFeeds[2], latestEntryId: 81 }]);
+    vi.mocked(apiClient.listFeeds).mockResolvedValue([{ ...standardFeeds[2], latestEntryId: 81 }]);
     vi.spyOn(apiClient, 'listEntriesBefore').mockResolvedValue([makeEntry(81, { feedId: 'jumpit-backend' })]);
     window.location.hash = '#/jobs';
     renderApp();
@@ -452,8 +452,8 @@ describe('App Feed View', () => {
   it('저장된 순서대로 줄을 놓고, 손잡이로 옮기면 다른 Feed View까지 전체 순서를 저장하며 보던 화면을 지킨다', async () => {
     stubViewportWidth(true);
     const items = (...ids: string[]) => ids.map((id) => ({ kind: 'feed' as const, id }));
-    vi.spyOn(apiClient, 'listFeeds').mockResolvedValue([...trendshiftFeeds, ...streamFeeds, makeFeed({ id: 'anthropic-news', title: 'Anthropic News' })]);
-    vi.spyOn(apiClient, 'getFeedNavigationOrder').mockResolvedValue({ stream: items('geeknews', 'jumpit-backend', 'anthropic-news', 'openai-news'), ranked: [{ kind: 'group', id: 'trendshift' }] });
+    vi.spyOn(apiClient, 'listFeeds').mockResolvedValue([...trendshiftFeeds, ...standardFeeds, makeFeed({ id: 'anthropic-news', title: 'Anthropic News' })]);
+    vi.spyOn(apiClient, 'getFeedNavigationOrder').mockResolvedValue({ standard: items('geeknews', 'jumpit-backend', 'anthropic-news', 'openai-news'), ranked: [{ kind: 'group', id: 'trendshift' }] });
     const saveOrder = vi.spyOn(apiClient, 'saveFeedNavigationOrder').mockImplementation(async (order) => order);
     // 정렬 라이브러리는 줄의 위치로 옮길 자리를 정한다. jsdom에는 레이아웃이 없으므로 줄마다 40px씩 쌓는다.
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
@@ -474,7 +474,7 @@ describe('App Feed View', () => {
     await screen.findByText(/^GeekNews을 OpenAI News 위치로/);
     await userEvent.keyboard(' ');
 
-    await waitFor(() => expect(saveOrder).toHaveBeenCalledExactlyOnceWith({ stream: items('anthropic-news', 'jumpit-backend', 'openai-news', 'geeknews'), ranked: [{ kind: 'group', id: 'trendshift' }] }));
+    await waitFor(() => expect(saveOrder).toHaveBeenCalledExactlyOnceWith({ standard: items('anthropic-news', 'jumpit-backend', 'openai-news', 'geeknews'), ranked: [{ kind: 'group', id: 'trendshift' }] }));
     expect(readRows()).toEqual(['feed:anthropic-news', 'feed:openai-news', 'feed:geeknews']);
     expect(window.location.hash).toBe('#/feeds/geeknews');
   });

@@ -25,7 +25,7 @@ export function feedViewOf(feed: Pick<FeedSummary, 'id' | 'kind' | 'group'>): Fe
 /** Feed id로 Feed View를 찾는다. 선언에서 빠진 Feed는 종류를 알 수 없어 카드 종류만 보고, 모집이 아니면 읽을거리로 묶는다. */
 export function feedViewOfId(feedId: string, feeds: FeedSummary[]): FeedView {
   const feed = feeds.find((candidate) => candidate.id === feedId);
-  return feedViewOf(feed ?? { id: feedId, kind: 'stream', group: null });
+  return feedViewOf(feed ?? { id: feedId, kind: 'standard', group: null });
 }
 
 /** 사이드바 한 줄의 Feed View. 한 Feed Group의 Feed는 같은 Feed View에 속한다. */
@@ -35,9 +35,9 @@ export function rowFeedView(row: SidebarRow): FeedView {
 
 /**
  * 한 Feed View의 줄만 새 순서로 바꾼 전체 배열을 만든다. 다른 Feed View의 줄은 자리를 지킨다.
- * 읽을거리와 모집이 같은 `stream` 배열에 저장되기 때문이다(ADR-0016, ADR-0021).
+ * 읽을거리와 모집이 같은 `standard` 배열에 저장되기 때문이다(ADR-0016, ADR-0021).
  *
- * @param rows - 지금 순서의 같은 종류(Stream 또는 Ranked) 줄 전부
+ * @param rows - 지금 순서의 같은 종류(Standard 또는 Ranked) 줄 전부
  * @param movedRows - 순서를 바꾼 한 Feed View의 줄 전부
  */
 export function mergeViewOrder(rows: SidebarRow[], movedRows: SidebarRow[]): FeedNavigationItem[] {

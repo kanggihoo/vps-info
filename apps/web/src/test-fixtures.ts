@@ -4,7 +4,7 @@ import type { EntryView, FeedGroupView, FeedSummary, RankedEntryView, RankSnapsh
 export function makeFeed(overrides: Partial<FeedSummary> & Pick<FeedSummary, 'id'>): FeedSummary {
   return {
     title: overrides.id,
-    kind: 'stream',
+    kind: 'standard',
     group: null,
     unreadCount: 0,
     rankSnapshotNewCount: 0,

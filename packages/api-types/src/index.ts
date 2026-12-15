@@ -3,14 +3,14 @@
  * 날짜는 JSON으로 오가므로 ISO 8601 문자열이다.
  */
 
-/** Feed 종류(ADR-0009). Stream Feed는 시간순 타임라인, Ranked Feed는 순위표로 본다. */
-export type FeedKind = 'stream' | 'ranked';
+/** Feed 종류(ADR-0009). Standard Feed는 시간순 타임라인, Ranked Feed는 순위표로 본다. */
+export type FeedKind = 'standard' | 'ranked';
 
 /** Feed Navigation Order의 한 줄. Feed Group은 통째로 배치한다(ADR-0016). */
 export type FeedNavigationItem = { kind: 'feed' | 'group'; id: string };
 
 /** 조회·수정 API가 공유하는 개인용 공통 순서(ADR-0016). 배열 순서가 화면 순서다. */
-export type FeedNavigationOrder = { stream: FeedNavigationItem[]; ranked: FeedNavigationItem[] };
+export type FeedNavigationOrder = { standard: FeedNavigationItem[]; ranked: FeedNavigationItem[] };
 
 /** Feed Group의 축 하나(기간, 언어, 구역). `values`의 순서가 화면의 탭·선택지 순서다(ADR-0010). */
 export type FeedGroupAxis = {
@@ -47,7 +47,7 @@ export type FeedSummary = {
   group: FeedGroupMembership | null;
   /** Read Cursor보다 새로운 Entry 수. Ranked Feed는 Read Cursor가 없어서 항상 0이다. */
   unreadCount: number;
-  /** 마지막으로 본 순위표 뒤에 새로 들어온 Entry 수. 순위표를 보면 0이 된다. 한 번도 보지 않은 순위표와 Stream Feed는 0이다(ADR-0022). */
+  /** 마지막으로 본 순위표 뒤에 새로 들어온 Entry 수. 순위표를 보면 0이 된다. 한 번도 보지 않은 순위표와 Standard Feed는 0이다(ADR-0022). */
   rankSnapshotNewCount: number;
   /** Read Cursor. 마지막으로 지나간 Entry의 id. 한 번도 읽지 않았으면 `null`. */
   readCursorEntryId: number | null;
@@ -253,6 +253,8 @@ export type RecordRankViewRequest = {
 
 /** 관리자 화면에 보내는 수집 시도. raw나 Entry 본문은 포함하지 않는다(ADR-0017). */
 export type AdminFetchAttempt = {
+  /** 이 실패와 연결된 미확인 오류. */
+  unreadErrorId?: number | null;
   id: number;
   feedId: string;
   status: 'running' | 'success' | 'failed';
@@ -267,6 +269,7 @@ export type AdminFeed = {
   id: string;
   title: string;
   kind: FeedKind;
+  rss: boolean;
   /** 수집을 VPS가 아니라 외부(맥)가 깨우는 Feed. 주기 편집과 일시정지를 제공하지 않는다. */
   scheduledExternally: boolean;
   prefetchContent: boolean;
@@ -299,8 +302,24 @@ export type AdminContentDomainCircuit = {
   updatedAt: string;
 };
 
-/** 관리자 화면의 10초 갱신 데이터. 외부 연동 조회는 별도로 수행한다. */
-export type AdminOverview = { feeds: AdminFeed[]; collector: CollectorStatus; contentDomainCircuits: AdminContentDomainCircuit[] };
+/** 수집 시도 또는 원문 저장에서 발생한 오류 한 건. */
+export type AdminCollectionError = {
+  id: number;
+  feedId: string;
+  attemptId: number | null;
+  entryId: number | null;
+  domain: string | null;
+  message: string;
+  occurredAt: string;
+  readAt: string | null;
+};
+
+/** 미확인 오류를 Feed와 오류 종류별로 집계하고 가장 최근 사례를 보낸다. */
+export type AdminErrorSummary = AdminCollectionError & { count: number };
+export type AdminErrorPage = { errors: AdminCollectionError[]; nextBefore: number | null };
+
+/** 관리자 화면 진입·복귀·새로고침·변경 직후의 상태. */
+export type AdminOverview = { unreadErrors: AdminErrorSummary[]; feeds: AdminFeed[]; collector: CollectorStatus; contentDomainCircuits: AdminContentDomainCircuit[] };
 
 /** 한 Feed의 이력 페이지. nextBefore가 있으면 그 id 이전을 요청한다. */
 export type AdminAttemptPage = { attempts: AdminFetchAttempt[]; nextBefore: number | null };

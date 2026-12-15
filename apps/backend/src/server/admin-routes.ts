@@ -1,11 +1,12 @@
 /** Feed 운영·수집기 응답·외부 사용량 조회 API. 실제 수집은 기존 collector에 요청한다(ADR-0017). */
-import { and, desc, eq, gt, lt, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { AdminAttemptPage, AdminFetchAttempt, AdminOverview, DeepLUsageView, UpdateAdminFeedRequest } from '@trendboda/api-types';
 import { computeNextRunAt } from '../collector/next-run-time.ts';
 import { database } from '../db/database-client.ts';
-import { collectorHeartbeat, contentDomainCircuit as circuit, feed, fetchAttempt } from '../db/schema.ts';
+import { collectionError, collectorHeartbeat, contentDomainCircuit as circuit, feed, fetchAttempt } from '../db/schema.ts';
 import { feedDefinitions, feedKind, findFeedDefinition, supportsContentPrefetch } from '../feed-definitions.ts';
+import { loadUnreadErrors, registerAdminErrorRoutes } from './admin-errors.ts';
 import { describeCollectorStatus } from './collector-status.ts';
 import { fetchDeepLUsage } from './deepl-usage.ts';
 
@@ -38,6 +39,8 @@ export async function registerAdminRoutes(server: FastifyInstance, options: Admi
     }
   });
 
+  registerAdminErrorRoutes(server);
+
   server.get('/api/admin/overview', async (): Promise<AdminOverview> => {
     const rows = await database.select({ id: feed.id, intervalMinutes: feed.intervalMinutes, nextRunAt: feed.nextRunAt,
       prefetchContent: feed.prefetchContent, paused: feed.paused, manualRequestedAt: feed.manualRequestedAt, consecutiveFailures: feed.consecutiveFailures }).from(feed);
@@ -57,13 +60,14 @@ export async function registerAdminRoutes(server: FastifyInstance, options: Admi
     const latestById = new Map(latest.map((row) => [row.feedId, toAttempt(row)]));
     const successesById = new Map(successes.map((row) => [row.feedId, row.lastSuccessAt ? new Date(row.lastSuccessAt).toISOString() : null]));
     return {
+      unreadErrors: await loadUnreadErrors(),
       contentDomainCircuits: circuits.map(({ nextAllowedAt, ...row }) => ({ ...row,
         openedUntil: (row.openedUntil ?? nextAllowedAt)?.toISOString() ?? null,
         updatedAt: row.updatedAt.toISOString() })),
       collector: describeCollectorStatus(heartbeat, running?.feedId ?? null),
       feeds: feedDefinitions.flatMap((definition) => {
         const row = rowsById.get(definition.id);
-        return row ? [{ ...row, title: definition.title, kind: feedKind(definition), scheduledExternally: definition.scheduledExternally === true,
+        return row ? [{ ...row, title: definition.title, rss: definition.handler === 'rss', kind: feedKind(definition), scheduledExternally: definition.scheduledExternally === true,
           prefetchContentSupported: supportsContentPrefetch(definition),
           nextRunAt: row.nextRunAt.toISOString(), manualRequestedAt: row.manualRequestedAt?.toISOString() ?? null,
           latestAttempt: latestById.get(row.id) ?? null, lastSuccessAt: successesById.get(row.id) ?? null }] : [];
@@ -117,18 +121,20 @@ export async function registerAdminRoutes(server: FastifyInstance, options: Admi
     return reply.code(202).send({ message: '수집을 요청했습니다.' });
   });
 
-  server.get<{ Params: { feedId: string }; Querystring: { before?: number; status?: 'success' | 'failed' } }>('/api/admin/feeds/:feedId/attempts', {
+  server.get<{ Params: { feedId: string }; Querystring: { limit?: number; before?: number; status?: 'success' | 'failed' } }>('/api/admin/feeds/:feedId/attempts', {
     schema: { params: feedParamsSchema, querystring: { type: 'object', properties: {
-      before: { type: 'integer', minimum: 1 }, status: { enum: ['success', 'failed'] },
+      limit: { type: 'integer', minimum: 1, maximum: 50 }, before: { type: 'integer', minimum: 1 }, status: { enum: ['success', 'failed'] },
     } } },
   }, async (request, reply): Promise<AdminAttemptPage> => {
     if (!findFeedDefinition(request.params.feedId)) return reply.code(404).send({ message: '없는 Feed입니다.' });
-    const { before, status } = request.query;
-    const rows = await database.select(attemptColumns).from(fetchAttempt).where(and(eq(fetchAttempt.feedId, request.params.feedId),
+    const { before, status, limit = 50 } = request.query;
+    const rows = await database.select({ ...attemptColumns, unreadErrorId: collectionError.id }).from(fetchAttempt)
+      .leftJoin(collectionError, and(eq(fetchAttempt.id, collectionError.attemptId), isNull(collectionError.readAt)))
+      .where(and(eq(fetchAttempt.feedId, request.params.feedId),
       before === undefined ? undefined : lt(fetchAttempt.id, before), status === undefined ? undefined : eq(fetchAttempt.status, status)))
-      .orderBy(desc(fetchAttempt.id)).limit(51);
-    const page = rows.slice(0, 50);
-    return { attempts: page.map(toAttempt), nextBefore: rows.length > 50 ? page.at(-1)!.id : null };
+      .orderBy(desc(fetchAttempt.id)).limit(limit + 1);
+    const page = rows.slice(0, limit);
+    return { attempts: page.map(toAttempt), nextBefore: rows.length > limit ? page.at(-1)!.id : null };
   });
 
   server.get('/api/admin/deepl/usage', async (_request, reply): Promise<DeepLUsageView> => {

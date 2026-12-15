@@ -3,7 +3,7 @@
 지금 수집하는 Feed 목록을 사람이 읽기 좋게 정리한 문서다. 실제 선언은 [`apps/backend/src/feed-definitions.ts`](../apps/backend/src/feed-definitions.ts)에 있다.
 Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이 고친다.
 
-- **종류**: Stream은 새 Entry를 쌓아 시간순으로 읽고, Ranked는 수집할 때마다 순위표(Rank Snapshot)를 남겨 직전 수집과 비교한 순위 변동으로 본다(ADR-0009).
+- **종류**: Standard은 새 Entry를 쌓아 시간순으로 읽고, Ranked는 수집할 때마다 순위표(Rank Snapshot)를 남겨 직전 수집과 비교한 순위 변동으로 본다(ADR-0009).
 - **주기**와 Ranked Feed의 **순위 수**는 처음 등록할 때의 값이다. 운영 중에 DB에서 바꿨다면 DB 값이 우선한다
   ([지침서 7장](./guides/adding-a-feed.md) 참고).
 - **본문 미리 수집**은 처음 등록할 때 GeekNews, OpenAI News, Claude 변경 로그, claude.dev 블로그, Higgsfield 블로그에서만 켜 둔다.
@@ -13,7 +13,7 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - **첫 수집**은 로컬에서 처음 수집했을 때(2026-09-28, Trendshift는 2026-09-29) 저장된 건수다. HN은 그 전부터 수집하던 것이라 비워 둔다.
 - **Feed Group**: 한 정보원의 여러 Feed는 화면 왼쪽에서 한 줄로 묶이고, 가운데 위쪽 탭·드롭다운으로 고른다(ADR-0010).
   지금 Group은 Hacker News(Best·Show), Trendshift(기간 × 언어 9개), HelloGitHub 순위(기간 × 언어 8개), 원티드(직무군 6개) 넷이다.
-- **Feed View**: 화면은 Ranked Feed를 순위로, 채용 공고·공모전을 모집으로, 나머지 Stream Feed를 읽을거리로 나눈다(ADR-0021). 순위 변동은 사용자가 지난번에 본 순위표와 비교한다(ADR-0022).
+- **Feed View**: 화면은 Ranked Feed를 순위로, 채용 공고·공모전을 모집으로, 나머지 Standard Feed를 읽을거리로 나눈다(ADR-0021). 순위 변동은 사용자가 지난번에 본 순위표와 비교한다(ADR-0022).
 
 ## 한눈에 보기
 
@@ -21,12 +21,12 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 |---|---|---|---|---|---|
 | Hacker News Best | HN 추천 상위 글 100개 | Ranked | 공식 API | 6시간 | – |
 | Show HN | HN에 직접 만든 것을 소개하는 글 60개 | Ranked | 공식 API | 6시간 | – |
-| GeekNews | 한국어 개발·기술 뉴스 | Stream | 공식 RSS | 1시간 | 50 |
+| GeekNews | 한국어 개발·기술 뉴스 | Standard | 공식 RSS | 1시간 | 50 |
 | Product Hunt 인기 (주간·월간·연간) | 이번 주·달·해에 Featured에 오른 제품의 추천수 상위 30개 | Ranked | 공식 GraphQL API | 6시간·12시간·1일 | 30씩 |
-| OpenAI News | OpenAI 공지·연구·사례 | Stream | 공식 RSS | 6시간 | 1230 |
-| OpenRouter 새 모델 | OpenRouter에 추가된 LLM 모델 | Stream | 공개 API | 6시간 | 458 |
-| Hugging Face 주간 인기 논문 | 지난주 추천수 상위 AI 논문 30편 | Stream | 공개 API | 12시간 | 30 |
-| HelloGitHub | 사람이 골라 소개하는 오픈소스 저장소 | Stream | 공개 API | 1일 | 20 |
+| OpenAI News | OpenAI 공지·연구·사례 | Standard | 공식 RSS | 6시간 | 1230 |
+| OpenRouter 새 모델 | OpenRouter에 추가된 LLM 모델 | Standard | 공개 API | 6시간 | 458 |
+| Hugging Face 주간 인기 논문 | 지난주 추천수 상위 AI 논문 30편 | Standard | 공개 API | 12시간 | 30 |
+| HelloGitHub | 사람이 골라 소개하는 오픈소스 저장소 | Standard | 공개 API | 1일 | 20 |
 | dev.to 주간 인기글 | 최근 7일 반응 상위 개발 글 60개 | Ranked | 공개 API | 6시간 | 30 |
 | Trendshift 주간 (전체·TypeScript·Python) | 이번 주 Trendshift 점수 상위 GitHub 저장소 25개 | Ranked | HTML 안의 RSC 데이터 | 6시간 | 25씩 |
 | Trendshift 월간 (전체·TypeScript·Python) | 이번 달 점수 상위 저장소 25개 | Ranked | HTML 안의 RSC 데이터 | 12시간 | 25씩 |
@@ -34,17 +34,17 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 | Star History 주간 급상승 | 이번 주 GitHub 스타가 가장 많이 늘어난 저장소 20개 | Ranked | HTML 파싱 | 7일 | 20 |
 | HelloGitHub 월간 (전체·Python·JavaScript·Rust) | 최신 월간호에서 언어별로 고른 저장소 40개까지 | Ranked | 공개 API | 1일 | – |
 | HelloGitHub 연간 (전체·Python·JavaScript·Rust) | 올해 소개된 저장소를 HelloGitHub 순서대로 40개까지 | Ranked | 공개 API | 3일 | – |
-| Indie Hackers 주간 인기글 | 지난주 인기 1인 창업·사이드 프로젝트 글 | Stream | Chrome TLS 지문으로 HTML 요청·파싱 | 12시간 | 20 |
-| Claude 변경 로그 | Claude Code·Claude Platform의 새 기능과 지원 중단 (한국어) | Stream | HTML 파싱 | 6시간 | – |
-| claude.dev 블로그 | Anthropic 개발자가 쓰는 Claude 활용·개발 글 | Stream | 공식 RSS | 12시간 | – |
-| Higgsfield 블로그 | Higgsfield 커뮤니티 인기 급상승 AI 영상 제작 블로그 | Stream | HTML 안의 TanStack Router 데이터 | 6시간 | – |
-| 원티드 신입 (백엔드·웹·프론트·AI·데이터·인프라·QA·앱) | 개발 직군 신입 지원 가능 공고, 직무군별 Feed 6개 | Stream | 사이트 내부 JSON API | 12시간 | – |
-| 점핏 백엔드 신입 | 서버/백엔드 신입 공고 | Stream | 사이트 내부 JSON API | 6시간 | – |
-| 사람인 백엔드 신입 | "백엔드" 검색 신입 공고 중 백엔드/서버개발 직무 | Stream | HTML 파싱 | 6시간 | – |
-| 링커리어 백엔드 신입 | 백엔드/서버개발 신입 채용 공고 | Stream | 사이트 내부 GraphQL API | 6시간 | – |
-| 위비티 공모전 | 위비티 전체 분야 공모전 | Stream | HTML 파싱(목록 3페이지) | 1일 | 45 |
-| 링커리어 공모전 | 링커리어 진행 중 공모전 | Stream | 사이트 내부 GraphQL API | 1일 | 100 |
-| DACON 경진대회 | DACON AI·데이터 경진대회·해커톤 | Stream | 사이트 내부 JSON API | 1일 | 15 |
+| Indie Hackers 주간 인기글 | 지난주 인기 1인 창업·사이드 프로젝트 글 | Standard | Chrome TLS 지문으로 HTML 요청·파싱 | 12시간 | 20 |
+| Claude 변경 로그 | Claude Code·Claude Platform의 새 기능과 지원 중단 (한국어) | Standard | HTML 파싱 | 6시간 | – |
+| claude.dev 블로그 | Anthropic 개발자가 쓰는 Claude 활용·개발 글 | Standard | 공식 RSS | 12시간 | – |
+| Higgsfield 블로그 | Higgsfield 커뮤니티 인기 급상승 AI 영상 제작 블로그 | Standard | HTML 안의 TanStack Router 데이터 | 6시간 | – |
+| 원티드 신입 (백엔드·웹·프론트·AI·데이터·인프라·QA·앱) | 개발 직군 신입 지원 가능 공고, 직무군별 Feed 6개 | Standard | 사이트 내부 JSON API | 12시간 | – |
+| 점핏 백엔드 신입 | 서버/백엔드 신입 공고 | Standard | 사이트 내부 JSON API | 6시간 | – |
+| 사람인 백엔드 신입 | "백엔드" 검색 신입 공고 중 백엔드/서버개발 직무 | Standard | HTML 파싱 | 6시간 | – |
+| 링커리어 백엔드 신입 | 백엔드/서버개발 신입 채용 공고 | Standard | 사이트 내부 GraphQL API | 6시간 | – |
+| 위비티 공모전 | 위비티 전체 분야 공모전 | Standard | HTML 파싱(목록 3페이지) | 1일 | 45 |
+| 링커리어 공모전 | 링커리어 진행 중 공모전 | Standard | 사이트 내부 GraphQL API | 1일 | 100 |
+| DACON 경진대회 | DACON AI·데이터 경진대회·해커톤 | Standard | 사이트 내부 JSON API | 1일 | 15 |
 
 ## Feed별 설명
 
@@ -183,11 +183,11 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 
 ### 채용 공고
 
-신입 개발 공고를 모으는 Stream Feed다(원티드 직무군 6개, 점핏·사람인·링커리어 각 1개). 화면에서는 `job` 카드로 회사, 지역, 경력, 마감(`~10/30`, 마감일이 없으면 `상시`)과 기술스택·직무 태그를 보여 준다.
+신입 개발 공고를 모으는 Standard Feed다(원티드 직무군 6개, 점핏·사람인·링커리어 각 1개). 화면에서는 `job` 카드로 회사, 지역, 경력, 마감(`~10/30`, 마감일이 없으면 `상시`)과 기술스택·직무 태그를 보여 준다.
 공고 링크는 지원 화면이 붙은 페이지라 읽기 버튼은 원티드(공고 데이터를 직접 읽음, ADR-0013)와 링커리어(상세 HTML에서 본문 추출)만 쓸 수 있고 점핏·사람인은 비활성으로 둔다. 네 Feed 모두 `extra`의 필드 이름이 같다(`location`, `career`, `deadline`, `alwaysOpen`, `tags`).
 공식 API가 아니라 사이트가 자기 화면에서 부르는 주소를 쓰므로, 응답이 바뀌면 해당 Handler를 고친다. 같은 공고가 여러 사이트에 올라오면 Feed마다 Entry가 따로 생긴다(ADR-0002).
 
-**원티드 신입** (Feed Group `wanted`, Stream Feed 6개)
+**원티드 신입** (Feed Group `wanted`, Standard Feed 6개)
 - Feed: 직무군별 `wanted-backend`(백엔드), `wanted-web`(웹·프론트), `wanted-ai-data`(AI·데이터), `wanted-infra`(인프라·운영), `wanted-qa-manager`(QA·매니지먼트), `wanted-app`(앱).
   직무군에 든 직무는 `feed-definitions.ts`의 `wantedRoleGroups`에 있다(예: 백엔드는 서버 개발자·소프트웨어 엔지니어·자바·Node.js·파이썬·DBA).
 - 출처: [wanted.co.kr](https://www.wanted.co.kr)
@@ -226,7 +226,7 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 
 ### 공모전
 
-공모전 목록을 RSS처럼 새로 올라온 순서로 읽는 Stream Feed다(위비티·링커리어 각 1개는 #17, DACON 1개). 화면에서는 채용 공고와 같은 `job` 카드로 주최, 마감(`~12/18`, 지나면 `마감`), 분야 태그를 보여 준다.
+공모전 목록을 RSS처럼 새로 올라온 순서로 읽는 Standard Feed다(위비티·링커리어 각 1개는 #17, DACON 1개). 화면에서는 채용 공고와 같은 `job` 카드로 주최, 마감(`~12/18`, 지나면 `마감`), 분야 태그를 보여 준다.
 두 사이트에 같이 올라온 공모전은 Feed마다 Entry가 따로 생긴다(ADR-0002). 분야(IT·디자인 등)로 Feed를 나누지 않고, LLM으로 IT 여부를 판정하지도 않는다.
 목록에서 얻을 수 있는 것만 저장하고 상세 페이지·포스터 이미지는 읽지 않는다. 상금·참가 자격·제출물은 원문에서 본다.
 마감이 지나도 이미 저장된 Entry는 남는다. 위비티·링커리어는 진행 중인 목록만 받아서 마감 지난 공모전이 새로 들어오지는 않는다. DACON은 예외다(아래).
@@ -279,7 +279,7 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 
 ## 수집을 종료한 Feed
 
-- **TechCrunch** (`techcrunch`, 2026-11-17): 기술 산업 뉴스 Stream을 제외했다.
-- **Product Hunt Stream** (`producthunt`, 2026-11-17): 안 읽음이 과도하게 쌓여 제외했다. 제품 발견은 기존 Product Hunt 주간·월간·연간 Ranked Feed로 이어간다.
+- **TechCrunch** (`techcrunch`, 2026-11-17): 기술 산업 뉴스 Standard을 제외했다.
+- **Product Hunt Standard** (`producthunt`, 2026-11-17): 안 읽음이 과도하게 쌓여 제외했다. 제품 발견은 기존 Product Hunt 주간·월간·연간 Ranked Feed로 이어간다.
 
 두 Feed는 선언에서 제외하므로 배포 후 수집과 Feed 목록 표시가 중단된다. 기존 Entry·Bookmark·읽기 상태는 삭제하지 않는다.

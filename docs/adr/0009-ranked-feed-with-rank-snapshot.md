@@ -1,4 +1,4 @@
-# ADR-0009: Ranked Feed는 Entry를 Stream Feed와 함께 쓰고, 순위는 Rank Snapshot으로 따로 쌓는다
+# ADR-0009: Ranked Feed는 Entry를 Standard Feed와 함께 쓰고, 순위는 Rank Snapshot으로 따로 쌓는다
 
 - 상태: 수용
 - 결정일: 2026-09-28
@@ -18,12 +18,12 @@ Hacker News Best, GitHub Trending처럼 정보원이 순위표를 주는 Feed가
 
 ## 결정
 
-1. **Feed 종류**: Feed는 Stream Feed와 Ranked Feed 둘로 나눈다. 종류는 Feed 선언(`kind: 'ranked'`, 생략하면 Stream)에서 정하며 Handler가 정하지 않는다.
+1. **Feed 종류**: Feed는 Standard Feed와 Ranked Feed 둘로 나눈다. 종류는 Feed 선언(`kind: 'ranked'`, 생략하면 Standard)에서 정하며 Handler가 정하지 않는다.
 2. **Rank**: 정보원이 준 목록 안의 위치다. Handler가 돌려준 배열의 순서가 곧 Rank이며, 점수로 다시 정렬하지 않는다.
 3. **저장**: Entry는 두 종류가 함께 쓴다. Ranked Feed는 성공한 Fetch Attempt마다 `rank_snapshot`에 Rank마다 한 행
    (`fetch_attempt_id`, `entry_id`, `rank`, `metrics`)을 쌓는다. 순위가 직전과 같아도 저장한다.
 4. **변하는 값과 변하지 않는 값**: `EntryDraft`에 `metrics`(점수, 댓글 수, 오늘 스타 수 등)를 둔다. Handler가 무엇이 변하는 값인지 나눠서 돌려준다.
-   `extra`는 변하지 않는 값과 처음 봤을 때의 값만 담는다. Stream Feed는 `metrics`를 저장하지 않는다.
+   `extra`는 변하지 않는 값과 처음 봤을 때의 값만 담는다. Standard Feed는 `metrics`를 저장하지 않는다.
 5. **비교 기준**(ADR-0022가 일부 대체: 사용자가 지난번에 본 Rank Snapshot과 비교한다): 순위 변동은 직전에 성공한 Rank Snapshot과 비교한다. 직전에 없던 Entry 중 이번에 처음 발견한 것은 NEW,
    예전에 발견한 것은 재진입이다. 직전에 있다가 없어진 Entry는 빠짐이다. 첫 Snapshot은 비교할 대상이 없으므로 NEW만 표시한다.
 6. **읽기 상태**: Ranked Feed에는 Read Cursor가 없다. Opened At과 Bookmark는 Entry에 붙으므로 두 종류가 똑같이 쓴다.
@@ -77,7 +77,7 @@ Hacker News Best, GitHub Trending처럼 정보원이 순위표를 주는 Feed가
 
 변동을 보려면 수집할 때마다의 순위가 남아 있어야 하고, 그 기록은 "글"과 성격이 다르다. 글은 한 번 발견되면 그대로지만, 순위와 점수는 수집마다 새 값이 생긴다.
 그래서 글은 기존 Entry로 두고, 순위만 Snapshot으로 분리했다. 이렇게 하면 Dedup Key, Opened At, Bookmark를 비롯한 기존 규칙이 Ranked Feed에서도 그대로 동작한다.
-대신 화면과 API는 Feed 종류에 따라 두 갈래가 되고, Read Cursor가 Stream Feed에만 해당하는 개념이 된다.
+대신 화면과 API는 Feed 종류에 따라 두 갈래가 되고, Read Cursor가 Standard Feed에만 해당하는 개념이 된다.
 
 ## 결과
 

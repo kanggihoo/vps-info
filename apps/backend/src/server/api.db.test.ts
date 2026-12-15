@@ -11,7 +11,7 @@ import { resetDatabase } from '../test-support/reset-database.ts';
 import { buildServer } from './build-server.ts';
 
 // 라우트는 코드의 Feed 선언을 기준으로 동작하므로, 실제로 선언된 Feed id를 쓴다.
-// Stream Feed는 geeknews·openai-news, Ranked Feed는 hn-best다.
+// Standard Feed는 geeknews·openai-news, Ranked Feed는 hn-best다.
 let server: FastifyInstance;
 
 /** Feed에 Entry를 count개 넣는다. id는 넣은 순서대로 커진다. */
@@ -55,8 +55,8 @@ describe('GET /api/feeds', () => {
     const feeds = (await server.inject('/api/feeds')).json<FeedSummary[]>();
     expect(feeds.map((summary) => [summary.id, summary.kind, summary.unreadCount, summary.readCursorEntryId, summary.latestEntryId])).toEqual([
       ['hn-best', 'ranked', 0, null, null],
-      ['geeknews', 'stream', 3, 2, 5],
-      ['openai-news', 'stream', 2, null, 7],
+      ['geeknews', 'standard', 3, 2, 5],
+      ['openai-news', 'standard', 2, null, 7],
     ]);
   });
 
@@ -308,7 +308,7 @@ describe('GET /api/feeds/:feedId/rank-snapshot (ADR-0009)', () => {
     expect((await recordView(2)).statusCode).toBe(204);
   });
 
-  it('Stream Feed와 선언되지 않은 Feed는 404다', async () => {
+  it('Standard Feed와 선언되지 않은 Feed는 404다', async () => {
     expect((await server.inject('/api/feeds/geeknews/rank-snapshot')).statusCode).toBe(404);
     expect((await server.inject('/api/feeds/removed-feed/rank-snapshot')).statusCode).toBe(404);
   });

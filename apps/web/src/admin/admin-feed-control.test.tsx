@@ -10,7 +10,7 @@ const feed: AdminFeed = {
   id: 'hn-best',
   title: 'Hacker News Best',
   kind: 'ranked',
-  scheduledExternally: false,
+  scheduledExternally: false, rss: false,
   prefetchContent: false, prefetchContentSupported: true,
   intervalMinutes: 60,
   nextRunAt: '2026-11-18T03:00:00.000Z',
@@ -114,7 +114,7 @@ describe('AdminFeedControl 조치', () => {
     expect(updateAdminFeed).toHaveBeenCalledWith('hn-best', { paused: false });
   });
 
-  it('수집 중이거나 이미 요청한 Feed는 지금 수집 요청 버튼을 막는다', () => {
+  it('수집 중이거나 이미 요청한 Feed는 지금 수집 버튼을 막는다', () => {
     const { rerender } = render(<AdminFeedControl feed={{ ...feed, manualRequestedAt: '2026-11-18T02:30:00.000Z' }} onChanged={async () => {}} />);
     expect((screen.getByRole('button', { name: '요청됨' }) as HTMLButtonElement).disabled).toBe(true);
 
@@ -132,18 +132,18 @@ describe('AdminFeedControl 조치', () => {
     render(<AdminFeedControl feed={{ ...feed, scheduledExternally: true }} onChanged={async () => {}} />);
 
     expect(screen.queryByLabelText('Hacker News Best 수집 주기, 분')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: '지금 수집 요청' }));
+    await userEvent.click(screen.getByRole('button', { name: '지금 수집' }));
 
-    await screen.findByText('수집을 요청했습니다. 수집기가 순서대로 처리합니다.');
+    await screen.findByText('수집을 요청했습니다. 차례가 되면 시작합니다.');
     expect(requestFeedFetch).toHaveBeenCalledWith('hn-best');
   });
 });
 
-it('본문 미리 수집 설정을 켜고 끄며 미지원 Feed에서는 변경할 수 없다', async () => {
+it('원문 자동 저장 설정을 켜고 끄며 미지원 Feed에서는 변경할 수 없다', async () => {
   const update = vi.spyOn(apiClient, 'updateAdminFeed').mockResolvedValue(undefined);
   const onChanged = vi.fn(async () => {});
   const { rerender } = render(<AdminFeedControl feed={feed} onChanged={onChanged} />);
-  const toggle = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Hacker News Best 본문 미리 수집' });
+  const toggle = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Hacker News Best 원문 자동 저장' });
   expect(toggle().getAttribute('aria-pressed')).toBe('false');
   await userEvent.click(toggle());
   expect(update).toHaveBeenCalledWith(feed.id, { prefetchContent: true });

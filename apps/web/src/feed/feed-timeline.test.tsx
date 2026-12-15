@@ -36,7 +36,7 @@ async function reportVisibility(isIntersecting: boolean) {
 const feed: FeedSummary = {
   id: 'hn-new',
   title: 'Hacker News New',
-  kind: 'stream',
+  kind: 'standard',
   group: null,
   unreadCount: 0,
   rankSnapshotNewCount: 0,

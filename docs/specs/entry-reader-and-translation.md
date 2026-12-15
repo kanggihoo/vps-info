@@ -38,7 +38,7 @@ OpenAI News와 OpenRouter는 2026-01-01 이전에 게시된 항목을 더 이상
 8. 사용자로서, 펼친 상태로 새로고침해도 같은 Entry가 펼쳐져 있었으면 한다. 읽던 자리를 잃지 않으려고.
 9. 사용자로서, 펼친 Entry의 주소를 복사해 다시 열면 같은 Entry가 펼쳐졌으면 한다.
 10. 사용자로서, 주소에 있는 Entry가 지금 Feed에 없거나 지워졌다면 안내가 나왔으면 한다. 빈 패널을 고장으로 오해하지 않으려고.
-11. 사용자로서, Stream Feed 타임라인에서 Entry를 펼치고 싶다.
+11. 사용자로서, Standard Feed 타임라인에서 Entry를 펼치고 싶다.
 12. 사용자로서, Ranked Feed 순위표에서 Entry를 펼치고 싶다. 순위표에 오른 글도 앱 안에서 확인하고 싶어서다.
 13. 사용자로서, Ranked Feed에서 펼쳤을 때 현재 순위와 순위 변동도 함께 보였으면 한다. 왜 이 글이 순위표에 있는지 맥락을 알고 싶어서다.
 14. 사용자로서, Bookmark 목록에서 Entry를 펼치고 싶다. 모아 둔 글을 다시 읽는 곳이라서다.
@@ -53,7 +53,7 @@ OpenAI News와 OpenRouter는 2026-01-01 이전에 게시된 항목을 더 이상
 
 21. 사용자로서, Entry를 펼치면 그 Entry가 연 것으로 기록되었으면 한다(Opened At). 앱 안에서 읽은 것도 읽은 것이라서다.
 22. 사용자로서, 이미 원문을 연 Entry를 펼쳐도 처음 연 시각이 바뀌지 않았으면 한다.
-23. 사용자로서, Stream Feed에서 아래쪽 Entry를 펼치면 그보다 위(오래된 쪽) Entry도 훑은 것으로 쳐졌으면 한다(Read Cursor). 원문을 열었을 때와 같은 규칙이다.
+23. 사용자로서, Standard Feed에서 아래쪽 Entry를 펼치면 그보다 위(오래된 쪽) Entry도 훑은 것으로 쳐졌으면 한다(Read Cursor). 원문을 열었을 때와 같은 규칙이다.
 24. 사용자로서, 펼친 Entry가 목록에서 읽은 모양(흐린 제목)으로 바뀌었으면 한다.
 25. 사용자로서, 펼친 화면에서 원문 열기를 눌러도 Opened At과 Read Cursor가 지금처럼 동작했으면 한다.
 
@@ -130,7 +130,7 @@ OpenAI News와 OpenRouter는 2026-01-01 이전에 게시된 항목을 더 이상
 - `entry.opened_at`의 컬럼 주석을 새 Opened At 정의에 맞춘다. 스키마 변경은 없다.
 - 마이그레이션 하나가 옛 Entry를 지운다.
   - 대상: OpenAI News와 OpenRouter의 Entry 중 게시 시각이 2026-01-01(UTC) 이전이고, Bookmark도 Opened At도 없는 것
-  - 두 Feed는 Stream Feed라 Rank Snapshot 참조가 없다
+  - 두 Feed는 Standard Feed라 Rank Snapshot 참조가 없다
   - Read Cursor는 Entry id를 가리키는 값이라 지워진 id를 가리켜도 동작에 문제가 없다
 
 ### Feed 선언과 수집 코어
@@ -212,7 +212,7 @@ OpenAI News와 OpenRouter는 2026-01-01 이전에 게시된 항목을 더 이상
 - **읽기 버튼을 숨기는 Feed**: 화면 쪽 표에 둔다(`producthunt`, `openrouter-models`). 카드 종류 표와 같은 방식으로, Feed id를 먼저 보고 없으면 Feed Group id를 본다.
 - **Ranked Feed에서 펼침**: 머리에 현재 순위와 변동을 보여 준다. 순위표에서 이미 받은 값을 넘겨 쓰고 따로 조회하지 않는다.
 - **읽기 모드와 번역 표시 상태**: 펼친 Entry가 바뀌면 초기화한다. 번역이 이미 있는 Entry는 번역 표시가 켜진 채로 열린다.
-- **Opened At**: Entry를 펼칠 때 기록하고, 화면의 Entry 상태도 즉시 바꾼다. Stream Feed에서는 지금 원문을 열 때처럼 Read Cursor 이동 요청을 보낸다.
+- **Opened At**: Entry를 펼칠 때 기록하고, 화면의 Entry 상태도 즉시 바꾼다. Standard Feed에서는 지금 원문을 열 때처럼 Read Cursor 이동 요청을 보낸다.
 - **데이터 흐름**: 번역 결과는 펼친 화면뿐 아니라 목록의 Entry 상태에도 반영한다. 지금 Opened At·Bookmark 변경을 목록에 반영하는 방식과 같다.
 
 ## Testing Decisions

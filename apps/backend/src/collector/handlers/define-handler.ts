@@ -32,7 +32,7 @@ export type HandlerContext = {
   /** 타임아웃·재시도가 설정된 HTTP 클라이언트. Handler는 이것만 쓴다. */
   httpClient: HttpClient;
   /**
-   * Ranked Feed가 가져올 순위 수(DB `feed.rank_limit`, ADR-0009). Stream Feed는 비어 있다.
+   * Ranked Feed가 가져올 순위 수(DB `feed.rank_limit`, ADR-0009). Standard Feed는 비어 있다.
    * 요청 수가 개수에 비례하는 Handler만 쓰면 된다. 코어가 돌려받은 목록을 이 개수로 자른다.
    */
   rankLimit?: number;

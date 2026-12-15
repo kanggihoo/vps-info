@@ -36,9 +36,9 @@ type FeedDefinitionUsing<Name extends HandlerName> = {
   group?: FeedGroupMembership;
 } & FeedKindDeclaration;
 
-/** Feed 종류(ADR-0009). 생략하면 Stream Feed다. */
+/** Feed 종류(ADR-0009). 생략하면 Standard Feed다. */
 type FeedKindDeclaration =
-  | { kind?: 'stream' }
+  | { kind?: 'standard' }
   | {
       kind: 'ranked';
       /** 처음 만들 때 가져올 순위 수. 이후에는 DB 값이 원본이다. */
@@ -49,7 +49,7 @@ type FeedKindDeclaration =
 export type FeedDefinition = { [Name in HandlerName]: FeedDefinitionUsing<Name> }[HandlerName];
 
 /**
- * 원티드 개발 직군(518)의 직무를 직무군으로 묶은 것. 직무군마다 Stream Feed 하나가 된다.
+ * 원티드 개발 직군(518)의 직무를 직무군으로 묶은 것. 직무군마다 Standard Feed 하나가 된다.
  * 직무 ID는 원티드 직군·직무 선택 창의 값이고, 이름은 `wanted-handler.ts`의 `JOB_NAMES`에 있다.
  * 한 공고가 두 직무군에 걸리면 Feed마다 Entry가 따로 생긴다(ADR-0002). `wanted-backend`는 예전 Feed id를 이어 쓴다.
  */
@@ -62,7 +62,7 @@ const wantedRoleGroups = [
   { role: 'app', title: '앱', feedId: 'wanted-app', jobIds: [677, 678, 10111] },
 ] as const;
 
-/** 원티드 직무군마다 Stream Feed 하나를 만든다. */
+/** 원티드 직무군마다 Standard Feed 하나를 만든다. */
 function makeWantedFeedDefinitions(): FeedDefinition[] {
   return wantedRoleGroups.map(
     ({ role, title, feedId, jobIds }): FeedDefinition => ({
@@ -353,11 +353,11 @@ export function findFeedDefinition(feedId: string): FeedDefinition | undefined {
 }
 
 /**
- * Feed의 종류(ADR-0009). 선언에서 `kind`를 생략하면 Stream Feed다.
+ * Feed의 종류(ADR-0009). 선언에서 `kind`를 생략하면 Standard Feed다.
  * @param definition Feed 선언.
  */
 export function feedKind(definition: FeedDefinition): FeedKind {
-  return definition.kind ?? 'stream';
+  return definition.kind ?? 'standard';
 }
 
 /** 최초 등록할 때만 본문 미리 수집을 켜는 Feed. 이후 설정은 DB가 소유한다(ADR-0023). */
