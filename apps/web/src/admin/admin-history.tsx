@@ -36,12 +36,12 @@ export function AdminHistory({ feedId, title, latestAttempt, onRead }: { onRead:
 
   return <section aria-label={`${title} 수집 기록`}>
     <div className="mb-2 flex items-center justify-between gap-1">
-      <div className="flex gap-1" role="group" aria-label="수집 결과 필터">
+      <fieldset className="flex gap-1" aria-label="수집 결과 필터">
         {([['', '전체'], ['success', '성공'], ['failed', '실패']] as const).map(([value, label]) =>
           <Button key={value} size="sm" variant="ghost" aria-pressed={status === value}
             className="rounded-full text-caption aria-pressed:bg-sidebar-accent aria-pressed:text-sidebar-accent-foreground max-md:min-h-11"
             onClick={() => { setCursors([]); setStatus(value); }}>{label}</Button>)}
-      </div>
+      </fieldset>
       <Button size="sm" variant="ghost" disabled={loading} className="rounded-full text-caption max-md:min-h-11"
         onClick={() => { setCursors([]); setRefresh((value) => value + 1); }}>최신 기록</Button>
     </div>

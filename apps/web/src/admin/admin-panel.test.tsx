@@ -58,7 +58,7 @@ function mockIntegrations() {
 const scrollTo = vi.fn();
 
 beforeEach(() => {
-  // jsdom에는 Element.scrollTo가 없다. 이력 영역으로 스크롤하는 동작이 호출되는지만 본다.
+  // 상세를 열어도 보고 있던 목록을 강제로 스크롤하지 않는다.
   scrollTo.mockClear();
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { value: scrollTo, configurable: true, writable: true });
 });
@@ -70,21 +70,21 @@ afterEach(() => {
 });
 
 describe('AdminPanel 관리 상태', () => {
-  it('받기 전에는 불러오는 중 표시를, 받으면 수집기 상태와 Feed 표를 보여 준다', async () => {
+  it('받기 전에는 불러오는 중 표시를, 받으면 자동 수집 상태와 Feed 표를 보여 준다', async () => {
     vi.spyOn(apiClient, 'getAdminOverview').mockResolvedValue(
       makeOverview([makeAdminFeed('hn-best', 'Hacker News Best'), makeAdminFeed('wanted-backend', '원티드 백엔드', { scheduledExternally: true })], 'hn-best'),
     );
     mockIntegrations();
     render(<AdminPanel />);
 
-    expect(screen.getByLabelText('Feed 운영 상태 불러오는 중')).toBeTruthy();
-    const operations = within(await screen.findByRole('region', { name: 'Feed 운영' }));
+    expect(screen.getByLabelText('Feed 상태 불러오는 중')).toBeTruthy();
+    const operations = within(await screen.findByRole('region', { name: 'Feed별 수집 현황' }));
     expect(operations.getByText('Hacker News Best')).toBeTruthy();
     expect(within(screen.getByRole('region', { name: '원티드' })).getByText('원티드 백엔드')).toBeTruthy();
-    const collector = within(screen.getByRole('region', { name: '수집기 상태' }));
+    const collector = within(screen.getByRole('region', { name: '자동 수집 상태' }));
     expect(collector.getByText('응답 중')).toBeTruthy();
-    expect(collector.getByText('실행 중: Hacker News Best')).toBeTruthy();
-    expect(screen.queryByLabelText('Feed 운영 상태 불러오는 중')).toBeNull();
+    expect(collector.getByText('Hacker News Best 수집 중')).toBeTruthy();
+    expect(screen.queryByLabelText('Feed 상태 불러오는 중')).toBeNull();
   });
 
   it('조회에 실패하면 오류를 보이고, 다시 시도해서 성공하면 오류를 지우고 표를 보여 준다', async () => {
@@ -100,7 +100,7 @@ describe('AdminPanel 관리 상태', () => {
 
     await userEvent.click(within(alert).getByRole('button', { name: '다시 시도' }));
 
-    await screen.findByRole('region', { name: 'Feed 운영' });
+    await screen.findByRole('region', { name: 'Feed별 수집 현황' });
     expect(screen.queryByText('관리 API 오류')).toBeNull();
     expect(getAdminOverview).toHaveBeenCalledTimes(2);
   });
@@ -126,7 +126,7 @@ describe('AdminPanel 관리 상태', () => {
     await act(async () => secondRequest.resolve(makeOverview([makeAdminFeed('new-feed', '새 응답 Feed')])));
     await act(async () => firstRequest.resolve(makeOverview([makeAdminFeed('old-feed', '오래된 응답 Feed')])));
 
-    expect(screen.getByText('새 응답 Feed')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '새 응답 Feed 상세 보기' })).toBeTruthy();
     expect(screen.queryByText('오래된 응답 Feed')).toBeNull();
   });
 
@@ -144,7 +144,7 @@ describe('AdminPanel 관리 상태', () => {
     await act(async () => firstRequest.reject(new Error('늦게 온 오류')));
 
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByText('새 응답 Feed')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '새 응답 Feed 상세 보기' })).toBeTruthy();
   });
 
   it('주기적으로 조회하지 않고 탭에 복귀할 때 한 번만 다시 읽는다', async () => {
@@ -153,7 +153,7 @@ describe('AdminPanel 관리 상태', () => {
     mockIntegrations();
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
     const { unmount } = render(<AdminPanel />);
-    await screen.findByRole('region', { name: 'Feed 운영' });
+    await screen.findByRole('region', { name: 'Feed별 수집 현황' });
     expect(getAdminOverview).toHaveBeenCalledTimes(1);
 
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
@@ -179,28 +179,34 @@ describe('AdminPanel Feed 조치와 이력', () => {
     const requestFeedFetch = vi.spyOn(apiClient, 'requestFeedFetch').mockResolvedValue(undefined as never);
     mockIntegrations();
     render(<AdminPanel />);
-    const operations = within(await screen.findByRole('region', { name: 'Feed 운영' }));
+    const operations = within(await screen.findByRole('region', { name: 'Feed별 수집 현황' }));
 
-    await userEvent.click(operations.getByRole('button', { name: '지금 수집' }));
+    vi.spyOn(apiClient, 'listAdminAttempts').mockResolvedValue({ attempts: [], nextBefore: null });
+    await userEvent.click(operations.getByRole('button', { name: 'Hacker News Best 상세 보기' }));
+    const drawer = within(await screen.findByRole('dialog'));
+    await userEvent.click(drawer.getByRole('button', { name: '지금 수집' }));
 
-    await waitFor(() => expect(operations.getByRole('button', { name: '요청됨' })).toBeTruthy());
+    await waitFor(() => expect(drawer.getByRole('button', { name: '요청됨' })).toBeTruthy());
     expect(requestFeedFetch).toHaveBeenCalledWith('hn-best');
     expect(getAdminOverview).toHaveBeenCalledTimes(2);
-    expect(operations.getByText('수집을 요청했습니다. 차례가 되면 시작합니다.')).toBeTruthy();
+    expect(drawer.getByText('수집을 요청했습니다. 차례가 되면 시작합니다.')).toBeTruthy();
   });
 
-  it('Feed 이름을 누르면 그 Feed의 수집 이력을 보여 주고 이력 영역으로 스크롤한다', async () => {
+  it('Feed 상세를 열 때 목록을 이동하지 않고 Esc로 닫으면 원래 행으로 돌아온다', async () => {
     vi.spyOn(apiClient, 'getAdminOverview').mockResolvedValue(makeOverview([makeAdminFeed('hn-best', 'Hacker News Best')]));
     const listAdminAttempts = vi.spyOn(apiClient, 'listAdminAttempts').mockResolvedValue({ attempts: [], nextBefore: null });
     mockIntegrations();
     render(<AdminPanel />);
     expect(screen.queryByRole('region', { name: 'Hacker News Best 수집 기록' })).toBeNull();
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Hacker News Best 수집 이력 보기' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Hacker News Best 상세 보기' }));
 
     await screen.findByRole('region', { name: 'Hacker News Best 수집 기록' });
     expect(listAdminAttempts).toHaveBeenCalledWith('hn-best', undefined, undefined);
-    expect(scrollTo).toHaveBeenCalled();
+    expect(scrollTo).not.toHaveBeenCalled();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hacker News Best 상세 보기' }));
   });
 });
 
@@ -290,11 +296,14 @@ it('장애 도메인의 다음 확인 시각과 오류를 읽기 전용으로 �
   ];
   vi.spyOn(apiClient, 'getAdminOverview').mockResolvedValue(overview);
   render(<AdminPanel />);
-  const region = within(await screen.findByRole('region', { name: '본문 수집 장애' }));
+  const region = within(await screen.findByRole('region', { name: '원문 사이트 기록' }));
   expect(region.getByRole('row', { name: /blocked.org.*차단.*3.*12.*14.*:00.*HTTP 429/ })).toBeTruthy();
   expect(region.getByRole('row', { name: /probe.org.*복구 확인.*4.*시간 초과/ })).toBeTruthy();
-  expect(region.getByRole('row', { name: /slow.org.*실패 누적.*1/ })).toBeTruthy();
+  expect(region.getByRole('row', { name: /slow.org.*지난 실패.*1/ })).toBeTruthy();
   expect(region.queryByRole('button')).toBeNull();
+  vi.spyOn(apiClient, 'listAdminAttempts').mockResolvedValue({ attempts: [], nextBefore: null });
+  await userEvent.click(screen.getByRole('button', { name: '원티드 상세 보기' }));
+  await userEvent.click(screen.getByRole('button', { name: '설정' }));
   expect(screen.getByRole<HTMLButtonElement>('button', { name: '원티드 원문 자동 저장' }).disabled).toBe(true);
 });
 
@@ -303,4 +312,51 @@ it('장애가 없으면 어떤 도메인이 목록에 나타나는지 안내한�
   vi.spyOn(apiClient, 'getAdminOverview').mockResolvedValue(makeOverview([]));
   render(<AdminPanel />);
   expect(await screen.findByText('원문 사이트에 연결하지 못하거나 요청이 차단되면 여기에 최근 오류가 표시됩니다.')).toBeTruthy();
+});
+
+it('같은 분의 수집 대상과 검색 결과를 필터링하고 상세에서 앞뒤로 이동한다', async () => {
+  const time = new Date(Date.now() + 60_000).toISOString();
+  const overview = makeOverview([
+    makeAdminFeed('geeknews', 'GeekNews', { nextRunAt: time, rss: true }),
+    makeAdminFeed('openai-news', 'OpenAI News', { nextRunAt: time }),
+    makeAdminFeed('hn-best', 'Hacker News Best', { paused: true, nextRunAt: time }),
+  ]);
+  vi.spyOn(apiClient, 'getAdminOverview').mockResolvedValue(overview);
+  vi.spyOn(apiClient, 'listAdminAttempts').mockResolvedValue({ attempts: [], nextBefore: null });
+  mockIntegrations();
+  render(<AdminPanel />);
+  await userEvent.click(await screen.findByRole('button', { name: 'GeekNews 외 1개' }));
+  expect(screen.queryByRole('button', { name: 'Hacker News Best 상세 보기' })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'GeekNews 상세 보기' }));
+  expect(screen.getByRole('dialog').textContent).toContain('RSS');
+  await userEvent.click(screen.getByRole('button', { name: '다음 Feed' }));
+  expect(screen.getByRole('dialog', { name: 'OpenAI News' })).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', { name: '이전 Feed' }));
+  expect(screen.getByRole('dialog', { name: 'GeekNews' })).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', { name: '닫기' }));
+  await userEvent.click(await screen.findByText('전체 보기'));
+  await userEvent.click(screen.getByRole('button', { name: '일시정지 1' }));
+  expect(screen.queryByRole('button', { name: 'GeekNews 상세 보기' })).toBeNull();
+  await userEvent.type(screen.getByRole('searchbox'), 'openai');
+  expect(screen.getByText('조건에 맞는 Feed가 없습니다.')).toBeTruthy();
+  await userEvent.click(screen.getByText('전체 보기'));
+  expect(screen.getByRole('button', { name: 'Hacker News Best 상세 보기' })).toBeTruthy();
+});
+
+it('최신 수집에 성공해도 이전 오류를 종류별로 보여주며 종을 누르면 오류 탭을 연다', async () => {
+  const overview = makeOverview([makeAdminFeed('geeknews', 'GeekNews', { nextRunAt: new Date(Date.now() + 600_000).toISOString() })]);
+  const issue = { id: 1, feedId: 'geeknews', attemptId: 1, entryId: null, domain: null, message: '연결 실패', readAt: null, occurredAt: '2026-12-16T05:00:00Z', count: 3 };
+  overview.unreadErrors = [issue, { ...issue, id: 2, attemptId: null, entryId: 5, count: 1, message: '15초 초과' }];
+  vi.spyOn(apiClient, 'getAdminOverview').mockResolvedValue(overview);
+  const list = vi.spyOn(apiClient, 'listAdminErrors').mockResolvedValue({ errors: [], nextBefore: null });
+  mockIntegrations();
+  render(<AdminPanel />);
+  expect(await screen.findByText(/미확인 오류 4건/)).toBeTruthy();
+  expect(screen.getByText(/3건 중 최근 오류/)).toBeTruthy();
+  expect(screen.getByText(/원문 저장 실패.*15초 초과/)).toBeTruthy();
+  expect(screen.getByText('정상')).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', { name: 'GeekNews 미확인 오류 4건' }));
+  expect(await screen.findByText('아직 발생한 오류가 없습니다.')).toBeTruthy();
+  expect(list).toHaveBeenCalledWith('geeknews', undefined);
+  expect(screen.getByRole('button', { name: '오류 4' }).getAttribute('aria-pressed')).toBe('true');
 });

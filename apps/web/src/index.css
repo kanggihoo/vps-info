@@ -6,6 +6,7 @@
 @import "./styles/design-tokens.css";
 @import "./styles/library.css";
 @import "./styles/story.css";
+@import "./styles/admin.css";
 /* 원문 읽기 본문(Markdown)의 글자 모양. 색은 아래 `.prose` 규칙에서 DESIGN.md 토큰으로 바꾼다(DESIGN.md의 원문 본문). */
 @plugin "@tailwindcss/typography";
 
