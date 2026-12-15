@@ -7,6 +7,7 @@
  */
 import { lookup as lookupDns } from 'node:dns';
 import { BlockList, isIP, type LookupFunction } from 'node:net';
+import type { Readable } from 'node:stream';
 import { Agent, request } from 'undici';
 import type { ReaderFailureReason } from '@trendboda/api-types';
 import { isWantedUrl, wantedProxyAgent } from '../wanted-proxy.ts';
@@ -110,10 +111,19 @@ function decodeBody(bytes: Buffer, contentType: string): string {
   }
 }
 
+type ResponseBody = AsyncIterable<Buffer> & Pick<Readable, 'once' | 'destroy'>;
+
+/** 읽지 않을 본문만 중단한다. undici는 end 전에 destroy하면 비동기 error를 보낸다(#46). */
+function discardBody(body: ResponseBody) {
+  // 이 응답은 이미 폐기하기로 했으므로 늦게 오는 스트림 오류가 HTTP 판정을 바꾸지 않게 한다.
+  body.once('error', () => undefined);
+  body.destroy();
+}
+
 /** 응답 본문을 최대 크기까지만 읽는다. 넘으면 스트림을 끊고 `too-large`로 실패한다. */
-async function readLimitedBody(body: AsyncIterable<Buffer> & { destroy: () => void }, contentLength: number): Promise<Buffer> {
+async function readLimitedBody(body: ResponseBody, contentLength: number): Promise<Buffer> {
   if (contentLength > MAX_BODY_BYTES) {
-    body.destroy();
+    discardBody(body);
     throw new ReaderFailure('too-large', `원문이 너무 큽니다: ${contentLength}바이트`);
   }
   const chunks: Buffer[] = [];
@@ -121,7 +131,7 @@ async function readLimitedBody(body: AsyncIterable<Buffer> & { destroy: () => vo
   for await (const chunk of body) {
     totalBytes += chunk.length;
     if (totalBytes > MAX_BODY_BYTES) {
-      body.destroy();
+      discardBody(body);
       throw new ReaderFailure('too-large', `원문이 ${MAX_BODY_BYTES}바이트를 넘습니다`);
     }
     chunks.push(chunk);
@@ -145,7 +155,7 @@ async function fetchOriginalResponse(url: string, beforeRedirect?: BeforeRedirec
       });
       const location = response.headers.location;
       if (response.statusCode >= 300 && response.statusCode < 400 && typeof location === 'string') {
-        response.body.destroy();
+        discardBody(response.body);
         if (redirectCount >= MAX_REDIRECTS) throw new ReaderFailure('unreachable', `리다이렉트가 ${MAX_REDIRECTS}번을 넘습니다`);
         currentUrl = new URL(location, currentUrl);
         continue;
@@ -154,7 +164,7 @@ async function fetchOriginalResponse(url: string, beforeRedirect?: BeforeRedirec
       const retryAfter = response.headers['retry-after'];
       // 오류 페이지를 읽다 크기 제한이나 타임아웃으로 HTTP 상태와 Retry-After를 잃지 않는다.
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        response.body.destroy();
+        discardBody(response.body);
         return { status: response.statusCode, contentType, bytes: Buffer.alloc(0), finalUrl: currentUrl.href,
           retryAfter: typeof retryAfter === 'string' ? retryAfter : undefined };
       }
