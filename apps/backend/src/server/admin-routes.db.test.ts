@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { AdminAttemptPage, AdminOverview } from '@trendboda/api-types';
+import type { AdminAttemptPage, AdminErrorPage, AdminOverview } from '@trendboda/api-types';
 import { insertMissingFeeds, runDueFeeds } from '../collector/feed-scheduler.ts';
 import { connectionPool, database } from '../db/database-client.ts';
 import { collectorHeartbeat, contentDomainCircuit, feed, fetchAttempt } from '../db/schema.ts';
@@ -191,3 +191,27 @@ it.each([{ origin: 'https://other.example' }, { 'sec-fetch-site': 'cross-site' }
       .toEqual([{ enabled: false }]);
   },
 );
+
+it('오류 읽음은 다른 서버 인스턴스와 공유하고 새로 발생한 실패를 읽음으로 바꾸지 않는다', async () => {
+  const fail = async () => { throw new Error('RSS 실패'); };
+  await runDueFeeds([geeknews], fail);
+  const overview = async () => (await server.inject('/api/admin/overview')).json<AdminOverview>();
+  const first = (await overview()).unreadErrors[0];
+  expect(first).toMatchObject({ feedId: 'geeknews', count: 1, readAt: null });
+  await requestFetch();
+  await runDueFeeds([geeknews], fail);
+  const other = await buildServer({ logger: false, readDeepLUsage: null, requestLlm: null, translateTexts: null });
+  try {
+    const response = await other.inject({ method: 'POST', url: '/api/admin/feeds/geeknews/errors/read', payload: { ids: [first.id] } });
+    expect(response.statusCode).toBe(204);
+  } finally {
+    await other.close();
+  }
+  const rows = (await server.inject('/api/admin/feeds/geeknews/errors')).json<AdminErrorPage>().errors;
+  expect(rows).toHaveLength(2);
+  expect(rows[1].readAt).toBeTruthy();
+  expect(rows[0].readAt).toBeNull();
+  const current = await overview();
+  expect(current.unreadErrors).toMatchObject([{ id: rows[0].id, count: 1 }]);
+  expect(current.feeds[0].consecutiveFailures).toBe(2);
+});

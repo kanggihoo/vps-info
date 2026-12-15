@@ -89,3 +89,15 @@ describe('apiClient 원문 읽기·번역 (ADR-0011)', () => {
     await expect(apiClient.getAdminOverview()).rejects.toMatchObject({ status: 502 });
   });
 });
+
+it('관리 기록은 세 건씩 조회하고 읽은 오류 id만 해당 Feed로 보낸다', async () => {
+  const attempts = stubFetch(Response.json({ attempts: [], nextBefore: null }));
+  await apiClient.listAdminAttempts('a/b', 'failed', 5);
+  expect(attempts.mock.calls[0][0]).toBe('/api/admin/feeds/a%2Fb/attempts?limit=3&status=failed&before=5');
+  const errors = stubFetch(Response.json({ errors: [], nextBefore: null }));
+  await apiClient.listAdminErrors('a/b', 20);
+  expect(errors.mock.calls[0][0]).toBe('/api/admin/feeds/a%2Fb/errors?before=20');
+  const read = stubFetch(new Response(null, { status: 204 }));
+  await apiClient.readAdminErrors('a/b', [19, 16]);
+  expect(read.mock.calls[0]).toMatchObject(['/api/admin/feeds/a%2Fb/errors/read', { method: 'POST', body: '{"ids":[19,16]}' }]);
+});
