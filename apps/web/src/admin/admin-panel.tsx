@@ -12,7 +12,7 @@ import { describeAdminFeed, formatAdminDate, formatInterval } from './admin-disp
 
 const collectorLabels = { unknown: '아직 응답 기록이 없습니다', alive: '응답 중', stale: '수집기 응답 확인 안 됨', stopped: '수집기 정상 종료' };
 
-/** 관리 화면. 수집 상태는 화면을 보는 동안만 10초마다 갱신한다. */
+/** 관리 화면. 관리 화면 진입과 탭 복귀, 사용자 조작 시 상태를 조회한다. */
 export function AdminPanel() {
   const [overview, setOverview] = useState<AdminOverview>();
   const [error, setError] = useState('');
@@ -37,8 +37,9 @@ export function AdminPanel() {
   useEffect(() => {
     active.current = true;
     void refresh();
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, 10_000);
-    return () => { active.current = false; window.clearInterval(timer); };
+    const onVisibility = () => { if (document.visibilityState === 'visible') void refresh(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => { active.current = false; document.removeEventListener('visibilitychange', onVisibility); };
   }, [refresh]);
   const selectedFeed = overview?.feeds.find((feed) => feed.id === selectedFeedId);
   useEffect(() => {

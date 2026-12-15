@@ -147,7 +147,7 @@ describe('AdminPanel 관리 상태', () => {
     expect(screen.getByText('새 응답 Feed')).toBeTruthy();
   });
 
-  it('화면이 떠 있는 동안 10초마다 다시 읽고, 탭이 숨겨져 있으면 읽지 않으며, 화면을 떠나면 멈춘다', async () => {
+  it('주기적으로 조회하지 않고 탭에 복귀할 때 한 번만 다시 읽는다', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const getAdminOverview = vi.spyOn(apiClient, 'getAdminOverview').mockResolvedValue(makeOverview([makeAdminFeed('hn-best', 'Hacker News Best')]));
     mockIntegrations();
@@ -156,16 +156,16 @@ describe('AdminPanel 관리 상태', () => {
     await screen.findByRole('region', { name: 'Feed 운영' });
     expect(getAdminOverview).toHaveBeenCalledTimes(1);
 
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
-    expect(getAdminOverview).toHaveBeenCalledTimes(2);
-
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(getAdminOverview).toHaveBeenCalledTimes(1);
     visibility.mockReturnValue('hidden');
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
-    expect(getAdminOverview).toHaveBeenCalledTimes(2);
-
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(getAdminOverview).toHaveBeenCalledTimes(1);
     visibility.mockReturnValue('visible');
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(getAdminOverview).toHaveBeenCalledTimes(2);
     unmount();
-    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    document.dispatchEvent(new Event('visibilitychange'));
     expect(getAdminOverview).toHaveBeenCalledTimes(2);
   });
 });
