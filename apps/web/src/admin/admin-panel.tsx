@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { cn } from 'cn';
 import { apiClient } from '@/api-client';
 import { AdminDashboard } from './admin-dashboard.tsx';
-import { formatAdminDate, nextCheck } from './admin-display.ts';
+import { formatAdminDate } from './admin-display.ts';
 
 const collectorLabels = { unknown: '기록 없음', alive: '응답 중', stale: '응답 지연', stopped: '종료됨' };
 
@@ -34,14 +34,6 @@ export function AdminPanel() {
     document.addEventListener('visibilitychange', onVisibility);
     return () => { active.current = false; document.removeEventListener('visibilitychange', onVisibility); };
   }, [refresh]);
-  useEffect(() => {
-    if (!overview) return;
-    const check = nextCheck(overview.feeds, checkedAt);
-    const delay = check - Date.now();
-    if (!Number.isFinite(check) || delay > 2_147_483_647) return;
-    const timer = window.setTimeout(() => { if (!document.hidden) void refresh(); }, Math.max(0, delay));
-    return () => window.clearTimeout(timer);
-  }, [overview, checkedAt, refresh]);
 
   const collector = overview?.collector;
   const running = overview?.feeds.find((item) => item.id === collector?.runningFeedId);

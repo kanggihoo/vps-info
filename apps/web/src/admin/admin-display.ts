@@ -58,29 +58,6 @@ export function upcoming(feeds: AdminFeed[], checkedAt: number) {
   return plans.filter((feed) => Math.floor(Date.parse(feed.nextRunAt) / minute) === group);
 }
 
-/** 다음 실행과 지연 판정 때 한 번씩 다시 확인한다. 이미 지난 확인 시각은 재예약하지 않는다. */
-export function nextCheck(feeds: AdminFeed[], checkedAt: number) {
-  const times = feeds.flatMap((feed) => {
-    const started = feed.manualRequestedAt ?? (feed.latestAttempt?.status === 'running' ? feed.latestAttempt.startedAt : null);
-    if (started) return [Date.parse(started) + 35_000];
-    if (!waiting(feed)) return [];
-    const due = Date.parse(feed.nextRunAt);
-    return [due + 35_000, due + delayThreshold];
-  });
-  return Math.min(...times.filter((time) => time > checkedAt));
-}
-
-/** 남은 시간은 서버 요청 없이 브라우저에서 계산한다. */
-export function remaining(target: number, now: number) {
-  const seconds = Math.ceil((target - now) / 1000);
-  if (seconds <= 0) return '예정 시각 도달';
-  if (seconds >= 3600) {
-    const minutes = Math.floor(seconds / 60) % 60;
-    return Math.floor(seconds / 3600) + '시간' + (minutes ? ' ' + minutes + '분' : '') + ' 후';
-  }
-  return [Math.floor(seconds / 60) ? Math.floor(seconds / 60) + '분' : '', seconds % 60 ? seconds % 60 + '초' : ''].filter(Boolean).join(' ') + ' 후';
-}
-
 /** 상세 패널과 표에서 같은 다음 수집 안내를 쓴다. */
 export function nextRunLabel(feed: AdminFeed) {
   if (feed.latestAttempt?.status === 'running') return '실행 중';

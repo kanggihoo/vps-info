@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import type { AdminFeed, AdminOverview, DeepLUsageView, LlmModelsView } from '@trendboda/api-types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatAdminDate } from './admin-display.ts';
 import { AdminPanel } from './admin-panel.tsx';
 import { apiClient } from '@/api-client';
 
@@ -375,4 +376,19 @@ it('실패가 계속되면 미확인 요약과 중복하지 않고 읽은 뒤에
   await userEvent.click(screen.getByRole('button', { name: '수집 상태 새로고침' }));
   await waitFor(() => expect(summary.queryByText('미확인 3건')).toBeNull());
   expect(summary.getByText('RSS 실패')).toBeTruthy();
+});
+
+it('다음 수집에는 예정 시각과 대상만 표시하고 시각이 지나도 타이머로 갱신하지 않는다', async () => {
+  const nextRunAt = new Date(Date.now() + 120_000).toISOString();
+  const get = vi.spyOn(apiClient, 'getAdminOverview').mockResolvedValue(makeOverview([makeAdminFeed('geeknews', 'GeekNews', { nextRunAt })]));
+  mockIntegrations();
+  vi.useFakeTimers();
+  render(<AdminPanel />);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  const summary = screen.getByRole('region', { name: '수집 일정과 미확인 오류' });
+  expect(summary.textContent).toBe('다음 수집' + formatAdminDate(nextRunAt) + 'GeekNews');
+  const initial = summary.textContent;
+  await act(() => vi.advanceTimersByTimeAsync(8 * 60_000));
+  expect(summary.textContent).toBe(initial);
+  expect(get).toHaveBeenCalledTimes(1);
 });

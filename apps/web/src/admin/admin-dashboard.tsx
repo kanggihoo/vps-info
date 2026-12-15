@@ -1,5 +1,5 @@
 /** 수집 일정과 미확인 오류, 검색한 Feed의 상세를 한 화면에서 확인한다. */
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Bell, CalendarClock, ChevronRight, CircleAlert, CircleCheck, CirclePause, Clock3, Laptop, Search } from 'lucide-react';
 import type { AdminFeed, AdminOverview } from '@trendboda/api-types';
 import { Button } from '@/components/ui/button';
@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { FeedMark } from '@/library/feed-mark';
 import { cn } from 'cn';
-import { delayed, describeAdminFeed, formatAdminDate, formatInterval, isAutomatic, nextRunLabel, remaining, upcoming } from './admin-display.ts';
+import { delayed, describeAdminFeed, formatAdminDate, formatInterval, isAutomatic, nextRunLabel, upcoming } from './admin-display.ts';
 import { FeedDrawer, type FeedSelection } from './feed-drawer.tsx';
 
 const filters = [
@@ -16,19 +16,6 @@ const filters = [
   ['paused', '일시정지', (feed: AdminFeed) => feed.paused],
   ['wanted', '원티드', (feed: AdminFeed) => feed.scheduledExternally],
 ] as const;
-
-function Countdown({ target }: { target: number }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      const time = Date.now();
-      setNow(time);
-      if (time >= target) window.clearInterval(timer);
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [target]);
-  return <span className="font-mono text-muted-foreground tabular-nums">{remaining(target, now)}</span>;
-}
 
 type Select = (feed: AdminFeed, errors?: boolean) => void;
 
@@ -135,7 +122,7 @@ export function AdminDashboard({ overview, checkedAt, refresh }: {
             <Button variant="ghost" size="sm" onClick={() => { reset(); setDueIds(next.map(({ id }) => id)); }}>
               {next[0].title} 외 {next.length - 1}개<ChevronRight />
             </Button>}
-          <Countdown key={next[0].nextRunAt} target={Date.parse(next[0].nextRunAt)} /></p>
+        </p>
       </div>}
       {otherErrors.length > 0 && <div><h2 className="text-warn-ink"><Bell />미확인 오류 {otherErrors.reduce((sum, row) => sum + row.count, 0)}건</h2>
         <div>{otherErrors.map((issue) => {
