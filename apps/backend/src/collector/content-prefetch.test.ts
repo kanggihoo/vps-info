@@ -1,6 +1,7 @@
 /** CI에서도 같은 마이그레이션과 SQL로 수집기와 Reader API 사이의 저장 경쟁을 확인한다(ADR-0023). */
 import { eq } from 'drizzle-orm';
 import { EventEmitter } from 'node:events';
+import { Readable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { request } from 'undici';
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
@@ -22,7 +23,7 @@ vi.mock('undici', async (importOriginal) => ({
 }));
 
 function respond(statusCode: number, headers: Record<string, string> = {}, html = '') {
-  const body = Object.assign((async function* () { yield Buffer.from(html); })(), { destroy: vi.fn() });
+  const body = Readable.from([Buffer.from(html)]);
   return { statusCode, headers, body } as unknown as Awaited<ReturnType<typeof request>>;
 }
 

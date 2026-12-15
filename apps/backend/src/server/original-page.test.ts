@@ -1,8 +1,9 @@
 /** 원문 가져오기가 내부망 주소로 연결하지 않고, 크기 제한을 지키는지 검사한다. 내부망 자리에는 이 테스트가 띄운 로컬 서버를 쓴다. */
 import * as dns from 'node:dns';
-import { createServer, type Server } from 'node:http';
+import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Readable } from 'node:stream';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as undici from 'undici';
 import { fetchOriginalBytes, fetchOriginalPage } from './original-page.ts';
 
@@ -36,9 +37,10 @@ afterAll(() => new Promise((resolve) => { internalServer.close(resolve); }));
 
 /** 외부 사이트의 다음 응답 하나를 정한다. */
 function respondOnce(statusCode: number, headers: Record<string, string>, chunks: Buffer[] = []) {
-  const body = Object.assign((async function* () { yield* chunks; })(), { destroy: vi.fn() });
+  const body = Readable.from(chunks);
+  const destroy = vi.spyOn(body, 'destroy');
   vi.mocked(undici.request).mockResolvedValueOnce({ statusCode, headers, body } as unknown as Awaited<ReturnType<typeof undici.request>>);
-  return body;
+  return { destroy };
 }
 
 describe('fetchOriginalPage 내부망 차단 (ADR-0011)', () => {
@@ -71,7 +73,59 @@ describe('fetchOriginalPage 내부망 차단 (ADR-0011)', () => {
   });
 });
 
+/** 요청 목적지만 로컬로 바꾸고 실제 undici 스트림의 비동기 error 이벤트까지 검사한다(#46). */
+async function serveResponse(send: (response: ServerResponse) => void) {
+  const { request } = await vi.importActual<typeof undici>('undici');
+  const server = createServer((_request, response) => send(response));
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  onTestFinished(() => new Promise<void>((resolve) => {
+    server.close(() => resolve());
+    server.closeAllConnections();
+  }));
+  const address = server.address() as AddressInfo;
+  vi.mocked(undici.request).mockImplementationOnce(() => request(`http://127.0.0.1:${address.port}/`));
+}
+
 describe('fetchOriginalPage 응답', () => {
+  it('실제 302 응답의 본문을 버리고 다음 페이지를 읽는다', async () => {
+    await serveResponse((response) => response.writeHead(302, { location: '/article' }).end('Redirecting'));
+    await serveResponse((response) => response.end('본문'));
+    await expect(fetchOriginalPage('https://example.org/start')).resolves.toMatchObject({
+      status: 200, finalUrl: 'https://example.org/article', html: '본문',
+    });
+  });
+
+  it.each([403, 429, 503])('실제 %i 응답을 버려도 상태와 Retry-After를 유지한다', async (status) => {
+    await serveResponse((response) => response.writeHead(status, { 'Retry-After': '60' }).end('Error'));
+    await expect(fetchOriginalPage('https://example.org/error')).resolves.toMatchObject({
+      status, retryAfter: '60', html: '',
+    });
+  });
+
+  it('Content-Length가 5MB를 넘으면 나머지 본문을 기다리지 않고 거절한다', async () => {
+    await serveResponse((response) => {
+      response.writeHead(200, { 'Content-Length': '5242881' });
+      response.write('start');
+    });
+    await expect(fetchOriginalPage('https://example.org/large')).rejects.toMatchObject({ reason: 'too-large' });
+  });
+
+  it('실제 chunked 응답을 읽다가 5MB를 넘으면 거절한다', async () => {
+    await serveResponse((response) => {
+      response.writeHead(200, { 'Transfer-Encoding': 'chunked' });
+      response.end(Buffer.alloc(5 * 1024 * 1024 + 1));
+    });
+    await expect(fetchOriginalBytes('https://example.org/large.bin')).rejects.toMatchObject({ reason: 'too-large' });
+  });
+
+  it('정상 응답을 읽는 도중 연결이 끊기면 실패를 전달한다', async () => {
+    await serveResponse((response) => {
+      response.writeHead(200, { 'Content-Length': '100', connection: 'close' });
+      response.end('incomplete');
+    });
+    await expect(fetchOriginalPage('https://example.org/broken')).rejects.toMatchObject({ reason: 'unreachable' });
+  });
+
   it('리다이렉트를 따라간 주소와 본문을 준다', async () => {
     respondOnce(301, { location: '/b' });
     respondOnce(200, { 'content-type': 'text/html; charset=utf-8' }, [Buffer.from('<p>본문</p>')]);
