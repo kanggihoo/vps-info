@@ -1,0 +1,83 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { apiClient } from '@/api-client';
+import { AdminErrors } from './admin-errors.tsx';
+
+const makeError = (id: number) => ({ id, feedId: 'geeknews', message: '실패 ' + id, readAt: null, domain: null,
+  attemptId: id, entryId: null, occurredAt: '2026-12-15T20:00:00Z' });
+let notify: (entries: Partial<IntersectionObserverEntry>[]) => void;
+function show(id: number, ratio = 1) {
+  notify([{ target: screen.getByText('실패 ' + id).closest('li')!, isIntersecting: ratio > 0, intersectionRatio: ratio }]);
+}
+beforeEach(() => {
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(callback: typeof notify) { notify = callback; }
+    observe = vi.fn();
+    disconnect = vi.fn();
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+it('화면에서 벗어난 오류와 숨겨진 탭은 제외하고 충분히 보인 건만 기록한다', async () => {
+  const refresh = vi.fn(async () => {});
+  const read = vi.spyOn(apiClient, 'readAdminErrors').mockResolvedValue(undefined);
+  vi.spyOn(apiClient, 'listAdminErrors').mockResolvedValue({ errors: [makeError(1), makeError(2)], nextBefore: null });
+  render(<AdminErrors feedId="geeknews" onRead={refresh} />);
+  await screen.findByText('실패 1');
+  vi.useFakeTimers();
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  show(1);
+  await act(() => vi.advanceTimersByTimeAsync(800));
+  expect(read).not.toHaveBeenCalled();
+  hidden.mockReturnValue(false);
+  fireEvent(document, new Event('visibilitychange'));
+  notify([1, 2].map((id) => ({ target: screen.getByText('실패 ' + id).closest('li')!, intersectionRatio: 1, isIntersecting: true })));
+  show(2, 0.5);
+  await act(() => vi.advanceTimersByTimeAsync(699));
+  expect(read).not.toHaveBeenCalled();
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(read).toHaveBeenCalledExactlyOnceWith('geeknews', [1]);
+  expect(screen.getByText('읽음')).toBeTruthy();
+  expect(screen.getByText('안 읽음')).toBeTruthy();
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+it('저장이 실패하면 알림을 유지하고 직접 재시도할 수 있다', async () => {
+  vi.spyOn(apiClient, 'listAdminErrors').mockResolvedValue({ errors: [makeError(1)], nextBefore: null });
+  const read = vi.spyOn(apiClient, 'readAdminErrors').mockRejectedValueOnce(new Error()).mockResolvedValue(undefined);
+  render(<AdminErrors feedId="geeknews" onRead={async () => {}} />);
+  await screen.findByText('실패 1');
+  vi.useFakeTimers();
+  show(1);
+  await act(() => vi.advanceTimersByTimeAsync(700));
+  expect(screen.getByRole('alert').textContent).toContain('저장하지 못했습니다');
+  fireEvent.click(screen.getByText('다시 시도'));
+  show(1);
+  await act(() => vi.advanceTimersByTimeAsync(700));
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('읽음')).toBeTruthy();
+});
+
+it('오류 조회 재시도 후 이전 페이지를 붙이고 닫을 때 읽음 예약을 취소한다', async () => {
+  const read = vi.spyOn(apiClient, 'readAdminErrors').mockResolvedValue(undefined);
+  const list = vi.spyOn(apiClient, 'listAdminErrors').mockRejectedValueOnce(new Error())
+    .mockResolvedValueOnce({ errors: [makeError(2)], nextBefore: 2 })
+    .mockResolvedValueOnce({ errors: [{ ...makeError(1), domain: 'example.org', entryId: 1, attemptId: null }], nextBefore: null });
+  const { unmount } = render(<AdminErrors feedId="geeknews" onRead={async () => {}} />);
+  fireEvent.click(await screen.findByText('다시 시도'));
+  fireEvent.click(await screen.findByText('이전 오류 더 보기'));
+  expect(await screen.findByText('example.org')).toBeTruthy();
+  expect(list).toHaveBeenLastCalledWith('geeknews', 2);
+  expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  vi.useFakeTimers();
+  show(1);
+  unmount();
+  await act(() => vi.advanceTimersByTimeAsync(700));
+  expect(read).not.toHaveBeenCalled();
+});
