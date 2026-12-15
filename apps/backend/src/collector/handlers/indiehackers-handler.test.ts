@@ -51,6 +51,20 @@ it('현재 story 구조의 실페이지에서 제목·작성자·추천수·댓�
   expect(drafts[0]?.publishedAt).toBeUndefined();
 });
 
+it('2026-12 sfp-post 구조의 실페이지에서 제목·작성자·게시 시각·추천수·댓글 수를 읽는다', () => {
+  const html = readFileSync(new URL('./fixtures/indiehackers-week-sfp.html', import.meta.url), 'utf8');
+  const url = 'https://www.indiehackers.com/post/launch-day-is-a-spike-whats-your-plan-for-day-30-sQJQGdj9RUk7wrQSqW62';
+  expect(parsePostListPage(html)).toEqual([
+    expect.objectContaining({
+      url,
+      title: "Launch day is a spike. What's your plan for day 30?",
+      author: 'joyal',
+      publishedAt: new Date('2026-12-08T05:37:46.991Z'),
+      extra: { score: 38, commentCount: 426, commentsUrl: url },
+    }),
+  ]);
+});
+
 it('주간 글 목록 옆의 제품 홍보 story는 수집하지 않는다', () => {
   expect(parsePostListPage('<div class="story"><a class="story__text-link" href="/product/example?post=1"><h3>Product</h3></a></div>')).toEqual([]);
 });
