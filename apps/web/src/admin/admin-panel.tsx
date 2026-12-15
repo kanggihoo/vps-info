@@ -77,7 +77,7 @@ export function AdminPanel() {
           <AdminFeedTable title="원티드" description="맥이 켜져 있을 때 수집을 요청합니다. 수동 수집도 맥의 프록시 연결이 필요합니다."
             feeds={overview.feeds.filter((feed) => feed.scheduledExternally)} selectedFeedId={selectedFeedId} onSelect={selectFeed} onChanged={refresh} />
         </>}
-      {selectedFeed ? <div ref={historyRegion}><AdminHistory key={selectedFeed.id} feedId={selectedFeed.id} title={selectedFeed.title} latestAttempt={selectedFeed.latestAttempt} /></div>
+      {selectedFeed ? <div ref={historyRegion}><AdminHistory onRead={refresh} key={selectedFeed.id} feedId={selectedFeed.id} title={selectedFeed.title} latestAttempt={selectedFeed.latestAttempt} /></div>
         : overview && <p className="text-body-sm text-muted-foreground">Feed의 이름을 누르면 수집 이력과 오류 상세가 표시됩니다.</p>}
     </div>
   </main>;

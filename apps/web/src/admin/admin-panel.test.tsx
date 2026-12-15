@@ -181,12 +181,12 @@ describe('AdminPanel Feed 조치와 이력', () => {
     render(<AdminPanel />);
     const operations = within(await screen.findByRole('region', { name: 'Feed 운영' }));
 
-    await userEvent.click(operations.getByRole('button', { name: '지금 수집 요청' }));
+    await userEvent.click(operations.getByRole('button', { name: '지금 수집' }));
 
     await waitFor(() => expect(operations.getByRole('button', { name: '요청됨' })).toBeTruthy());
     expect(requestFeedFetch).toHaveBeenCalledWith('hn-best');
     expect(getAdminOverview).toHaveBeenCalledTimes(2);
-    expect(operations.getByText('수집을 요청했습니다. 수집기가 순서대로 처리합니다.')).toBeTruthy();
+    expect(operations.getByText('수집을 요청했습니다. 차례가 되면 시작합니다.')).toBeTruthy();
   });
 
   it('Feed 이름을 누르면 그 Feed의 수집 이력을 보여 주고 이력 영역으로 스크롤한다', async () => {
@@ -194,11 +194,11 @@ describe('AdminPanel Feed 조치와 이력', () => {
     const listAdminAttempts = vi.spyOn(apiClient, 'listAdminAttempts').mockResolvedValue({ attempts: [], nextBefore: null });
     mockIntegrations();
     render(<AdminPanel />);
-    expect(screen.queryByRole('region', { name: 'Hacker News Best 수집 이력' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Hacker News Best 수집 기록' })).toBeNull();
 
     await userEvent.click(await screen.findByRole('button', { name: 'Hacker News Best 수집 이력 보기' }));
 
-    await screen.findByRole('region', { name: 'Hacker News Best 수집 이력' });
+    await screen.findByRole('region', { name: 'Hacker News Best 수집 기록' });
     expect(listAdminAttempts).toHaveBeenCalledWith('hn-best', undefined, undefined);
     expect(scrollTo).toHaveBeenCalled();
   });
@@ -295,7 +295,7 @@ it('장애 도메인의 다음 확인 시각과 오류를 읽기 전용으로 �
   expect(region.getByRole('row', { name: /probe.org.*복구 확인.*4.*시간 초과/ })).toBeTruthy();
   expect(region.getByRole('row', { name: /slow.org.*실패 누적.*1/ })).toBeTruthy();
   expect(region.queryByRole('button')).toBeNull();
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: '원티드 본문 미리 수집' }).disabled).toBe(true);
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: '원티드 원문 자동 저장' }).disabled).toBe(true);
 });
 
 it('장애가 없으면 어떤 도메인이 목록에 나타나는지 안내한다', async () => {

@@ -34,7 +34,7 @@ function makeDeferred<Value>() {
 }
 
 function renderHistory(latestAttempt: AdminFetchAttempt | null = null) {
-  return render(<AdminHistory feedId="hn-best" title="Hacker News Best" latestAttempt={latestAttempt} />);
+  return render(<AdminHistory onRead={async () => {}} feedId="hn-best" title="Hacker News Best" latestAttempt={latestAttempt} />);
 }
 
 afterEach(() => {
@@ -47,22 +47,22 @@ describe('AdminHistory 조회', () => {
     vi.spyOn(apiClient, 'listAdminAttempts').mockResolvedValue(makePage([makeAttempt(2, 'failed', 'HTTP 500'), makeAttempt(1, 'success')]));
     renderHistory();
 
-    expect(screen.getByLabelText('수집 이력 불러오는 중')).toBeTruthy();
+    expect(screen.getByLabelText('수집 기록 불러오는 중')).toBeTruthy();
     const table = within(await screen.findByRole('table'));
-    const [failedRow, successRow] = table.getAllByRole('row').slice(1);
+    const [failedRow, reasonRow, successRow] = table.getAllByRole('row').slice(1);
     expect(within(failedRow).getByText('실패')).toBeTruthy();
-    expect(within(failedRow).getByText('HTTP 500')).toBeTruthy();
+    expect(within(reasonRow).getByText('HTTP 500')).toBeTruthy();
     expect(within(successRow).getByText('성공')).toBeTruthy();
     expect(within(successRow).getByText('4')).toBeTruthy();
     expect(within(successRow).getByText('2.5초')).toBeTruthy();
-    expect(screen.queryByLabelText('수집 이력 불러오는 중')).toBeNull();
+    expect(screen.queryByLabelText('수집 기록 불러오는 중')).toBeNull();
   });
 
   it('이력이 없으면 안내 문구를 보여 준다', async () => {
     vi.spyOn(apiClient, 'listAdminAttempts').mockResolvedValue(makePage([]));
     renderHistory();
 
-    expect(await screen.findByText(/조건에 맞는 수집 이력이 없습니다/)).toBeTruthy();
+    expect(await screen.findByText(/조건에 맞는 수집 기록이 없습니다/)).toBeTruthy();
   });
 
   it('조회에 실패하면 오류를 보이고, 다시 시도해서 성공하면 오류를 지우고 표를 보여 준다', async () => {
@@ -99,7 +99,7 @@ describe('AdminHistory 조회', () => {
     await userEvent.click(screen.getByRole('button', { name: '다시 시도' }));
 
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByLabelText('수집 이력 불러오는 중')).toBeTruthy();
+    expect(screen.getByLabelText('수집 기록 불러오는 중')).toBeTruthy();
     await act(async () => retryRequest.resolve(makePage([makeAttempt(1, 'success')])));
     expect(screen.getByRole('table')).toBeTruthy();
   });
@@ -111,13 +111,13 @@ describe('AdminHistory 필터와 페이지', () => {
     renderHistory();
     await screen.findByRole('table');
 
-    await userEvent.selectOptions(screen.getByLabelText('수집 결과 필터'), 'failed');
+    await userEvent.click(screen.getByRole('button', { name: '실패' }));
 
     await screen.findByRole('table');
     expect(listAdminAttempts).toHaveBeenLastCalledWith('hn-best', 'failed', undefined);
   });
 
-  it('이전 기록을 누르면 nextBefore 이전부터 조회하고, 최신 기록을 누르면 처음부터 다시 조회한다', async () => {
+  it('다음 페이지를 누르면 nextBefore 이전부터 조회하고, 최신 기록을 누르면 처음부터 다시 조회한다', async () => {
     const listAdminAttempts = vi
       .spyOn(apiClient, 'listAdminAttempts')
       .mockResolvedValueOnce(makePage([makeAttempt(60, 'success')], 11))
@@ -126,13 +126,13 @@ describe('AdminHistory 필터와 페이지', () => {
     renderHistory();
     await screen.findByRole('table');
 
-    await userEvent.click(screen.getByRole('button', { name: '이전 기록' }));
+    await userEvent.click(screen.getByRole('button', { name: '다음 페이지' }));
     await screen.findByText('2.5초');
     expect(listAdminAttempts).toHaveBeenLastCalledWith('hn-best', undefined, 11);
-    expect(screen.queryByRole('button', { name: '이전 기록' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '다음 페이지' })).toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: '최신 기록' }));
-    await screen.findByRole('button', { name: '이전 기록' });
+    await screen.findByRole('button', { name: '다음 페이지' });
     expect(listAdminAttempts).toHaveBeenLastCalledWith('hn-best', undefined, undefined);
     expect(listAdminAttempts).toHaveBeenCalledTimes(3);
   });
@@ -146,7 +146,7 @@ describe('AdminHistory 늦게 오는 응답', () => {
       .mockResolvedValueOnce(makePage([makeAttempt(2, 'failed', '실패한 수집')]));
     renderHistory();
 
-    await userEvent.selectOptions(screen.getByLabelText('수집 결과 필터'), 'failed');
+    await userEvent.click(screen.getByRole('button', { name: '실패' }));
     await screen.findByText('실패한 수집');
     await act(async () => slowAllRequest.resolve(makePage([makeAttempt(1, 'success')])));
 
@@ -161,7 +161,7 @@ describe('AdminHistory 늦게 오는 응답', () => {
       .mockResolvedValueOnce(makePage([makeAttempt(2, 'failed', '실패한 수집')]));
     renderHistory();
 
-    await userEvent.selectOptions(screen.getByLabelText('수집 결과 필터'), 'failed');
+    await userEvent.click(screen.getByRole('button', { name: '실패' }));
     await screen.findByText('실패한 수집');
     await act(async () => slowAllRequest.reject(new Error('늦게 온 오류')));
 
@@ -179,7 +179,7 @@ describe('AdminHistory 최신 수집 상태 연동', () => {
     const { rerender } = renderHistory(makeAttempt(1, 'running'));
     await screen.findByText('진행 중');
 
-    rerender(<AdminHistory feedId="hn-best" title="Hacker News Best" latestAttempt={makeAttempt(1, 'success')} />);
+    rerender(<AdminHistory onRead={async () => {}} feedId="hn-best" title="Hacker News Best" latestAttempt={makeAttempt(1, 'success')} />);
 
     await waitFor(() => expect(within(screen.getByRole('table')).getByText('성공')).toBeTruthy());
     expect(within(screen.getByRole('table')).queryByText('진행 중')).toBeNull();
@@ -191,7 +191,7 @@ describe('AdminHistory 최신 수집 상태 연동', () => {
     const { rerender } = renderHistory(makeAttempt(1, 'success'));
     await screen.findByRole('table');
 
-    rerender(<AdminHistory feedId="hn-best" title="Hacker News Best" latestAttempt={makeAttempt(1, 'success')} />);
+    rerender(<AdminHistory onRead={async () => {}} feedId="hn-best" title="Hacker News Best" latestAttempt={makeAttempt(1, 'success')} />);
 
     expect(screen.getByRole('table')).toBeTruthy();
     expect(listAdminAttempts).toHaveBeenCalledTimes(1);
