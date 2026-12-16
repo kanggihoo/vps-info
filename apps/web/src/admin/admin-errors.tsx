@@ -25,6 +25,7 @@ export function VisibleErrors({ feedId, onRead, children, onConfirmed }: ErrorPr
         const id = Number((entry.target as HTMLElement).dataset.errorId);
         timers.delete(id);
         if (entry.isIntersecting && entry.intersectionRatio >= 0.85 && !seen.current.has(id)) visible.add(id);
+        else visible.delete(id);
       }
       if (!visible.size) return;
       const timer = window.setTimeout(() => {

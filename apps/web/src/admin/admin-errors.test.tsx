@@ -48,6 +48,23 @@ it('화면에서 벗어난 오류와 숨겨진 탭은 제외하고 충분히 보
   expect(refresh).toHaveBeenCalledTimes(1);
 });
 
+it('같은 오류의 진입과 이탈이 한 번에 전달되면 마지막 노출 상태를 따른다', async () => {
+  const read = vi.spyOn(apiClient, 'readAdminErrors').mockResolvedValue(undefined);
+  vi.spyOn(apiClient, 'listAdminErrors').mockResolvedValue({ errors: [makeError(1), makeError(2)], nextBefore: null });
+  render(<AdminErrors feedId="geeknews" onRead={async () => {}} />);
+  await screen.findByText('실패 1');
+  vi.useFakeTimers();
+  const first = screen.getByText('실패 1').closest('li')!;
+  const second = screen.getByText('실패 2').closest('li')!;
+  notify([
+    { target: first, isIntersecting: true, intersectionRatio: 1 },
+    { target: second, isIntersecting: true, intersectionRatio: 0.85 },
+    { target: first, isIntersecting: true, intersectionRatio: 0.84 },
+  ]);
+  await act(() => vi.advanceTimersByTimeAsync(700));
+  expect(read).toHaveBeenCalledExactlyOnceWith('geeknews', [2]);
+});
+
 it('저장이 실패하면 알림을 유지하고 직접 재시도할 수 있다', async () => {
   vi.spyOn(apiClient, 'listAdminErrors').mockResolvedValue({ errors: [makeError(1)], nextBefore: null });
   const read = vi.spyOn(apiClient, 'readAdminErrors').mockRejectedValueOnce(new Error()).mockResolvedValue(undefined);
