@@ -68,6 +68,10 @@ export async function runFetchAttempt(
     const plan = planFetchResult(fetchedDrafts, { rankLimit, allowEmpty: definition.allowEmpty, publishedSince: definition.publishedSince });
 
     return await database.transaction(async (transaction) => {
+      // 중단 정리와 같은 행을 잠가 먼저 확정한 결과만 Entry와 순위표에 반영한다.
+      const [running] = await transaction.select({ id: fetchAttempt.id }).from(fetchAttempt)
+        .where(and(eq(fetchAttempt.id, attempt.id), eq(fetchAttempt.status, 'running'))).for('update');
+      if (!running) return { status: 'failed' } as const;
       // allowEmpty인 Feed는 0건도 성공이다. 빈 목록은 INSERT할 수 없으므로 건너뛴다.
       const inserted =
         plan.entries.length === 0
@@ -92,11 +96,13 @@ export async function runFetchAttempt(
   } catch (error) {
     const consecutiveFailures = current.consecutiveFailures + 1;
     const now = new Date();
-    await database.transaction(async (transaction) => {
-      await transaction
+    const recorded = await database.transaction(async (transaction) => {
+      const [failed] = await transaction
         .update(fetchAttempt)
         .set({ status: 'failed', finishedAt: now, errorMessage: String(error) })
-        .where(eq(fetchAttempt.id, attempt.id));
+        .where(and(eq(fetchAttempt.id, attempt.id), eq(fetchAttempt.status, 'running')))
+        .returning({ id: fetchAttempt.id });
+      if (!failed) return false;
       await transaction.insert(collectionError).values({
         feedId: definition.id, attemptId: attempt.id, message: String(error), occurredAt: now,
       });
@@ -104,8 +110,10 @@ export async function runFetchAttempt(
         .update(feed)
         .set({ consecutiveFailures, nextRunAt: sql`case when ${feed.scheduleRevision} = ${scheduleRevision} then ${computeNextRunAt(consecutiveFailures, current.intervalMinutes, now)}::timestamptz else ${feed.nextRunAt} end` })
         .where(eq(feed.id, definition.id));
+      return true;
     });
-    console.error(`[${definition.id}] 수집 실패 (연속 ${consecutiveFailures}회): ${String(error)}`);
+    if (recorded) console.error(JSON.stringify({ level: 'error', time: now.getTime(), msg: '수집 실패',
+      feedId: definition.id, consecutiveFailures, error: String(error) }));
     return { status: 'failed' };
   }
 }
@@ -136,10 +144,23 @@ async function insertRankSnapshot(transaction: Transaction, feedId: string, fetc
 export async function markInterruptedAttemptsFailed(): Promise<void> {
   const message = '수집기가 시도 도중에 종료됐습니다';
   await database.transaction(async (transaction) => {
+    const now = new Date();
     const interrupted = await transaction.update(fetchAttempt)
-      .set({ status: 'failed', finishedAt: sql`now()`, errorMessage: message })
+      .set({ status: 'failed', finishedAt: now, errorMessage: message })
       .where(eq(fetchAttempt.status, 'running'))
       .returning({ feedId: fetchAttempt.feedId, attemptId: fetchAttempt.id });
-    if (interrupted.length) await transaction.insert(collectionError).values(interrupted.map((row) => ({ ...row, message })));
+    if (!interrupted.length) return;
+    await transaction.insert(collectionError).values(interrupted.map((row) => ({ ...row, message, occurredAt: now })));
+    for (const { feedId } of interrupted) {
+      const [current] = await transaction.select({
+        failures: feed.consecutiveFailures, interval: feed.intervalMinutes, nextRunAt: feed.nextRunAt,
+      }).from(feed).where(eq(feed.id, feedId)).for('update');
+      const consecutiveFailures = current.failures + 1;
+      // 중단된 프로세스의 scheduleRevision을 알 수 없으므로 이미 잡힌 미래 일정은 보존한다.
+      await transaction.update(feed).set({
+        consecutiveFailures,
+        nextRunAt: current.nextRunAt > now ? current.nextRunAt : computeNextRunAt(consecutiveFailures, current.interval, now),
+      }).where(eq(feed.id, feedId));
+    }
   });
 }
