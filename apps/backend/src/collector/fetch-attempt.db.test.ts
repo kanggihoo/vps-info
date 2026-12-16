@@ -1,7 +1,7 @@
 import { asc, eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { connectionPool, database } from '../db/database-client.ts';
-import { entry, feed, fetchAttempt, rankSnapshot } from '../db/schema.ts';
+import { collectionError, entry, feed, fetchAttempt, rankSnapshot } from '../db/schema.ts';
 import type { FeedDefinition } from '../feed-definitions.ts';
 import { resetDatabase } from '../test-support/reset-database.ts';
 import { type EntryFetcher, markInterruptedAttemptsFailed, runFetchAttempt } from './fetch-attempt.ts';
@@ -183,6 +183,36 @@ describe('runFetchAttempt 수집하는 동안 바뀐 상태', () => {
 });
 
 describe('markInterruptedAttemptsFailed', () => {
+  it('중단 처리 뒤의 성공은 Entry와 순위표를 남기거나 관리자가 정한 일정을 덮지 않는다', async () => {
+    const nextRunAt = new Date(Date.now() + 120 * 60_000);
+    const result = await runFetchAttempt({ ...definition, kind: 'ranked', rankLimit: 10 }, async () => {
+      await database.update(feed).set({ nextRunAt, scheduleRevision: 1 }).where(eq(feed.id, definition.id));
+      await markInterruptedAttemptsFailed();
+      return [{ ...draft('late', '2026-09-22T10:00:00Z'), metrics: { score: 1 } }];
+    });
+    expect(result).toEqual({ status: 'failed' });
+    expect(await readFeedRow()).toEqual({ consecutiveFailures: 1, nextRunAt });
+    expect(await readAttempts()).toMatchObject([{ status: 'failed', insertedEntryCount: null }]);
+    expect(await database.$count(entry)).toBe(0);
+    expect(await database.$count(rankSnapshot)).toBe(0);
+    expect(await database.$count(collectionError)).toBe(1);
+  });
+
+  it('중단 처리 뒤에 실패가 도착해도 오류와 재시도는 한 번만 기록한다', async () => {
+    await database.update(feed).set({ consecutiveFailures: 1, nextRunAt: new Date(0) }).where(eq(feed.id, definition.id));
+    const result = await runFetchAttempt(definition, async () => {
+      await markInterruptedAttemptsFailed();
+      await markInterruptedAttemptsFailed();
+      throw new Error('늦게 도착한 실패');
+    });
+    expect(result).toEqual({ status: 'failed' });
+    const [attempt] = await readAttempts();
+    expect(attempt).toMatchObject({ status: 'failed', errorMessage: '수집기가 시도 도중에 종료됐습니다' });
+    expect(await database.select({ message: collectionError.message }).from(collectionError))
+      .toEqual([{ message: attempt.errorMessage }]);
+    expect(await readFeedRow()).toEqual({ consecutiveFailures: 2, nextRunAt: new Date(attempt.finishedAt!.getTime() + 15 * 60_000) });
+  });
+
   it('running으로 남은 시도만 failed로 바꾼다', async () => {
     await database.insert(fetchAttempt).values([
       { feedId: definition.id, status: 'running' },

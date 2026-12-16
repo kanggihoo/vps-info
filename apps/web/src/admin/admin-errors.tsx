@@ -1,5 +1,5 @@
 /** 오류 탭과 수집 기록 양쪽에서 실제로 확인한 오류만 읽음으로 남긴다(ADR-0017). */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { AdminErrorPage } from '@trendboda/api-types';
 import { apiClient } from '@/api-client';
 import { Button } from '@/components/ui/button';
@@ -11,56 +11,86 @@ type ErrorProps = { feedId: string; onRead: () => Promise<void> };
 /** data-error-id가 있는 설명이 85% 이상 보인 채 700ms가 지난 경우만 한 번에 기록한다. */
 export function VisibleErrors({ feedId, onRead, children, onConfirmed }: ErrorProps & { children: ReactNode; onConfirmed?: (ids: number[]) => void }) {
   const region = useRef<HTMLDivElement>(null);
+  const syncTargets = useRef<(() => void) | null>(null);
   const seen = useRef(new Set<number>());
   const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    const elements = region.current!.querySelectorAll<HTMLElement>('[data-error-id]');
-    if (!elements.length || failed) return;
-    let active = true;
+  const confirm = useEffectEvent((ids: number[]) => {
+    onConfirmed?.(ids);
+    return onRead();
+  });
+  useLayoutEffect(() => {
+    if (failed) return;
+    const targets = new Map<Element, number>();
     const timers = new Map<number, number>();
     const batches = new Set<number>();
-    const observer = new IntersectionObserver((entries) => {
+    let observer: IntersectionObserver | undefined;
+    function report(entries: IntersectionObserverEntry[]) {
+      if (document.hidden) return;
       const visible = new Set<number>();
       for (const entry of entries) {
-        const id = Number((entry.target as HTMLElement).dataset.errorId);
+        const id = targets.get(entry.target);
+        if (id === undefined) continue;
         timers.delete(id);
         if (entry.isIntersecting && entry.intersectionRatio >= 0.85 && !seen.current.has(id)) visible.add(id);
+        else visible.delete(id);
       }
       if (!visible.size) return;
       const timer = window.setTimeout(() => {
         batches.delete(timer);
-        if (!active || document.hidden) return;
+        if (document.hidden) return;
+        // 스크롤로 이탈했지만 아직 콜백에 전달되지 않은 기록도 반영한다.
+        const pending = observer?.takeRecords();
+        if (pending?.length) report(pending);
         const ids = [...visible].filter((id) => timers.get(id) === timer && !seen.current.has(id));
         if (!ids.length) return;
         ids.forEach((id) => seen.current.add(id));
-        apiClient.readAdminErrors(feedId, ids).then(() => {
-          onConfirmed?.(ids);
-          return onRead();
-        }).catch(() => {
+        apiClient.readAdminErrors(feedId, ids).then(() => confirm(ids)).catch(() => {
           ids.forEach((id) => seen.current.delete(id));
           if (region.current) setFailed(true);
         });
       }, 700);
       batches.add(timer);
       for (const id of visible) timers.set(id, timer);
-    }, { threshold: 0.85 });
-    function observe() {
-      observer.disconnect();
+    }
+    function sync() {
+      if (document.hidden) return;
+      const container = region.current!;
+      for (const [element, id] of targets) {
+        if (container.contains(element) && element.getAttribute('data-error-id') === String(id)) continue;
+        observer?.unobserve(element);
+        targets.delete(element);
+        timers.delete(id);
+      }
+      for (const element of container.querySelectorAll<HTMLElement>('[data-error-id]')) {
+        const id = Number(element.dataset.errorId);
+        if (targets.has(element) || seen.current.has(id)) continue;
+        observer ??= new IntersectionObserver(report, { threshold: 0.85 });
+        targets.set(element, id);
+        observer.observe(element);
+      }
+    }
+    function reset() {
+      observer?.disconnect();
+      observer?.takeRecords();
+      targets.clear();
       batches.forEach((timer) => window.clearTimeout(timer));
       batches.clear();
       timers.clear();
-      if (!document.hidden) elements.forEach((element) => observer.observe(element));
     }
-    observe();
-    document.addEventListener('visibilitychange', observe);
+    function visibilityChanged() {
+      reset();
+      sync();
+    }
+    syncTargets.current = sync;
+    document.addEventListener('visibilitychange', visibilityChanged);
     return () => {
-      active = false;
-      observer.disconnect();
-      batches.forEach((timer) => window.clearTimeout(timer));
-      batches.clear();
-      document.removeEventListener('visibilitychange', observe);
+      syncTargets.current = null;
+      reset();
+      document.removeEventListener('visibilitychange', visibilityChanged);
     };
-  }, [children, failed, feedId, onRead, onConfirmed]);
+  }, [failed, feedId]);
+  // 다른 오류의 읽음 표시나 페이지 추가로 다시 그려져도 계속 보이는 항목의 시간은 유지한다.
+  useLayoutEffect(() => { syncTargets.current?.(); });
   return <div ref={region}>
     {failed && <div role="alert" className="text-caption text-destructive">읽음 표시를 저장하지 못했습니다.
       <Button variant="outline" onClick={() => setFailed(false)}>다시 시도</Button></div>}

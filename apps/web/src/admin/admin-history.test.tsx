@@ -39,7 +39,40 @@ function renderHistory(latestAttempt: AdminFetchAttempt | null = null) {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+it('수집 기록에서는 보이는 미확인 오류만 오류 ID로 저장하고 알림을 갱신한다', async () => {
+  const observed = new Set<Element>();
+  let notify!: (entries: Partial<IntersectionObserverEntry>[]) => void;
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(callback: typeof notify) { notify = callback; }
+    observe(element: Element) { observed.add(element); }
+    unobserve(element: Element) { observed.delete(element); }
+    disconnect() { observed.clear(); }
+    takeRecords() { return []; }
+  });
+  const read = vi.spyOn(apiClient, 'readAdminErrors').mockResolvedValue(undefined);
+  const refresh = vi.fn(async () => {});
+  vi.spyOn(apiClient, 'listAdminAttempts').mockResolvedValue(makePage([
+    { ...makeAttempt(3, 'failed', '연결 시간 초과'), unreadErrorId: 71 },
+    { ...makeAttempt(2, 'failed', '이미 본 오류'), unreadErrorId: null },
+    { ...makeAttempt(1, 'failed', '화면 밖 오류'), unreadErrorId: 51 },
+  ]));
+  render(<AdminHistory feedId="hn-best" title="Hacker News Best" latestAttempt={null} onRead={refresh} />);
+  const visible = await screen.findByText('연결 시간 초과');
+  expect(observed.has(visible)).toBe(true);
+  expect(observed.has(screen.getByText('이미 본 오류'))).toBe(false);
+  vi.useFakeTimers();
+  notify([...observed].map((target) => ({ target, isIntersecting: target === visible, intersectionRatio: target === visible ? 1 : 0 })));
+  await act(() => vi.advanceTimersByTimeAsync(699));
+  expect(read).not.toHaveBeenCalled();
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(read).toHaveBeenCalledExactlyOnceWith('hn-best', [71]);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('연결 시간 초과')).toBeTruthy();
 });
 
 describe('AdminHistory 조회', () => {
