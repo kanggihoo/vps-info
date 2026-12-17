@@ -5,16 +5,13 @@ name: vps-info
 # 이미지는 GitHub Actions가 main 커밋마다 빌드해 GHCR에 올린다. 패키지 하나에 서비스를 태그로 구분한다(<sha>-app 등).
 # 운영은 scripts/deploy.sh가 IMAGE_TAG=<배포 커밋 SHA>로 pull만 한다. 로컬 `up --build`는 그대로 빌드하고 local-* 태그를 붙인다.
 
-x-database-env: &database-env
-  environment: [POSTGRES_HOST, POSTGRES_PORT, POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD]
-
 services:
   # 마이그레이션을 적용하고 종료한다. 성공해야 app과 collector가 뜬다.
   migrate:
     build: { context: ., target: base }
     image: ghcr.io/kanggihoo/vps-info:${IMAGE_TAG:-local}-migrate
     command: ["node", "src/db/run-migrations.ts"]
-    <<: *database-env
+    environment: [POSTGRES_HOST, POSTGRES_PORT, POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD]
     networks: [vps_data]
 
   app:

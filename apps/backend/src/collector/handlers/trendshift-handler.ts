@@ -6,7 +6,9 @@
  * - 그것을 읽지 못하면 schema.org `ItemList`(JSON-LD)로 순위와 저장소만 읽는다. 이때는 `metrics`가 없고 경고를 남긴다.
  */
 import * as cheerio from 'cheerio';
-import { defineHandler, type EntryDraft } from './define-handler.ts';
+import type { EntryDraft } from '../../shared/entry-draft.ts';
+import { defineHandler } from './define-handler.ts';
+import { logger } from '../../shared/logger.ts';
 import { toSummaryText } from './summary-text.ts';
 
 const BASE_URL = 'https://trendshift.io';
@@ -159,6 +161,6 @@ export const trendshiftHandler = defineHandler<{ period: TrendshiftPeriod; langu
   async fetchEntries({ period, language }, { httpClient }) {
     const url = makeTrendshiftUrl(period, language);
     const html = await httpClient(url, { responseType: 'text' });
-    return parseTrendshiftPage(html, (reason) => console.warn(`[trendshift] ${url}: RSC 데이터를 읽지 못해 JSON-LD로 읽었다(${reason})`));
+    return parseTrendshiftPage(html, (reason) => logger.warn({ url, reason }, 'Trendshift RSC 데이터를 읽지 못해 JSON-LD로 읽었다'));
   },
 });

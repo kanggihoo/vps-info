@@ -2,6 +2,7 @@
 import { eq } from 'drizzle-orm';
 import { database } from '../db/database-client.ts';
 import { collectorHeartbeat } from '../db/schema.ts';
+import { logger } from '../shared/logger.ts';
 
 /** 시작 즉시 및 30초마다 응답을 남긴다. 반환된 함수는 타이머를 정리하고 정상 종료를 기록한다. */
 export async function startCollectorHeartbeat(): Promise<() => Promise<void>> {
@@ -11,7 +12,7 @@ export async function startCollectorHeartbeat(): Promise<() => Promise<void>> {
       const lastSeenAt = new Date();
       await database.insert(collectorHeartbeat).values({ id: 'main', lastSeenAt, stoppedAt: null })
         .onConflictDoUpdate({ target: collectorHeartbeat.id, set: { lastSeenAt, stoppedAt: null } });
-    }).catch((error: unknown) => console.error('[collector] 응답 기록 실패:', String(error)));
+    }).catch((error: unknown) => logger.error({ err: error }, '수집기 응답 기록 실패'));
     return pending;
   };
   await record();

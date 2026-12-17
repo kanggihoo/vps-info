@@ -9,6 +9,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ApiErrorBody, EntryConversationTurnRequest, EntryConversationTurnView, LlmModelsView, LlmTurnRequest } from '@trendboda/api-types';
 import { database } from '../db/database-client.ts';
 import { entry } from '../db/schema.ts';
+import { sendEntryNotFound } from './error-reply.ts';
 
 /** `llm` 서비스가 한 턴에 쓰는 시간(180초)보다 조금 더 기다린다. */
 const TURN_TIMEOUT_MILLISECONDS = 190_000;
@@ -50,6 +51,19 @@ const turnSchema = {
 const disabled = { message: '서버에 llm 서비스 주소(LLM_URL)가 없습니다', reason: 'llm-disabled' } satisfies ApiErrorBody;
 const unreachable = { message: 'llm 서비스에 연결하지 못했습니다', reason: 'llm-unreachable' } satisfies ApiErrorBody;
 
+/**
+ * 첫 질문에 실을 Entry 제목·주소·요약을 DB에서 읽고, 화면이 읽어 둔 원문 본문을 붙인다.
+ *
+ * @returns Entry가 없으면 `undefined`
+ */
+async function loadEntryContext(entryId: number, original: string | null): Promise<NonNullable<LlmTurnRequest['entry']> | undefined> {
+  const [row] = await database
+    .select({ title: entry.title, url: entry.url, summary: entry.summary })
+    .from(entry)
+    .where(eq(entry.id, entryId));
+  return row ? { ...row, original } : undefined;
+}
+
 /** Entry 대화 라우트를 등록한다. */
 export async function registerConversationRoutes(server: FastifyInstance, { requestLlm }: ConversationRouteOptions): Promise<void> {
   /** 엔진별 사용 가능 여부와 모델 목록. 화면의 엔진·모델 드롭다운이 쓴다. */
@@ -71,15 +85,9 @@ export async function registerConversationRoutes(server: FastifyInstance, { requ
     async (request, reply): Promise<EntryConversationTurnView> => {
       if (!requestLlm) return reply.code(503).send(disabled);
       const { original, ...turn } = request.body;
-      let entryContext: LlmTurnRequest['entry'] = null;
-      if (turn.sessionId === null) {
-        const [row] = await database
-          .select({ title: entry.title, url: entry.url, summary: entry.summary })
-          .from(entry)
-          .where(eq(entry.id, request.params.entryId));
-        if (!row) return reply.code(404).send({ message: 'Entry가 없습니다' } satisfies ApiErrorBody);
-        entryContext = { ...row, original };
-      }
+      // 이어 가는 대화는 `llm`이 이미 Entry를 알고 있으므로 첫 질문에만 싣는다.
+      const entryContext = turn.sessionId === null ? await loadEntryContext(request.params.entryId, original) : null;
+      if (entryContext === undefined) return sendEntryNotFound(reply);
 
       let response: Response;
       try {

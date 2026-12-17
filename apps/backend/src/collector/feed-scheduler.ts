@@ -5,7 +5,9 @@ import { and, asc, eq, isNotNull, lte, or, sql } from 'drizzle-orm';
 import { database } from '../db/database-client.ts';
 import { feed } from '../db/schema.ts';
 import { type FeedDefinition, initialContentPrefetchFeeds } from '../feed-definitions.ts';
-import { type EntryFetcher, type FetchAttemptResult, fetchEntriesWithRegisteredHandler, runFetchAttempt } from './fetch-attempt.ts';
+import { type EntryFetcher, type FetchAttemptResult, runFetchAttempt } from '../shared/fetch-attempt.ts';
+import { logger } from '../shared/logger.ts';
+import { fetchEntriesWithRegisteredHandler } from './registered-handler-fetcher.ts';
 
 /**
  * 코드에 선언된 Feed 중 DB에 없는 것만 넣는다. 이미 있는 Feed의 주기는 덮어쓰지 않는다(ADR-0004).
@@ -55,7 +57,7 @@ export async function runDueFeeds(
     const result = await runFetchAttempt(definition, fetchEntries, { onlyWhenDue: true });
     if (result.status === 'skipped') continue;
     attemptedFeedIds.push(dueFeed.id);
-    if (result.status === 'success') console.log(`[${dueFeed.id}] 새 Entry ${result.inserted}건`);
+    if (result.status === 'success') logger.info({ feedId: dueFeed.id, inserted: result.inserted }, 'Feed 수집 완료');
   }
   return attemptedFeedIds;
 }

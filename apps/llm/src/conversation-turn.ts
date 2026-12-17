@@ -45,16 +45,16 @@ export async function runConversationTurn(request: LlmTurnRequest, models: Model
   const messages = [...session.context.messages, { role: 'user' as const, content, timestamp: Date.now() }];
   const signal = AbortSignal.timeout(TURN_TIMEOUT_MILLISECONDS);
   const startedAt = Date.now();
-  const label = `[llm] ${session.engine}/${session.model} ${resumed ? '이어 가기' : '첫 질문'}`;
+  const turn = resumed ? '이어 가기' : '첫 질문';
 
   // pi-ai는 실패해도 던지지 않고 stopReason이 error·aborted인 메시지를 돌려준다.
   const reply = await models.completeSimple(model, { ...session.context, messages }, { signal });
-  const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
+  const durationMs = Date.now() - startedAt;
   if (reply.stopReason === 'error' || reply.stopReason === 'aborted') {
     const failure = signal.aborted
       ? new LlmFailure('llm-timeout', `${TURN_TIMEOUT_MILLISECONDS / 1000}초 안에 답하지 않았습니다`)
       : new LlmFailure('llm-failed', (reply.errorMessage ?? '모델이 답하지 못했습니다').slice(0, 500));
-    console.log(`${label} 실패(${failure.reason}) ${seconds}s: ${failure.message}`);
+    console.error(JSON.stringify({ level: 'error', time: Date.now(), msg: 'LLM 대화 실패', engine: session.engine, model: session.model, turn, reason: failure.reason, durationMs, err: { type: failure.name, message: failure.message } }));
     throw failure;
   }
 
@@ -64,7 +64,7 @@ export async function runConversationTurn(request: LlmTurnRequest, models: Model
   sessions.delete(sessionId);
   sessions.set(sessionId, session);
   if (sessions.size > MAX_SESSIONS) sessions.delete(sessions.keys().next().value!);
-  console.log(`${label} 성공 ${seconds}s, 입력 ${reply.usage.input} 출력 ${reply.usage.output} 토큰`);
+  console.log(JSON.stringify({ level: 'info', time: Date.now(), msg: 'LLM 대화 성공', engine: session.engine, model: session.model, turn, durationMs, inputTokens: reply.usage.input, outputTokens: reply.usage.output }));
 
   const answer = reply.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
   return { sessionId, answer };

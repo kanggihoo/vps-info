@@ -1,6 +1,7 @@
 /** Higgsfield 커뮤니티 블로그 인기 급상승 목록(HTML)에서 글을 뽑는 Handler. 공식 RSS가 없다. */
 import * as cheerio from 'cheerio';
-import { defineHandler, type EntryDraft } from './define-handler.ts';
+import type { EntryDraft } from '../../shared/entry-draft.ts';
+import { defineHandler } from './define-handler.ts';
 import { toSummaryText } from './summary-text.ts';
 
 const BASE_URL = 'https://higgsfield.ai';

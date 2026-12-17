@@ -11,7 +11,7 @@
 
 ADR-0011은 번역을 버튼으로만 만든다. 목록 제목까지 자동으로 번역하려면 수집 뒤 어딘가에서 DeepL을 불러야 한다.
 
-Fetch Attempt 하나는 Entry 저장, Rank Snapshot 저장, 결과 기록을 트랜잭션 하나로 끝낸다(`apps/backend/src/collector/fetch-attempt.ts`의 `runFetchAttempt`).
+Fetch Attempt 하나는 Entry 저장, Rank Snapshot 저장, 결과 기록을 트랜잭션 하나로 끝낸다(`apps/backend/src/shared/fetch-attempt.ts`의 `runFetchAttempt`).
 이 안에서 DeepL을 부르면 DeepL 장애가 수집 실패가 된다. 월 한도를 넘기면(456) 한 달 동안 모든 Feed가 실패하고 백오프(ADR-0005)까지 걸린다.
 또 Handler가 돌려준 목록 전체를 번역하면 Ranked Feed는 주기마다 같은 제목 수십~백 개를 다시 번역한다.
 

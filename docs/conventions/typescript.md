@@ -8,7 +8,7 @@ npm workspaces 모노레포다(ADR-0008). 루트 package.json은 워크스페이
 
 | 워크스페이스 | 이름 | 내용 |
 |---|---|---|
-| `apps/backend` | `@trendboda/backend` | 서버(`src/server`)와 수집기(`src/collector`), DB 스키마·마이그레이션 |
+| `apps/backend` | `@trendboda/backend` | 서버(`src/server`)와 수집기(`src/collector`), 둘이 함께 쓰는 Fetch Attempt 코어(`src/shared`), DB 스키마·마이그레이션 |
 | `apps/web` | `@trendboda/web` | React 화면, DESIGN.md, 토큰 생성·컴포넌트 추가 스크립트 |
 | `apps/llm` | `@trendboda/llm` | Entry 대화 서비스(ADR-0018). pi-ai와 provider SDK는 이 워크스페이스에만 넣는다 |
 | `packages/api-types` | `@trendboda/api-types` | 서버·화면·`llm`이 함께 쓰는 API 타입(타입만) |
@@ -103,6 +103,15 @@ npx shadcn@latest info                  # components.json·별칭 등 프로젝�
 ## 테스트
 
 - 테스트는 Vitest로 작성하고, 테스트 대상 파일 옆에 `<파일명>.test.ts`로 둔다. JSX가 필요한 React 테스트는 `<파일명>.test.tsx`로 둔다. Vitest 설정은 워크스페이스마다 있고, 루트 `npm test`가 모두 돌린다.
+- 백엔드 테스트는 실행 환경으로 나눠 둔다.
+
+  | 종류 | 위치 | 실행 |
+  |---|---|---|
+  | 단위 테스트 `*.test.ts` | 대상 파일 옆 (`apps/backend/src/shared/dedup-key.test.ts`) | `npm test`. 호스트에서 DB 없이 돈다 |
+  | DB 통합 테스트 `*.db.test.ts` | `apps/backend/tests/` 아래에 `src/`와 같은 하위 경로로 (`src/shared/fetch-attempt.ts` → `tests/shared/fetch-attempt.db.test.ts`) | `npm run test:db`. 컨테이너 안에서 `RUN_DB_TESTS=1`로 별도 `_test` DB에 돈다 |
+
+  DB 통합 테스트를 `src/`에 두면 `npm test`가 DB 없이 실행해 실패한다. 테스트 DB 준비·초기화 코드는 `apps/backend/src/test-support/`에 둔다.
+  `tests/`는 `apps/backend/tsconfig.json`의 `include`에 들어 있어 타입 검사·lint 대상이고, 제품 Coverage 대상(`src/**`)에는 들지 않는다.
 
 ## Lint
 

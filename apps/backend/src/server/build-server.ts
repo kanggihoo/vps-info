@@ -9,14 +9,17 @@ import { sql } from 'drizzle-orm';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { database } from '../db/database-client.ts';
 import { type LlmRequester, makeLlmRequester, registerConversationRoutes } from './conversation-routes.ts';
-import { createDeepLTranslator, type TextTranslator } from './deepl-translator.ts';
-import { registerEntryRoutes, type EntryRouteOptions } from './entry-routes.ts';
-import { registerFeedRoutes } from './feed-routes.ts';
-import { registerFeedNavigationRoutes } from './feed-navigation-routes.ts';
-import { type IngestStore, registerIngestRoutes } from './ingest-routes.ts';
-import { fetchOriginalPage, type OriginalPageFetcher } from './original-page.ts';
-import { registerAdminRoutes, type AdminRouteOptions } from './admin-routes.ts';
-import { SERVER_LOGGER_OPTIONS } from './server-logger.ts';
+import { createDeepLTranslator, type TextTranslator } from './entry/deepl-translator.ts';
+import { registerEntryRoutes, type EntryRouteOptions } from './entry/entry-routes.ts';
+import { registerFeedRoutes } from './feed/feed-routes.ts';
+import { registerFeedNavigationRoutes } from './feed/feed-navigation-routes.ts';
+import { registerIngestRoutes } from './ingest/ingest-routes.ts';
+import type { IngestStore } from './ingest/ingest-store.ts';
+import { fetchOriginalPage, type OriginalPageFetcher } from './entry/original-page.ts';
+import { registerAdminRoutes, type AdminRouteOptions } from './admin/admin-routes.ts';
+import { sendApiError } from './error-reply.ts';
+import { handleRouteError } from './route-error-handler.ts';
+import { PINO_LOGGER_OPTIONS } from '../shared/logger.ts';
 
 /** 화면 빌드 결과(`apps/web/dist`) 위치. 운영 이미지에는 Dockerfile이 같은 경로에 넣어 두고, 로컬에서는 Vite 개발 서버를 쓰므로 없을 수 있다. */
 const WEB_BUILD_DIRECTORY = resolve(import.meta.dirname, '../../../web/dist');
@@ -47,7 +50,13 @@ function makeDefaultTranslator(): TextTranslator | undefined {
 
 /** 서버를 만든다. */
 export async function buildServer(options: BuildServerOptions): Promise<FastifyInstance> {
-  const server = Fastify({ logger: options.logger ? SERVER_LOGGER_OPTIONS : false });
+  const server = Fastify({
+    logger: options.logger ? PINO_LOGGER_OPTIONS : false,
+    // 정상적인 healthcheck 요청은 로그를 남기지 않는다(docs/conventions/logging.md).
+    disableRequestLogging: (request) => request.url === '/api/health',
+  });
+  // 라우트 plugin은 등록될 때 오류 처리기를 물려받으므로 등록보다 먼저 건다.
+  server.setErrorHandler(handleRouteError);
 
   /** 컨테이너 상태 확인용. DB까지 닿는지 함께 본다. */
   server.get('/api/health', async () => {
@@ -55,10 +64,11 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     return { status: 'ok' };
   });
 
-  await server.register(registerFeedRoutes);
+  await server.register(registerFeedRoutes, { prefix: '/api/feeds' });
   await server.register(registerAdminRoutes, { readDeepLUsage: options.readDeepLUsage });
-  await server.register(registerFeedNavigationRoutes);
+  await server.register(registerFeedNavigationRoutes, { prefix: '/api' });
   await server.register(registerEntryRoutes, {
+    prefix: '/api',
     fetchOriginalPage: options.fetchOriginalPage ?? fetchOriginalPage,
     translateTexts: options.translateTexts === undefined ? makeDefaultTranslator() : (options.translateTexts ?? undefined),
     listEntriesByRange: options.listEntriesByRange,
@@ -78,7 +88,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     // 화면은 SPA라서 API가 아닌 모르는 경로에는 index.html을 준다.
     server.setNotFoundHandler((request, reply) => {
       if (request.method === 'GET' && !request.url.startsWith('/api/')) return reply.sendFile('index.html');
-      return reply.code(404).send({ message: '없는 경로입니다' });
+      return sendApiError(reply, 404, '없는 경로입니다');
     });
   }
   return server;

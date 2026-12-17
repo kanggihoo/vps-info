@@ -65,3 +65,9 @@ Claude는 pi-ai가 Claude Code로 위장해 부르므로 위험이 더 크다(AD
 
 같은 저장소가 Trendshift 주간과 Star History에 함께 오르는 일이 잦다. 시안에서는 펼친 Entry에 "다른 순위에서"를 보이고, 설명이나 언어가 없는 Feed는 다른 Feed의 값을 빌려 썼다.
 Feed가 다르면 Entry도 따로이므로(ADR-0002) 실제로는 URL로 여러 Feed를 찾는 조회가 필요하다. 축 나란히 보기(ADR-0021)를 써 본 뒤 정한다.
+
+## 11. 새 Feed 등록(`insertMissingFeeds`)과 순서 보정(`reconcileItems`)의 실행 시점을 옮길지 정한다
+
+지금은 `collector`가 시작할 때 코드 선언(`feedDefinitions`)에서 빠진 `feed` 행을 DB에 넣고(ADR-0004), `app`의 `GET /api/feed-navigation-order`는 호출될 때마다 현재 `feed` 행과 코드 선언을 대조해 `reconcileItems()`로 유효 순서를 계산한다(ADR-0016).
+`compose.yml`에서 `app`과 `collector`가 `migrate` 이후 동시에 뜨기 때문에 `app` 부팅 시 1회 보정으로는 기동 순서 경쟁과 `PUT` 검증(`409`) 불일치가 생긴다.
+`collector` 코드를 다시 검토한 뒤 `insertMissingFeeds`를 `migrate` 단계로 옮겨 기동 전에 `feed` 행을 확정하고 순서 보정도 초기화 시점으로 내릴지, 현행(`GET` 시점 계산)을 유지할지 정한다.
