@@ -75,4 +75,34 @@ describe('rssHandler', () => {
     );
     expect(drafts[0].summary).toBe('Compare answers in one tab. Discussion | Link');
   });
+
+  it('RSS 2.0 안에 중첩 <author><name>…</name></author> 객체가 와도 작성자 이름 문자열을 꺼낸다', async () => {
+    const googleBlogRssXml = `<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0"><channel><title>Google</title>
+  <item>
+    <title>중첩 작성자 글</title><link>https://blog.google/post-1/</link>
+    <guid>https://blog.google/post-1/</guid><pubDate>Thu, 17 Dec 2026 17:00:00 +0000</pubDate>
+    <description>&lt;img src="https://example.com/a.webp"&gt;요약 문장</description>
+    <author xmlns:author="http://www.w3.org/2005/Atom"><name>Pranav Palleti</name><title>Research Product Manager</title></author>
+  </item>
+  <item>
+    <title>빈 작성자 글</title><link>https://blog.google/post-2/</link>
+    <guid>https://blog.google/post-2/</guid>
+    <author xmlns:author="http://www.w3.org/2005/Atom"><name>   </name></author>
+  </item>
+  <item>
+    <title>문자열 작성자 글</title><link>https://blog.google/post-3/</link>
+    <guid>https://blog.google/post-3/</guid>
+    <author>  Google Team  </author>
+  </item>
+</channel></rss>`;
+    const drafts = await rssHandler.fetchEntries(
+      { url: 'https://blog.google/innovation-and-ai/technology/ai/rss/' },
+      { httpClient: fakeHttpClientReturning(googleBlogRssXml) },
+    );
+    expect(drafts[0].author).toBe('Pranav Palleti');
+    expect(drafts[0].summary).toBe('요약 문장');
+    expect(drafts[1].author).toBeUndefined();
+    expect(drafts[2].author).toBe('Google Team');
+  });
 });
