@@ -2,11 +2,12 @@
 import type { EventEmitter } from 'node:events';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { feedDefinitions, findFeedDefinition } from '../feed-definitions.ts';
-import type { OriginalPageFetcher } from '../server/original-page.ts';
+import type { OriginalPageFetcher } from '../server/entry/original-page.ts';
 import { startCollectorHeartbeat } from './collector-heartbeat.ts';
 import { runContentPrefetchTurn } from './content-prefetch.ts';
 import { insertMissingFeeds, runDueFeeds, runFeedOnce } from './feed-scheduler.ts';
-import { type EntryFetcher, markInterruptedAttemptsFailed } from './fetch-attempt.ts';
+import { type EntryFetcher, markInterruptedAttemptsFailed } from '../shared/fetch-attempt.ts';
+import { logger } from '../shared/logger.ts';
 
 const DUE_CHECK_INTERVAL_MILLISECONDS = 30_000;
 const PREFETCH_INTERVAL_MILLISECONDS = 5000;
@@ -33,7 +34,7 @@ export async function runCollector(commandLineArguments: string[], {
     const definition = findFeedDefinition(feedId);
     if (!definition) throw new Error(`선언되지 않은 Feed입니다: ${feedId}`);
     const result = await runFeedOnce(definition, fetchEntries);
-    console.log(JSON.stringify({ level: 'info', time: Date.now(), msg: '단발 수집 종료', feedId, ...result }));
+    logger.info({ feedId, ...result }, '단발 수집 종료');
     return;
   }
 
@@ -44,11 +45,10 @@ export async function runCollector(commandLineArguments: string[], {
   try {
     await markInterruptedAttemptsFailed();
     const stopHeartbeat = await startCollectorHeartbeat();
-    console.log(JSON.stringify({ level: 'info', time: Date.now(), msg: '수집기 시작', feeds: feedDefinitions.length }));
+    logger.info({ feeds: feedDefinitions.length }, '수집기 시작');
     const content = repeat(shutdown.signal, PREFETCH_INTERVAL_MILLISECONDS, () =>
       runContentPrefetchTurn({ fetchOriginalPage, now: () => new Date() }).catch((error: unknown) => {
-        console.error(JSON.stringify({ level: 'error', time: Date.now(), msg: '본문 미리 수집 턴 실패',
-          error: error instanceof Error ? error.name : 'unknown' }));
+        logger.error({ err: error }, '본문 미리 수집 턴 실패');
       }));
     try {
       await repeat(shutdown.signal, DUE_CHECK_INTERVAL_MILLISECONDS, () => runDueFeeds(feedDefinitions, fetchEntries, shutdown.signal));
@@ -61,5 +61,5 @@ export async function runCollector(commandLineArguments: string[], {
     signals.off('SIGTERM', stop);
     signals.off('SIGINT', stop);
   }
-  console.log(JSON.stringify({ level: 'info', time: Date.now(), msg: '수집기 종료' }));
+  logger.info('수집기 종료');
 }

@@ -7,7 +7,8 @@
  * - 사이트가 보여 주는 순위 변동(▲ 3, ▼ 1, N)은 지난주 대비라서 `metrics`에 따로 남긴다.
  */
 import * as cheerio from 'cheerio';
-import { defineHandler, type EntryDraft } from './define-handler.ts';
+import type { EntryDraft } from '../../shared/entry-draft.ts';
+import { defineHandler } from './define-handler.ts';
 
 const HOME_URL = 'https://www.star-history.com/';
 

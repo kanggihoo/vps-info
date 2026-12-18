@@ -39,7 +39,13 @@ async def handle(cr, cw):
 
 
 async def main():
-    server = await asyncio.start_server(handle, BIND, PORT)
+    # Tailscale이 꺼져 있으면 BIND 주소가 없다. 죽으면 launchd가 10초마다 다시 띄우므로, 주소가 생길 때까지 여기서 기다린다.
+    while True:
+        try:
+            server = await asyncio.start_server(handle, BIND, PORT)
+            break
+        except OSError:
+            await asyncio.sleep(30)
     await server.serve_forever()
 
 

@@ -72,7 +72,14 @@ async function handleRequest(request: IncomingMessage, response: ServerResponse)
 const server = createServer((request, response) => {
   handleRequest(request, response).catch((error: unknown) => {
     const failure = error instanceof LlmFailure ? error : new LlmFailure('llm-failed', String(error).slice(0, 500));
-    if (!(error instanceof LlmFailure)) console.error('[llm] 처리하지 못한 오류', error);
+    if (!(error instanceof LlmFailure)) {
+      console.error(JSON.stringify({
+        level: 'error',
+        time: Date.now(),
+        msg: 'LLM 처리하지 못한 오류',
+        err: error instanceof Error ? { type: error.name, message: error.message } : { type: 'Error', message: String(error) },
+      }));
+    }
     if (!response.headersSent) sendJson(response, FAILURE_STATUS[failure.reason], { message: failure.message, reason: failure.reason } satisfies ApiErrorBody);
   });
 });

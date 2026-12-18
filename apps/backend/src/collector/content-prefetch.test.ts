@@ -10,7 +10,7 @@ import { connectionPool, database } from '../db/database-client.ts';
 import { collectionError, contentDomainCircuit as circuit, entry, entryContent, feed, fetchAttempt } from '../db/schema.ts';
 import { buildServer } from '../server/build-server.ts';
 import { resetDatabase } from '../test-support/reset-database.ts';
-import { markInterruptedAttemptsFailed, runFetchAttempt } from './fetch-attempt.ts';
+import { markInterruptedAttemptsFailed, runFetchAttempt } from '../shared/fetch-attempt.ts';
 import { findFeedDefinition } from '../feed-definitions.ts';
 import { runCollector } from './collector-runner.ts';
 import { runContentPrefetchTurn } from './content-prefetch.ts';

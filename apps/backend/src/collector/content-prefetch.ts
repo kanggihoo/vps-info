@@ -4,8 +4,8 @@ import { and, desc, eq, exists, gte, inArray, isNull, lt, lte, or, sql, type SQL
 import { database } from '../db/database-client.ts';
 import { collectionError, contentDomainCircuit as circuit, entry, entryContent, feed } from '../db/schema.ts';
 import { feedDefinitions, supportsContentPrefetch } from '../feed-definitions.ts';
-import { fetchOriginalBytes, fetchOriginalPage, ReaderFailure, type OriginalPageFetcher } from '../server/original-page.ts';
-import { readOriginal } from '../server/readable-content.ts';
+import { fetchOriginalBytes, fetchOriginalPage, ReaderFailure, type OriginalPageFetcher } from '../server/entry/original-page.ts';
+import { readOriginal } from '../server/entry/readable-content.ts';
 import { beginProbe, isSiteFailure, computeSiteFailureState, parseRetryAfter } from './content-circuit.ts';
 
 const supportedFeedIds = feedDefinitions.filter(supportsContentPrefetch).map(({ id }) => id);

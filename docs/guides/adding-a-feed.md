@@ -21,9 +21,9 @@
 
 ### Fetch Attempt 한 번의 흐름
 
-`apps/backend/src/collector/fetch-attempt.ts`의 `runFetchAttempt`가 트랜잭션·실패 기록·INSERT를 맡고,
+`apps/backend/src/shared/fetch-attempt.ts`의 `runFetchAttempt`가 트랜잭션·실패 기록·INSERT를 맡고,
 Handler가 돌려준 목록을 무엇으로 저장할지의 규칙(2~5번의 자르기·0건 판정·게시일 거르기·정렬·Dedup Key·Rank Snapshot 중복 제거)은
-순수 함수 `planFetchResult`(`collector/fetch-result-plan.ts`)가 한 번에 계산한다. 규칙의 순서가 곧 의미라서 한곳에 묶었다.
+순수 함수 `planFetchResult`(`shared/fetch-result-plan.ts`)가 한 번에 계산한다. 규칙의 순서가 곧 의미라서 한곳에 묶었다.
 
 1. `fetch_attempt`에 `running` 행을 넣는다.
 2. Feed 선언의 `handler`로 등록된 **Handler**를 부른다. Handler는 **EntryDraft 목록만** 돌려준다.
@@ -50,7 +50,7 @@ Handler 안에서 재시도·타임아웃·저장·중복 확인을 직접 구�
 
 ## 2. 공통 형태: EntryDraft
 
-모든 Handler는 정보원이 무엇이든 이 형태로 돌려준다(`apps/backend/src/collector/handlers/define-handler.ts`).
+모든 Handler는 정보원이 무엇이든 이 형태로 돌려준다(`apps/backend/src/shared/entry-draft.ts`).
 
 | 필드 | 필수 | 넣는 값 |
 |---|---|---|

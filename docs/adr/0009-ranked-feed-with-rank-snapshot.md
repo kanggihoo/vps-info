@@ -9,7 +9,7 @@
 Hacker News Best, GitHub Trending처럼 정보원이 순위표를 주는 Feed가 있다. 이런 Feed는 새 글이 쌓이는 것보다
 순위가 바뀌는 것이 정보다. 그런데 지금 구조는 모든 Feed를 시간순 목록으로만 다룬다.
 
-- 수집은 처음 본 항목만 저장하고 이미 있는 Entry는 건드리지 않는다(`apps/backend/src/collector/fetch-attempt.ts:60`의 `onConflictDoNothing`).
+- 수집은 처음 본 항목만 저장하고 이미 있는 Entry는 건드리지 않는다(`apps/backend/src/shared/fetch-attempt.ts`의 `onConflictDoNothing`).
   그래서 몇 위였는지, 점수가 어떻게 변했는지는 버려진다.
 - 점수는 `entry.extra`에 들어가는데(`hackernews-handler.ts:40`), 처음 본 순간의 값에서 멈춘다.
 - Read Cursor(`db/schema.ts:24`)는 First Seen 순서를 기준으로 한다. 순위표에서는 새로 들어온 글이 어느 자리에 나타날지 정해져 있지 않아서,

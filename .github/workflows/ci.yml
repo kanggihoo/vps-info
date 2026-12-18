@@ -113,8 +113,52 @@ jobs:
           printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$VPS_HOST_KEY" > ~/.ssh/known_hosts
-          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o ServerAliveInterval=30 \
-            "$VPS_USER@$VPS_HOST" "$GITHUB_SHA $MODE"
+          # VPS 방화벽 로그와 대조할 참고값이다. HTTPS와 SSH의 출구 IP는 다를 수 있다.
+          if ! runner_ip=$(curl -4fsS --max-time 3 https://checkip.amazonaws.com) ||
+             [[ ! "$runner_ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
+            runner_ip=unknown
+          fi
+
+          # 실제 배포 연결만 관찰한다. 원격 출력은 그대로 흘리고 SSH 디버그 로그는 로컬에서만 읽는다.
+          ssh_log=$(mktemp)
+          trap 'rm -f "$ssh_log"' EXIT
+          started=$(TZ=Asia/Seoul date '+%F %T %Z')
+          echo "[deploy] start=$started runner_ipv4=$runner_ip target=$VPS_HOST:22 sha=$GITHUB_SHA"
+          start_seconds=$SECONDS
+          status=0
+          ssh -v -E "$ssh_log" -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o ServerAliveInterval=30 \
+            "$VPS_USER@$VPS_HOST" "$GITHUB_SHA $MODE" || status=$?
+          elapsed=$((SECONDS - start_seconds))
+
+          # -E로 분리한 SSH 오류는 다시 표시한다. 디버그 메시지는 단계 판별에만 쓴다.
+          sed '/^debug[123]:/d' "$ssh_log" >&2
+          if (( status == 0 )); then
+            stage="배포 완료"
+          elif grep -q '^ssh: connect to host .* timed out' "$ssh_log"; then
+            stage="TCP 연결 시간 초과"
+          elif grep -q '^ssh: connect to host .*: Connection refused' "$ssh_log"; then
+            stage="TCP 연결 거부"
+          elif grep -q '^Host key verification failed' "$ssh_log"; then
+            stage="VPS host key 검증 실패"
+          elif grep -q 'Permission denied (publickey' "$ssh_log"; then
+            stage="SSH 공개키 인증 거부"
+          elif grep -q '^debug1: Sending command:' "$ssh_log"; then
+            stage="원격 명령 전송 시도"
+          elif grep -q 'Authenticated to ' "$ssh_log"; then
+            stage="SSH 인증 성공"
+          elif grep -q '^debug1: Connection established' "$ssh_log"; then
+            stage="TCP 연결 성공"
+          else
+            stage="TCP 연결 성공 기록 없음"
+          fi
+          result="마지막 확인 단계=$stage | exit=$status | elapsed=${elapsed}s"
+          echo "[deploy] $result"
+          echo "### SSH 배포 · $result" >> "$GITHUB_STEP_SUMMARY"
+          echo "$started · runner IPv4 $runner_ip · $VPS_HOST:22" >> "$GITHUB_STEP_SUMMARY"
+          if (( status != 0 )); then
+            echo "::error title=SSH 배포 실패::$result"
+          fi
+          exit "$status"
 
   # 결과를 Mattermost로 알린다(vps-infra ADR 0012). PR은 CI, main은 CD다. secret이 없으면 건너뛴다.
   # fork PR에는 secret이 전달되지 않으므로 같은 레포 PR만 알린다. 새 push로 취소된 실행은 알리지 않는다.

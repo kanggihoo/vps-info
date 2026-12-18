@@ -1,29 +1,45 @@
 # Logging Conventions
 
-운영 로그는 vps-infra의 Grafana Alloy가 컨테이너 stdout을 읽어 Loki로 모으고, Grafana에서 검색한다
-(vps-infra ADR 0016). 이 문서는 그 경로에서 로그가 제대로 읽히도록 앱이 지킬 형식을 정한다.
+`app`, `collector`, `llm`, `migrate`는 Pino로 같은 형식의 운영 로그를 남긴다.
+앱이 로그 레벨과 필드를 정하고 민감한 정보를 제거한다. Grafana Alloy는 컨테이너 출력을 읽어 Loki로 보낸다.
 
-## 형식
+## 공통 형식
 
-- 로그는 stdout(경고·오류는 stderr도 된다)에 **한 줄에 JSON 하나**로 쓴다. 여러 줄로 나뉘면 Loki에서 줄마다 따로 잡힌다.
-- `level`은 **이름 문자열**로 쓴다: `trace`, `debug`, `info`, `warn`, `error`, `fatal`.
-  숫자(`"level":30`)는 Loki·Grafana가 레벨로 알아보지 못해 모두 unknown으로 보인다.
-- 메시지는 `msg`, 시각은 `time`(epoch 밀리초)에 둔다. pino 기본값과 같다.
-- 서비스 이름, 컨테이너 이름은 로그에 넣지 않는다. 수집할 때 인프라가 `container`, `compose_service` 라벨로 붙인다.
+이벤트 하나를 JSON 한 줄로 stdout에 쓴다. 경고와 오류는 stderr에도 쓸 수 있다.
+Fastify는 내장 Pino를 쓰고, 다른 프로세스도 [공통 로거 설정](../../apps/backend/src/shared/logger.ts)과 같은 규칙을 적용한다.
 
-## 서버
+| 필드 | 규칙 |
+|---|---|
+| `level` | `trace`, `debug`, `info`, `warn`, `error`, `fatal` 중 하나를 문자열로 쓴다. |
+| `time` | 이벤트가 발생한 시각을 Unix epoch 밀리초로 기록한다. |
+| `msg` | 어떤 일이 일어났는지 짧게 쓴다. 같은 이벤트에는 같은 문구를 쓴다. |
 
-- 서버(Fastify)는 내장 pino 로거를 쓰고 `SERVER_LOGGER_OPTIONS`(`apps/backend/src/server/server-logger.ts`)로
-  레벨을 이름으로 바꾼다. 로거를 새로 만들 때도 이 설정을 쓴다.
+검색하거나 집계할 값은 별도 필드에 둔다. 예를 들어 Feed 수집 실패는 다음처럼 기록한다.
 
-## 남기지 않는 것
+```json
+{"level":"error","time":1797391120373,"msg":"Feed 수집 실패","feedId":"geeknews","durationMs":1520,"err":{"type":"Error","message":"HTTP 503"}}
+```
 
-- API 키, 토큰, 비밀번호, 쿠키, `Authorization` 헤더 값은 로그에 쓰지 않는다. 로그는 Loki에 7일 남고 Grafana에서 검색된다.
-- 외부 응답 본문 전체를 그대로 쓰지 않는다. 필요한 필드만 쓴다.
+- 작업에 따라 `feedId`, `entryId`, `reqId` 등을 붙인다. 소요 시간은 `durationMs`에 숫자로 기록한다.
+- Alloy가 `compose_project`, `compose_service`, `container` 라벨을 붙이므로 앱에서 서비스명과 컨테이너명을 중복 기록하지 않는다.
 
-## 아직 하지 않는 것
+## 로그 레벨과 오류
 
-- 트레이스 연동(OpenTelemetry SDK, 로그에 `trace_id` 넣기)은 하지 않는다. nginx가 요청에 `traceparent` 헤더를 붙여 보내지만
-  앱은 무시한다. 연동할 때는 vps-infra ADR 0017(외부 요청의 trace는 nginx가 시작한다)을 따른다.
-- `collector`, `llm`, `migrate`는 아직 `console.log` 텍스트를 쓴다. Grafana에서 레벨이 unknown으로 보인다.
-  이 코드를 고칠 때 이 규칙으로 옮긴다.
+- `trace`와 `debug`는 개발과 진단에 쓴다. 운영에서는 `info` 이상을 기본으로 한다.
+- `info`는 프로세스 시작·종료나 작업 완료에 쓴다. 정상적인 healthcheck나 처리할 일이 없는 주기적 확인은 생략한다.
+- `warn`은 대체 경로로 처리를 이어간 경우, `error`는 요청이나 작업이 실패한 경우에 쓴다. healthcheck 실패도 남긴다.
+- `fatal`은 프로세스가 더 이상 실행을 계속할 수 없을 때 쓴다.
+- 예외는 Pino의 `err` 필드에 전달한다. 오류 유형과 메시지, 필요한 경우 stack을 한 JSON 레코드에 담는다. 같은 예외를 여러 계층에서 반복 기록하지 않는다.
+
+## 민감한 정보
+
+API 키, 토큰, 비밀번호, 쿠키, `Authorization` 헤더, LLM 대화 내용, 외부 응답 본문 전체는 기록하지 않는다.
+URL의 쿼리 문자열과 예외 메시지·stack에도 비밀값이 들어갈 수 있으므로 기록 전에 확인하고 제거한다.
+
+## Trace 연동
+
+OpenTelemetry를 도입할 때는 vps-infra ADR 0017을 따른다(아직 앱의 OpenTelemetry 계측은 미도입 상태다).
+
+- 외부 요청은 nginx가 전달한 `traceparent`를 이어받는다. 앱이 다른 서비스로 요청을 보낼 때도 같은 trace를 이어간다.
+- 활성 span이 있으면 로거가 해당 span의 `trace_id`와 `span_id`를 자동으로 붙인다. 활성 span이 없으면 두 필드를 생략한다.
+- 주기 수집처럼 nginx를 거치지 않는 작업은 단계별 시간이 필요할 때 자체 root span을 시작한다.
