@@ -6,7 +6,8 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - **종류**: Standard은 새 Entry를 쌓아 시간순으로 읽고, Ranked는 수집할 때마다 순위표(Rank Snapshot)를 남겨 직전 수집과 비교한 순위 변동으로 본다(ADR-0009).
 - **주기**와 Ranked Feed의 **순위 수**는 처음 등록할 때의 값이다. 운영 중에 DB에서 바꿨다면 DB 값이 우선한다
   ([지침서 7장](./guides/adding-a-feed.md) 참고).
-- **본문 미리 수집**은 처음 등록할 때 GeekNews, OpenAI News, Claude 변경 로그, claude.dev 블로그, Higgsfield 블로그에서만 켜 둔다.
+- **본문 미리 수집**은 처음 등록할 때 GeekNews, OpenAI News, Claude 변경 로그, claude.dev 블로그, Higgsfield 블로그와
+  원문 추출이 확인된 기술 블로그 8곳(토스 테크·라인·카카오페이·AWS 코리아·Cloudflare·Meta Engineering·Vercel·Stripe)에서만 켜 둔다.
   관리 화면에서 설정을 바꾸면 DB 값이 우선한다. 일시정지 중에는 수집하지 않으며 원티드와 원문 읽기 미지원 Feed는 켤 수 없다.
   수집 대상과 저장본 응답 기준은 [ADR-0023](./adr/0023-prefetch-entry-content.md)을 따른다.
 - **새 Entry가 생기는 때**는 수집한 목록에 이전에 없던 항목이 나타난 때다. 같은 항목은 한 Feed 안에서 한 번만 저장된다(ADR-0002).
@@ -44,6 +45,8 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 | Google Research 블로그 | Google Research 논문·알고리즘·기초 연구 해설 | Standard | 공식 RSS | 12시간 | – |
 | Google Developers 블로그 | Gemini·ADK·A2A·LiteRT 등 Google 개발자 기술 블로그 | Standard | 공식 RSS | 6시간 | – |
 | Google Cloud 개발자 블로그 | Google Cloud 개발자·실무자용 인프라·백엔드·AI 아키텍처 글 | Standard | 공식 RSS | 6시간 | – |
+| 국내 기업 기술 블로그 10곳 | 토스·우아한형제들·네이버 D2·카카오·당근·라인·카카오페이·AWS 코리아·삼성전자·무신사 기술 블로그 | Standard | 공식 RSS·Atom | 12시간 | – |
+| 글로벌 기술 블로그 4곳 | Cloudflare·Meta Engineering·Vercel(`/blog/` 필터)·Stripe 기술 블로그 | Standard | 공식 RSS·Atom | 12시간 | – |
 | 원티드 신입 (백엔드·웹·프론트·AI·데이터·인프라·QA·앱) | 개발 직군 신입 지원 가능 공고, 직무군별 Feed 6개 | Standard | 사이트 내부 JSON API | 12시간 | – |
 | 점핏 백엔드 신입 | 서버/백엔드 신입 공고 | Standard | 사이트 내부 JSON API | 6시간 | – |
 | 사람인 백엔드 신입 | "백엔드" 검색 신입 공고 중 백엔드/서버개발 직무 | Standard | HTML 파싱 | 6시간 | – |
@@ -218,6 +221,19 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - 가져오기: 공개 API `https://huggingface.co/api/daily_papers?week=<지난주>&limit=30`. 지난 ISO 주(UTC)의 추천수 상위 30편이다.
 - 새 Entry: 주가 바뀐 뒤 첫 수집 때 30편이 한꺼번에 들어온다. 그 주 동안은 0건이다.
 - 화면: 추천수(▲)와 댓글 수를 보여 준다. 링크는 HF 논문 페이지로 가고, arXiv 주소는 `extra.arxivUrl`에 저장한다.
+
+### 기업 기술 블로그
+
+국내 10곳(`toss-tech`, `woowahan-tech`, `naver-d2`, `kakao-tech`, `daangn-tech`, `line-engineering`, `kakaopay-tech`, `aws-korea-tech`, `samsung-tech`, `musinsa-tech`)과 글로벌 4곳(`cloudflare-blog`, `meta-engineering`, `vercel-blog`, `stripe-blog`)을 개별 Standard Feed로 수집한다.
+모두 공식 RSS·Atom(`rss` Handler)을 쓰며 주기 12시간, 게시일 하한 `2026-11-01`을 둔다.
+
+- **본문 미리 수집 ON (8곳)**: 토스 테크(`toss.tech/rss.xml`), 라인(`engineering.linecorp.com/ko/feed/`), 카카오페이(`tech.kakaopay.com/rss.xml`), AWS 코리아(`aws.amazon.com/ko/blogs/tech/feed/`), Cloudflare(`blog.cloudflare.com/rss/`), Meta Engineering(`engineering.fb.com/feed/`), Vercel(`vercel.com/atom`), Stripe(`stripe.com/blog/feed.rss`). 자카르타 VPS와 `readOriginal` 원문 추출이 모두 정상 확인됐다(2026-12-18).
+- **본문 미리 수집 OFF (6곳)**:
+  - 당근(`medium.com/feed/daangn`)·무신사(`medium.com/feed/musinsa-tech`): 공식 Medium Publication RSS. 원문 페이지는 Cloudflare 403이라 자동 수집을 끈다. 요약은 RSS의 `<content:encoded>`에서 뽑는다.
+  - 우아한형제들(`techblog.woowahan.com/feed/`): 원문 페이지가 Node `undici` 요청에 Cloudflare 403을 돌려줘 자동 수집을 끈다.
+  - 삼성전자(`techblog.samsung.com/rss`): 자카르타 VPS에서 원문 520이 발생하고 HTML에 base64 이미지가 포함돼(편당 ~1.45MB) 자동 수집을 끈다.
+  - 카카오(`tech.kakao.com/feed/`)·네이버 D2(`d2.naver.com/d2.atom`): 원문 페이지가 클라이언트 렌더링·RSC 구조라 `defuddle`로 본문이 온전히 뽑히지 않아 자동 수집을 끈다.
+- **Vercel 블로그 (`vercel-blog`)**: `https://vercel.com/atom`은 Changelog와 `/blog/` 글이 섞여 오므로 `urlPrefix: 'https://vercel.com/blog/'`로 Changelog를 거른다.
 
 ### 채용 공고
 

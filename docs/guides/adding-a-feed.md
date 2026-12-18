@@ -105,7 +105,7 @@ Standard Feed는 `extra`와 `metrics`가 합쳐진 처음 값을, Ranked Feed �
 
 | 이름 | 파일 | 파라미터 | 쓰는 곳 |
 |---|---|---|---|
-| `rss` | `rss-handler.ts` | `{ url }` | RSS·Atom 전부. YouTube 채널은 `https://www.youtube.com/feeds/videos.xml?channel_id=<채널ID>` |
+| `rss` | `rss-handler.ts` | `{ url, urlPrefix? }` | RSS·Atom 전부. YouTube 채널은 `https://www.youtube.com/feeds/videos.xml?channel_id=<채널ID>`. `urlPrefix`로 링크 경로를 거를 수 있다 |
 | `hackernews` | `hackernews-handler.ts` | `{ section: 'best' \| 'show' }` | Hacker News 공식 API. 상위 `rankLimit`개 |
 | `openrouter-models` | `openrouter-models-handler.ts` | `{}` | OpenRouter 모델 목록 API |
 | `huggingface-papers` | `huggingface-papers-handler.ts` | `{ period: 'week' \| 'month' }` | HF Papers API. 지난주·지난달 추천수 상위 30편 |
