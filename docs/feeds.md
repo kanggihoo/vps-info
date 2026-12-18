@@ -38,6 +38,12 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 | Claude 변경 로그 | Claude Code·Claude Platform의 새 기능과 지원 중단 (한국어) | Standard | HTML 파싱 | 6시간 | – |
 | claude.dev 블로그 | Anthropic 개발자가 쓰는 Claude 활용·개발 글 | Standard | 공식 RSS | 12시간 | – |
 | Higgsfield 블로그 | Higgsfield 커뮤니티 인기 급상승 AI 영상 제작 블로그 | Standard | HTML 안의 TanStack Router 데이터 | 6시간 | – |
+| Google DeepMind 블로그 | Google DeepMind 신규 모델·프론티어 AI 연구 발표 | Standard | 공식 RSS | 6시간 | – |
+| Google AI 블로그 | Google 공식 블로그의 AI 제품·기능·개발자 도구 발표 | Standard | 공식 RSS | 6시간 | – |
+| Google 제품·플랫폼 블로그 | Search·Chrome·Android·Pixel·Fitbit 등 제품·플랫폼 소식 | Standard | 공식 RSS | 6시간 | – |
+| Google Research 블로그 | Google Research 논문·알고리즘·기초 연구 해설 | Standard | 공식 RSS | 12시간 | – |
+| Google Developers 블로그 | Gemini·ADK·A2A·LiteRT 등 Google 개발자 기술 블로그 | Standard | 공식 RSS | 6시간 | – |
+| Google Cloud 개발자 블로그 | Google Cloud 개발자·실무자용 인프라·백엔드·AI 아키텍처 글 | Standard | 공식 RSS | 6시간 | – |
 | 원티드 신입 (백엔드·웹·프론트·AI·데이터·인프라·QA·앱) | 개발 직군 신입 지원 가능 공고, 직무군별 Feed 6개 | Standard | 사이트 내부 JSON API | 12시간 | – |
 | 점핏 백엔드 신입 | 서버/백엔드 신입 공고 | Standard | 사이트 내부 JSON API | 6시간 | – |
 | 사람인 백엔드 신입 | "백엔드" 검색 신입 공고 중 백엔드/서버개발 직무 | Standard | HTML 파싱 | 6시간 | – |
@@ -166,6 +172,38 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - 가져오기: 공식 RSS가 없어 커뮤니티 블로그 페이지 HTML 안의 TanStack Router 직렬화 데이터(`$_TSR.router`)에서 기본 정렬(인기 급상승) 50건을 읽는다.
 - 새 Entry: 인기 급상승 목록에 처음 등장한 글. 첫 수집 때 현재 목록 50건이 들어오고, 이후에는 중복(`externalId`: 글 UUID)을 건너뛰어 새로 진입한 글만 쌓인다.
 - 상세: 개별 글 HTML에는 본문이 직접 그려져 있지 않고 `contentUrl`(Lexical-Yjs `.bin`)이 실려 있다. 미리 수집하거나 원문을 새로 요청할 때 `.bin`을 받아 Markdown으로 복원한다. 읽기 화면은 저장된 Markdown의 영상도 `<video>` 플레이어로 보여 준다.
+
+**Google DeepMind 블로그** (`google-deepmind-blog`)
+- 출처: [deepmind.google/blog](https://deepmind.google/blog/)
+- 가져오기: 공식 RSS `https://deepmind.google/blog/rss.xml`. 최신 100건(약 9개월 치)이 온다.
+- 게시일 하한: `2026-11-01`. 첫 수집에서 오래된 글이 한꺼번에 쌓이지 않도록 최근 글부터 저장한다.
+- 새 Entry: 새 글. 최근 글 일부는 RSS `<description>`이 비어 있어 목록 카드 요약이 비어 있을 수 있다.
+
+**Google AI 블로그** (`google-ai-blog`)
+- 출처: [blog.google/innovation-and-ai/technology/ai](https://blog.google/innovation-and-ai/technology/ai/)
+- 가져오기: 공식 RSS `https://blog.google/innovation-and-ai/technology/ai/rss/`. 최신 20건이 온다.
+- 새 Entry: 새 글. 대형 모델 발표는 Google DeepMind 블로그와 겹칠 수 있으며 Feed별로 Entry가 따로 생긴다(ADR-0002).
+
+**Google 제품·플랫폼 블로그** (`google-products-blog`)
+- 출처: [blog.google/products-and-platforms](https://blog.google/products-and-platforms/)
+- 가져오기: 공식 RSS `https://blog.google/products-and-platforms/rss/`. Search·Chrome·Workspace·Android·Pixel·Fitbit 등의 최신 20건이 온다.
+- 새 Entry: 새 글.
+
+**Google Research 블로그** (`google-research-blog`)
+- 출처: [research.google/blog](https://research.google/blog/)
+- 가져오기: 공식 RSS `https://research.google/blog/rss/`. 최신 100건(약 1년 치)이 온다.
+- 게시일 하한: `2026-11-01`.
+- 새 Entry: 새 글. RSS `<description>`에 본문 요약 대신 연구 분야 이름만 들어 있다.
+
+**Google Developers 블로그** (`google-developers-blog`)
+- 출처: [developers.googleblog.com](https://developers.googleblog.com/)
+- 가져오기: 공식 RSS `https://developers.googleblog.com/rss/`. 최신 20건이 온다.
+- 새 Entry: 새 글. RSS 항목에 `pubDate`가 없어 `publishedAt`은 비어 있으며 수집 시점(First Seen) 순으로 정렬한다.
+
+**Google Cloud 개발자 블로그** (`google-cloud-dev-blog`)
+- 출처: [cloud.google.com/blog/topics/developers-practitioners](https://cloud.google.com/blog/topics/developers-practitioners/)
+- 가져오기: 공식 RSS `https://cloudblog.withgoogle.com/topics/developers-practitioners/rss/`. 최신 20건이 온다. 전체 Cloud 블로그는 마케팅·행사 글이 많아 개발자·실무자 토픽 피드만 수집한다.
+- 새 Entry: 새 글. RSS `<description>`에 본문 HTML이 들어 있어 앞 500자 평문이 요약에 저장된다.
 
 **OpenRouter 새 모델** (`openrouter-models`)
 - 출처: [openrouter.ai/models](https://openrouter.ai/models)
