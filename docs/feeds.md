@@ -6,7 +6,8 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - **종류**: Standard은 새 Entry를 쌓아 시간순으로 읽고, Ranked는 수집할 때마다 순위표(Rank Snapshot)를 남겨 직전 수집과 비교한 순위 변동으로 본다(ADR-0009).
 - **주기**와 Ranked Feed의 **순위 수**는 처음 등록할 때의 값이다. 운영 중에 DB에서 바꿨다면 DB 값이 우선한다
   ([지침서 7장](./guides/adding-a-feed.md) 참고).
-- **본문 미리 수집**은 처음 등록할 때 GeekNews, OpenAI News, Claude 변경 로그, claude.dev 블로그, Higgsfield 블로그에서만 켜 둔다.
+- **본문 미리 수집**은 처음 등록할 때 GeekNews, OpenAI News, Claude 변경 로그, claude.dev 블로그, Higgsfield 블로그와
+  원문 추출이 확인된 기술 블로그 8곳(토스 테크·라인·카카오페이·AWS 코리아·Cloudflare·Meta Engineering·Vercel·Stripe)에서만 켜 둔다.
   관리 화면에서 설정을 바꾸면 DB 값이 우선한다. 일시정지 중에는 수집하지 않으며 원티드와 원문 읽기 미지원 Feed는 켤 수 없다.
   수집 대상과 저장본 응답 기준은 [ADR-0023](./adr/0023-prefetch-entry-content.md)을 따른다.
 - **새 Entry가 생기는 때**는 수집한 목록에 이전에 없던 항목이 나타난 때다. 같은 항목은 한 Feed 안에서 한 번만 저장된다(ADR-0002).
@@ -38,6 +39,14 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 | Claude 변경 로그 | Claude Code·Claude Platform의 새 기능과 지원 중단 (한국어) | Standard | HTML 파싱 | 6시간 | – |
 | claude.dev 블로그 | Anthropic 개발자가 쓰는 Claude 활용·개발 글 | Standard | 공식 RSS | 12시간 | – |
 | Higgsfield 블로그 | Higgsfield 커뮤니티 인기 급상승 AI 영상 제작 블로그 | Standard | HTML 안의 TanStack Router 데이터 | 6시간 | – |
+| Google DeepMind 블로그 | Google DeepMind 신규 모델·프론티어 AI 연구 발표 | Standard | 공식 RSS | 6시간 | – |
+| Google AI 블로그 | Google 공식 블로그의 AI 제품·기능·개발자 도구 발표 | Standard | 공식 RSS | 6시간 | – |
+| Google 제품·플랫폼 블로그 | Search·Chrome·Android·Pixel·Fitbit 등 제품·플랫폼 소식 | Standard | 공식 RSS | 6시간 | – |
+| Google Research 블로그 | Google Research 논문·알고리즘·기초 연구 해설 | Standard | 공식 RSS | 12시간 | – |
+| Google Developers 블로그 | Gemini·ADK·A2A·LiteRT 등 Google 개발자 기술 블로그 | Standard | 공식 RSS | 6시간 | – |
+| Google Cloud 개발자 블로그 | Google Cloud 개발자·실무자용 인프라·백엔드·AI 아키텍처 글 | Standard | 공식 RSS | 6시간 | – |
+| 국내 기업 기술 블로그 10곳 | 토스·우아한형제들·네이버 D2·카카오·당근·라인·카카오페이·AWS 코리아·삼성전자·무신사 기술 블로그 | Standard | 공식 RSS·Atom | 12시간 | – |
+| 글로벌 기술 블로그 4곳 | Cloudflare·Meta Engineering·Vercel(`/blog/` 필터)·Stripe 기술 블로그 | Standard | 공식 RSS·Atom | 12시간 | – |
 | 원티드 신입 (백엔드·웹·프론트·AI·데이터·인프라·QA·앱) | 개발 직군 신입 지원 가능 공고, 직무군별 Feed 6개 | Standard | 사이트 내부 JSON API | 12시간 | – |
 | 점핏 백엔드 신입 | 서버/백엔드 신입 공고 | Standard | 사이트 내부 JSON API | 6시간 | – |
 | 사람인 백엔드 신입 | "백엔드" 검색 신입 공고 중 백엔드/서버개발 직무 | Standard | HTML 파싱 | 6시간 | – |
@@ -167,6 +176,38 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - 새 Entry: 인기 급상승 목록에 처음 등장한 글. 첫 수집 때 현재 목록 50건이 들어오고, 이후에는 중복(`externalId`: 글 UUID)을 건너뛰어 새로 진입한 글만 쌓인다.
 - 상세: 개별 글 HTML에는 본문이 직접 그려져 있지 않고 `contentUrl`(Lexical-Yjs `.bin`)이 실려 있다. 미리 수집하거나 원문을 새로 요청할 때 `.bin`을 받아 Markdown으로 복원한다. 읽기 화면은 저장된 Markdown의 영상도 `<video>` 플레이어로 보여 준다.
 
+**Google DeepMind 블로그** (`google-deepmind-blog`)
+- 출처: [deepmind.google/blog](https://deepmind.google/blog/)
+- 가져오기: 공식 RSS `https://deepmind.google/blog/rss.xml`. 최신 100건(약 9개월 치)이 온다.
+- 게시일 하한: `2026-11-01`. 첫 수집에서 오래된 글이 한꺼번에 쌓이지 않도록 최근 글부터 저장한다.
+- 새 Entry: 새 글. 최근 글 일부는 RSS `<description>`이 비어 있어 목록 카드 요약이 비어 있을 수 있다.
+
+**Google AI 블로그** (`google-ai-blog`)
+- 출처: [blog.google/innovation-and-ai/technology/ai](https://blog.google/innovation-and-ai/technology/ai/)
+- 가져오기: 공식 RSS `https://blog.google/innovation-and-ai/technology/ai/rss/`. 최신 20건이 온다.
+- 새 Entry: 새 글. 대형 모델 발표는 Google DeepMind 블로그와 겹칠 수 있으며 Feed별로 Entry가 따로 생긴다(ADR-0002).
+
+**Google 제품·플랫폼 블로그** (`google-products-blog`)
+- 출처: [blog.google/products-and-platforms](https://blog.google/products-and-platforms/)
+- 가져오기: 공식 RSS `https://blog.google/products-and-platforms/rss/`. Search·Chrome·Workspace·Android·Pixel·Fitbit 등의 최신 20건이 온다.
+- 새 Entry: 새 글.
+
+**Google Research 블로그** (`google-research-blog`)
+- 출처: [research.google/blog](https://research.google/blog/)
+- 가져오기: 공식 RSS `https://research.google/blog/rss/`. 최신 100건(약 1년 치)이 온다.
+- 게시일 하한: `2026-11-01`.
+- 새 Entry: 새 글. RSS `<description>`에 본문 요약 대신 연구 분야 이름만 들어 있다.
+
+**Google Developers 블로그** (`google-developers-blog`)
+- 출처: [developers.googleblog.com](https://developers.googleblog.com/)
+- 가져오기: 공식 RSS `https://developers.googleblog.com/rss/`. 최신 20건이 온다.
+- 새 Entry: 새 글. RSS 항목에 `pubDate`가 없어 `publishedAt`은 비어 있으며 수집 시점(First Seen) 순으로 정렬한다.
+
+**Google Cloud 개발자 블로그** (`google-cloud-dev-blog`)
+- 출처: [cloud.google.com/blog/topics/developers-practitioners](https://cloud.google.com/blog/topics/developers-practitioners/)
+- 가져오기: 공식 RSS `https://cloudblog.withgoogle.com/topics/developers-practitioners/rss/`. 최신 20건이 온다. 전체 Cloud 블로그는 마케팅·행사 글이 많아 개발자·실무자 토픽 피드만 수집한다.
+- 새 Entry: 새 글. RSS `<description>`에 본문 HTML이 들어 있어 앞 500자 평문이 요약에 저장된다.
+
 **OpenRouter 새 모델** (`openrouter-models`)
 - 출처: [openrouter.ai/models](https://openrouter.ai/models)
 - 가져오기: 공개 API `https://openrouter.ai/api/v1/models`. 인증이 필요 없다. 등록된 모델 전체가 온다.
@@ -180,6 +221,19 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - 가져오기: 공개 API `https://huggingface.co/api/daily_papers?week=<지난주>&limit=30`. 지난 ISO 주(UTC)의 추천수 상위 30편이다.
 - 새 Entry: 주가 바뀐 뒤 첫 수집 때 30편이 한꺼번에 들어온다. 그 주 동안은 0건이다.
 - 화면: 추천수(▲)와 댓글 수를 보여 준다. 링크는 HF 논문 페이지로 가고, arXiv 주소는 `extra.arxivUrl`에 저장한다.
+
+### 기업 기술 블로그
+
+국내 10곳(`toss-tech`, `woowahan-tech`, `naver-d2`, `kakao-tech`, `daangn-tech`, `line-engineering`, `kakaopay-tech`, `aws-korea-tech`, `samsung-tech`, `musinsa-tech`)과 글로벌 4곳(`cloudflare-blog`, `meta-engineering`, `vercel-blog`, `stripe-blog`)을 개별 Standard Feed로 수집한다.
+모두 공식 RSS·Atom(`rss` Handler)을 쓰며 주기 12시간, 게시일 하한 `2026-11-01`을 둔다.
+
+- **본문 미리 수집 ON (8곳)**: 토스 테크(`toss.tech/rss.xml`), 라인(`engineering.linecorp.com/ko/feed/`), 카카오페이(`tech.kakaopay.com/rss.xml`), AWS 코리아(`aws.amazon.com/ko/blogs/tech/feed/`), Cloudflare(`blog.cloudflare.com/rss/`), Meta Engineering(`engineering.fb.com/feed/`), Vercel(`vercel.com/atom`), Stripe(`stripe.com/blog/feed.rss`). 자카르타 VPS와 `readOriginal` 원문 추출이 모두 정상 확인됐다(2026-12-18).
+- **본문 미리 수집 OFF (6곳)**:
+  - 당근(`medium.com/feed/daangn`)·무신사(`medium.com/feed/musinsa-tech`): 공식 Medium Publication RSS. 원문 페이지는 Cloudflare 403이라 자동 수집을 끈다. 요약은 RSS의 `<content:encoded>`에서 뽑는다.
+  - 우아한형제들(`techblog.woowahan.com/feed/`): 원문 페이지가 Node `undici` 요청에 Cloudflare 403을 돌려줘 자동 수집을 끈다.
+  - 삼성전자(`techblog.samsung.com/rss`): 자카르타 VPS에서 원문 520이 발생하고 HTML에 base64 이미지가 포함돼(편당 ~1.45MB) 자동 수집을 끈다.
+  - 카카오(`tech.kakao.com/feed/`)·네이버 D2(`d2.naver.com/d2.atom`): 원문 페이지가 클라이언트 렌더링·RSC 구조라 `defuddle`로 본문이 온전히 뽑히지 않아 자동 수집을 끈다.
+- **Vercel 블로그 (`vercel-blog`)**: `https://vercel.com/atom`은 Changelog와 `/blog/` 글이 섞여 오므로 `urlPrefix: 'https://vercel.com/blog/'`로 Changelog를 거른다.
 
 ### 채용 공고
 

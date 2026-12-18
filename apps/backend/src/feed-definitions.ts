@@ -329,6 +329,68 @@ export const feedDefinitions: FeedDefinition[] = [
   { id: 'claude-changelog', title: 'Claude 변경 로그', handler: 'claude-changelog', params: {}, intervalMinutes: 360 },
   { id: 'claude-dev-blog', title: 'claude.dev 블로그', handler: 'rss', params: { url: 'https://claude.dev/rss.xml' }, intervalMinutes: 720 },
   { id: 'higgsfield-blogs', title: 'Higgsfield 블로그', handler: 'higgsfield-blogs', params: {}, intervalMinutes: 360 },
+  {
+    id: 'google-deepmind-blog',
+    title: 'Google DeepMind 블로그',
+    handler: 'rss',
+    params: { url: 'https://deepmind.google/blog/rss.xml' },
+    intervalMinutes: 360,
+    // RSS가 최신 100건(약 9개월 치)을 고정으로 준다.
+    publishedSince: '2026-11-01',
+  },
+  {
+    id: 'google-ai-blog',
+    title: 'Google AI 블로그',
+    handler: 'rss',
+    params: { url: 'https://blog.google/innovation-and-ai/technology/ai/rss/' },
+    intervalMinutes: 360,
+  },
+  {
+    id: 'google-products-blog',
+    title: 'Google 제품·플랫폼 블로그',
+    handler: 'rss',
+    params: { url: 'https://blog.google/products-and-platforms/rss/' },
+    intervalMinutes: 360,
+  },
+  {
+    id: 'google-research-blog',
+    title: 'Google Research 블로그',
+    handler: 'rss',
+    params: { url: 'https://research.google/blog/rss/' },
+    intervalMinutes: 720,
+    // RSS가 최신 100건(약 1년 치)을 고정으로 준다.
+    publishedSince: '2026-11-01',
+  },
+  {
+    id: 'google-developers-blog',
+    title: 'Google Developers 블로그',
+    handler: 'rss',
+    params: { url: 'https://developers.googleblog.com/rss/' },
+    intervalMinutes: 360,
+  },
+  {
+    id: 'google-cloud-dev-blog',
+    title: 'Google Cloud 개발자 블로그',
+    handler: 'rss',
+    params: { url: 'https://cloudblog.withgoogle.com/topics/developers-practitioners/rss/' },
+    intervalMinutes: 360,
+  },
+  // 국내·글로벌 기업 기술 블로그. 첫 수집에서 과거 글이 한꺼번에 쌓이지 않도록 2026-11-01 하한을 둔다.
+  { id: 'toss-tech', title: '토스 테크', handler: 'rss', params: { url: 'https://toss.tech/rss.xml' }, intervalMinutes: 720, publishedSince: '2026-11-01' },
+  { id: 'woowahan-tech', title: '우아한형제들 기술블로그', handler: 'rss', params: { url: 'https://techblog.woowahan.com/feed/' }, intervalMinutes: 720, publishedSince: '2026-11-01' },
+  { id: 'naver-d2', title: '네이버 D2', handler: 'rss', params: { url: 'https://d2.naver.com/d2.atom' }, intervalMinutes: 720, publishedSince: '2026-11-01' },
+  { id: 'kakao-tech', title: '카카오 기술블로그', handler: 'rss', params: { url: 'https://tech.kakao.com/feed/' }, intervalMinutes: 720, publishedSince: '2026-11-01' },
+  { id: 'daangn-tech', title: '당근 기술블로그', handler: 'rss', params: { url: 'https://medium.com/feed/daangn' }, intervalMinutes: 720, publishedSince: '2026-11-01' },
+  { id: 'line-engineering', title: '라인 기술블로그', handler: 'rss', params: { url: 'https://engineering.linecorp.com/ko/feed/' }, intervalMinutes: 720, publishedSince: '2026-11-01' },
+  { id: 'kakaopay-tech', title: '카카오페이 기술블로그', handler: 'rss', params: { url: 'https://tech.kakaopay.com/rss.xml' }, intervalMinutes: 720, publishedSince: '2026-11-01' },
+  { id: 'aws-korea-tech', title: 'AWS 코리아 기술블로그', handler: 'rss', params: { url: 'https://aws.amazon.com/ko/blogs/tech/feed/' }, intervalMinutes: 720, publishedSince: '2026-11-01' },
+  { id: 'samsung-tech', title: '삼성전자 기술블로그', handler: 'rss', params: { url: 'https://techblog.samsung.com/rss' }, intervalMinutes: 720, publishedSince: '2026-11-01' },
+  { id: 'musinsa-tech', title: '무신사 기술블로그', handler: 'rss', params: { url: 'https://medium.com/feed/musinsa-tech' }, intervalMinutes: 720, publishedSince: '2026-11-01' },
+  { id: 'cloudflare-blog', title: 'Cloudflare 블로그', handler: 'rss', params: { url: 'https://blog.cloudflare.com/rss/' }, intervalMinutes: 720, publishedSince: '2026-11-01' },
+  { id: 'meta-engineering', title: 'Meta Engineering', handler: 'rss', params: { url: 'https://engineering.fb.com/feed/' }, intervalMinutes: 720, publishedSince: '2026-11-01' },
+  // Vercel 공식 Atom 피드는 Changelog가 대다수라 `/blog/` 경로만 거른다.
+  { id: 'vercel-blog', title: 'Vercel 블로그', handler: 'rss', params: { url: 'https://vercel.com/atom', urlPrefix: 'https://vercel.com/blog/' }, intervalMinutes: 720, publishedSince: '2026-11-01' },
+  { id: 'stripe-blog', title: 'Stripe 블로그', handler: 'rss', params: { url: 'https://stripe.com/blog/feed.rss' }, intervalMinutes: 720, publishedSince: '2026-11-01' },
   ...makeWantedFeedDefinitions(),
   { id: 'jumpit-backend', title: '점핏 백엔드 신입', handler: 'jumpit', params: {}, intervalMinutes: 360 },
   { id: 'saramin-backend', title: '사람인 백엔드 신입', handler: 'saramin', params: {}, intervalMinutes: 360 },
@@ -363,6 +425,8 @@ export function feedKind(definition: FeedDefinition): FeedKind {
 /** 최초 등록할 때만 본문 미리 수집을 켜는 Feed. 이후 설정은 DB가 소유한다(ADR-0023). */
 export const initialContentPrefetchFeeds: ReadonlySet<string> = new Set([
   'geeknews', 'openai-news', 'claude-changelog', 'claude-dev-blog', 'higgsfield-blogs',
+  'toss-tech', 'line-engineering', 'kakaopay-tech', 'aws-korea-tech',
+  'cloudflare-blog', 'meta-engineering', 'vercel-blog', 'stripe-blog',
 ]);
 
 /** 외부에서 깨우는 원티드와 원문 읽기를 지원하지 않는 Feed는 제외한다(ADR-0011, ADR-0023). */

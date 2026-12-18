@@ -6,7 +6,7 @@ import { afterAll, expect, it } from 'vitest';
 import { connectionPool, database } from '../../src/db/database-client.ts';
 import { MIGRATIONS_DIRECTORY } from '../../src/db/migrations-directory.ts';
 import { resetDatabase } from '../../src/test-support/reset-database.ts';
-import { feedDefinitions } from '../../src/feed-definitions.ts';
+import { feedDefinitions, initialContentPrefetchFeeds } from '../../src/feed-definitions.ts';
 import { insertMissingFeeds } from '../../src/collector/feed-scheduler.ts';
 import { entryContent, feed } from '../../src/db/schema.ts';
 
@@ -43,21 +43,22 @@ it('기존 Markdown과 수집 시각을 ready로 유지하고 실패 행만 본�
   });
 });
 
-it('마이그레이션과 신규 등록은 같은 다섯 Feed만 켜고 재등록은 변경값을 보존한다', async () => {
+it('0015 마이그레이션은 기존 다섯 Feed를, 신규 등록은 초기 대상 Feed를 켜고 재등록은 변경값을 보존한다', async () => {
   const migration = await readFile(join(MIGRATIONS_DIRECTORY, '0015_feed_prefetch.sql'), 'utf8');
-  const expected = ['claude-changelog', 'claude-dev-blog', 'geeknews', 'higgsfield-blogs', 'openai-news'];
+  const migratedExpected = ['claude-changelog', 'claude-dev-blog', 'geeknews', 'higgsfield-blogs', 'openai-news'];
+  const initialExpected = [...initialContentPrefetchFeeds].sort();
   await database.transaction(async (transaction) => {
     await transaction.execute(sql`create temporary table feed (id text primary key) on commit drop`);
     await transaction.execute(sql`insert into feed (id) select unnest(array[${sql.join(feedDefinitions.map(({ id }) => sql`${id}`), sql`,`)}])`);
     await transaction.execute(sql.raw(migration));
     const enabled = await transaction.select({ id: feed.id }).from(feed).where(eq(feed.prefetchContent, true)).orderBy(feed.id);
-    expect(enabled.map(({ id }) => id)).toEqual(expected);
+    expect(enabled.map(({ id }) => id)).toEqual(migratedExpected);
   });
   await resetDatabase();
   await insertMissingFeeds(feedDefinitions);
   const listEnabledIds = async () => (await database.select({ id: feed.id }).from(feed).where(eq(feed.prefetchContent, true)).orderBy(feed.id)).map(({ id }) => id);
-  expect(await listEnabledIds()).toEqual(expected);
+  expect(await listEnabledIds()).toEqual(initialExpected);
   await database.update(feed).set({ prefetchContent: sql`not ${feed.prefetchContent}` });
   await insertMissingFeeds(feedDefinitions);
-  expect(await listEnabledIds()).toEqual(feedDefinitions.map(({ id }) => id).filter((id) => !expected.includes(id)).sort());
+  expect(await listEnabledIds()).toEqual(feedDefinitions.map(({ id }) => id).filter((id) => !initialExpected.includes(id)).sort());
 });
