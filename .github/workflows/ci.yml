@@ -102,9 +102,12 @@ jobs:
     needs: image
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      retry: ${{ steps.ssh.outputs.retry }}
 
-    steps:
+    steps: &deploy_steps
       - name: Deploy over SSH
+        id: ssh
         env:
           DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
           MODE: ${{ inputs.erd && 'erd' || '' }}
@@ -126,16 +129,16 @@ jobs:
           echo "[deploy] start=$started runner_ipv4=$runner_ip target=$VPS_HOST:22 sha=$GITHUB_SHA"
           start_seconds=$SECONDS
           status=0
-          ssh -v -E "$ssh_log" -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o ServerAliveInterval=30 \
+          LC_ALL=C ssh -v -E "$ssh_log" -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o ConnectTimeout=15 -o ConnectionAttempts=1 -o ServerAliveInterval=30 \
             "$VPS_USER@$VPS_HOST" "$GITHUB_SHA $MODE" || status=$?
           elapsed=$((SECONDS - start_seconds))
 
           # -E로 분리한 SSH 오류는 다시 표시한다. 디버그 메시지는 단계 판별에만 쓴다.
           sed '/^debug[123]:/d' "$ssh_log" >&2
+          retry=false
           if (( status == 0 )); then
             stage="배포 완료"
-          elif grep -q '^ssh: connect to host .* timed out' "$ssh_log"; then
-            stage="TCP 연결 시간 초과"
           elif grep -q '^ssh: connect to host .*: Connection refused' "$ssh_log"; then
             stage="TCP 연결 거부"
           elif grep -q '^Host key verification failed' "$ssh_log"; then
@@ -148,22 +151,39 @@ jobs:
             stage="SSH 인증 성공"
           elif grep -q '^debug1: Connection established' "$ssh_log"; then
             stage="TCP 연결 성공"
+          # SSH가 연결된 뒤에도 255가 나올 수 있다. TCP 연결 전 timeout만 한 번 넘긴다(ADR-0020).
+          elif (( status == 255 )) && grep -Eq '^ssh: connect to host [^ ]+ port 22: (Connection|Operation) timed out[[:space:]]*$' "$ssh_log"; then
+            stage="TCP 연결 시간 초과"
+            if [[ "$GITHUB_JOB" == deploy ]]; then retry=true; fi
           else
             stage="TCP 연결 성공 기록 없음"
           fi
           result="마지막 확인 단계=$stage | exit=$status | elapsed=${elapsed}s"
           echo "[deploy] $result"
-          echo "### SSH 배포 · $result" >> "$GITHUB_STEP_SUMMARY"
+          echo "### $GITHUB_JOB · $result" >> "$GITHUB_STEP_SUMMARY"
           echo "$started · runner IPv4 $runner_ip · $VPS_HOST:22" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$retry" == true ]]; then
+            echo "::warning title=SSH 연결 시간 초과::새 runner에서 한 번 더 연결합니다."
+            echo "retry=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if (( status != 0 )); then
             echo "::error title=SSH 배포 실패::$result"
           fi
           exit "$status"
 
+  # 별도 job으로 새 runner를 받는다. 이미지와 SHA, 수동 ERD 옵션은 그대로 쓴다.
+  deploy_retry:
+    needs: deploy
+    if: needs.deploy.outputs.retry == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps: *deploy_steps
+
   # 결과를 Mattermost로 알린다(vps-infra ADR 0012). PR은 CI, main은 CD다. secret이 없으면 건너뛴다.
   # fork PR에는 secret이 전달되지 않으므로 같은 레포 PR만 알린다. 새 push로 취소된 실행은 알리지 않는다.
   notify:
-    needs: [check, image, deploy]
+    needs: [check, image, deploy, deploy_retry]
     if: >-
       always() &&
       !contains(needs.*.result, 'cancelled') &&
@@ -179,7 +199,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           CHECK: ${{ needs.check.result }}
           IMAGE: ${{ needs.image.result }}
-          DEPLOY: ${{ needs.deploy.result }}
+          DEPLOY: ${{ needs.deploy.outputs.retry == 'true' && needs.deploy_retry.result || needs.deploy.result }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_URL: ${{ github.event.pull_request.html_url }}

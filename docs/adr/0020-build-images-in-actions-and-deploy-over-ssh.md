@@ -2,6 +2,7 @@
 
 - 상태: 수용
 - 결정일: 2026-11-20
+- 수정일: 2026-12-18 (TCP 연결 시간 초과 시 새 runner에서 1회 재시도)
 - 관련: ADR-0001(결정 3을 대체), vps-infra ADR 0018·0019
 
 ## 배경
@@ -24,6 +25,11 @@ ADR-0001 결정 3("이미지는 그 이미지가 실행될 대상 위에서 빌�
 4. **직렬화**: `deploy.sh`는 `/tmp/vps-deploy.lock`을 `flock`으로 잡는다. 다른 프로젝트의 배포 스크립트도 같은 lock을 쓴다.
 5. **검사**: `main`에서도 `check:task`가 먼저 돌고, 통과해야 `image`와 `deploy`로 넘어간다. 수동 재배포는 `workflow_dispatch`(main 선택, `erd` 옵션)로 한다.
 6. **Jenkins 제거**: `Jenkinsfile`을 삭제한다. Jenkins 전용이던 vitest JUnit 출력 설정도 지운다.
+7. **SSH 연결 재시도**: 각 runner는 `ConnectTimeout=15`, `ConnectionAttempts=1`로 한 번만 연결한다.
+   첫 `deploy`에서 OpenSSH가 종료 코드 255와 TCP 연결 시간 초과를 보고하고 연결 성공 기록이 없을 때만
+   `deploy_retry`가 새 GitHub-hosted runner에서 동일한 SHA와 ERD 옵션으로 한 번 더 시도한다.
+   첫 job은 경고와 `retry=true`를 남기고 재시도 job이 최종 배포 결과를 결정한다. Mattermost에는 최종 결과만 보낸다.
+   SSH handshake, host key 검증, 인증, 원격 명령 실행 중의 실패와 원인 불명 오류는 재시도하지 않는다.
 
 ## 검토한 대안들
 
@@ -50,6 +56,10 @@ ADR-0001 결정 3("이미지는 그 이미지가 실행될 대상 위에서 빌�
 ADR-0001이 결정 3을 택한 이유는 macOS(arm64)에서 amd64 이미지를 만들면 QEMU 에뮬레이션으로 느리다는 것이었다.
 GitHub-hosted runner는 VPS와 같은 amd64라 이 비용이 없다. 배포는 이미지 pull과 재시작만 남아 VPS 부하가 작고,
 PR·main 검사·빌드·배포 로그가 모두 Actions 한 곳에 모인다. 롤백은 이전 main SHA로 `deploy.sh`를 다시 실행하면 된다.
+
+[2026-12-18 배포](https://github.com/kanggihoo/vps-info/actions/runs/50196302192)는 TCP 연결을 135초 기다리다 실패했고,
+다른 runner에서 같은 SHA를 배포해 성공했다. 새 job은 연결 경로를 바꿀 기회를 주지만 다른 IP나 리전을 보장하지 않는다.
+원격 명령 전송 뒤에 연결이 끊기면 배포가 이미 시작됐을 수 있으므로 종료 코드 255만으로 다시 실행하지 않는다.
 
 ## 결과
 
