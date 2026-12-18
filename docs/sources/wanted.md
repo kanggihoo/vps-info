@@ -209,7 +209,7 @@ collector·app 컨테이너 ──▶ 맥의 프록시(Tailscale 주소:18888) �
 
 - 코드: `apps/backend/src/wanted-proxy.ts`. `WANTED_PROXY_URL`이 있으면 undici `ProxyAgent`를 만들고, 호스트가 정확히 `www.wanted.co.kr`인 요청에만 붙인다.
 - 설정: `compose.yml`의 기본값은 `http://100.66.95.61:18888`(맥의 Tailscale 주소), `compose.local.yml`은 빈 값(직접 호출)이다. 비우면 프록시 없이 나간다.
-- 프록시: `scripts/wanted-proxy/connect-proxy.py`. Tailscale 주소에서만 받고 `www.wanted.co.kr:443`만 중계한다. 맥에서 `scripts/wanted-proxy/install-launchd.sh`를 한 번 실행하면 프록시와 깨우기 작업이 로그인할 때 자동으로 켜진다. **배포가 끝난 뒤에 실행한다**(먼저 하면 프록시 코드가 없는 이전 collector가 원티드를 직접 불러 실패한다).
+- 프록시: `scripts/wanted-proxy/connect-proxy.py`. Tailscale 주소에서만 받고 `www.wanted.co.kr:443`만 중계한다. 맥에서 `scripts/wanted-proxy/install-launchd.sh`를 한 번 실행하면 프록시와 깨우기 작업이 로그인할 때 자동으로 켜진다. 깨우기 작업은 VPS의 Tailscale 주소(기본 `100.77.180.17`)로 SSH 접속한다. 주소가 바뀌면 두 번째 인자로 지정한다. **배포가 끝난 뒤에 실행한다**(먼저 하면 프록시 코드가 없는 이전 collector가 원티드를 직접 불러 실패한다).
 - **맥이 켜져 있을 때만 수집한다.** 원티드 Feed의 주기는 DB에서 525600분(1년)이라 VPS는 스스로 시도하지 않는다.
   대신 맥의 `launchd` 작업(`com.kkh.wanted-wake`, `install-launchd.sh`가 등록)이 로그인할 때와 켜져 있는 동안 3시간마다 VPS의 `feed.next_run_at`을 지금으로 바꿔서 collector가 곧바로 수집하게 한다.
   맥이 꺼져 있는 동안은 시도도 실패도 없다. 꺼져 있던 사이에 올라온 공고는 다음 수집 때 한꺼번에 들어온다(최신순 30개씩 최대 34페이지).

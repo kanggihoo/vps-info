@@ -1,10 +1,12 @@
 #!/bin/bash
 # 원티드 프록시와, 맥이 켜질 때 VPS를 깨우는 작업을 맥의 launchd로 등록한다. 사용자가 직접 한 번 실행한다.
-# 사용: bash scripts/wanted-proxy/install-launchd.sh [Tailscale 주소]   (기본 100.66.95.61)
+# 사용: bash scripts/wanted-proxy/install-launchd.sh [맥 Tailscale 주소] [VPS Tailscale 주소]
+# 기본값: 맥 100.66.95.61, VPS 100.77.180.17
 # 되돌리기: for n in proxy wake; do launchctl bootout gui/$(id -u)/com.kkh.wanted-$n; rm ~/Library/LaunchAgents/com.kkh.wanted-$n.plist; done
 set -euo pipefail
 
 TS_IP="${1:-100.66.95.61}"
+VPS_TS_IP="${2:-100.77.180.17}"
 SCRIPT="$(cd "$(dirname "$0")" && pwd)/connect-proxy.py"
 PLIST="$HOME/Library/LaunchAgents/com.kkh.wanted-proxy.plist"
 WAKE_PLIST="$HOME/Library/LaunchAgents/com.kkh.wanted-wake.plist"
@@ -34,7 +36,9 @@ cat > "$WAKE_PLIST" <<EOF
 <plist version="1.0"><dict>
   <key>Label</key><string>com.kkh.wanted-wake</string>
   <key>ProgramArguments</key><array>
-    <string>/usr/bin/ssh</string><string>-o</string><string>BatchMode=yes</string><string>-o</string><string>ConnectTimeout=15</string><string>vps</string>
+    <string>/usr/bin/ssh</string><string>-o</string><string>BatchMode=yes</string><string>-o</string><string>ConnectTimeout=15</string>
+    <string>-o</string><string>HostKeyAlias=187.77.114.68</string><string>-o</string><string>IdentitiesOnly=yes</string>
+    <string>-i</string><string>$HOME/.ssh/id_ed25519</string><string>$USER@$VPS_TS_IP</string>
     <string>docker exec vps-postgres psql -U postgres -d vps_info -qc "update feed set next_run_at = now() where id like 'wanted-%' and next_run_at > now()"</string>
   </array>
   <key>RunAtLoad</key><true/>
