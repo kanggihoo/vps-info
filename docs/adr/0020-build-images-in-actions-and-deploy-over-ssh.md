@@ -2,7 +2,7 @@
 
 - 상태: 수용
 - 결정일: 2026-11-20
-- 수정일: 2026-12-18 (TCP 연결 시간 초과 시 새 runner에서 1회 재시도)
+- 수정일: 2026-12-20 (ntfy로 PR 검사와 최종 배포 결과 발행)
 - 관련: ADR-0001(결정 3을 대체), vps-infra ADR 0018·0019
 
 ## 배경
@@ -28,8 +28,9 @@ ADR-0001 결정 3("이미지는 그 이미지가 실행될 대상 위에서 빌�
 7. **SSH 연결 재시도**: 각 runner는 `ConnectTimeout=15`, `ConnectionAttempts=1`로 한 번만 연결한다.
    첫 `deploy`에서 OpenSSH가 종료 코드 255와 TCP 연결 시간 초과를 보고하고 연결 성공 기록이 없을 때만
    `deploy_retry`가 새 GitHub-hosted runner에서 동일한 SHA와 ERD 옵션으로 한 번 더 시도한다.
-   첫 job은 경고와 `retry=true`를 남기고 재시도 job이 최종 배포 결과를 결정한다. Mattermost에는 최종 결과만 보낸다.
+   첫 job은 경고와 `retry=true`를 남기고 재시도 job이 최종 배포 결과를 결정한다. ntfy에는 최종 결과만 보낸다.
    SSH handshake, host key 검증, 인증, 원격 명령 실행 중의 실패와 원인 불명 오류는 재시도하지 않는다.
+8. **알림**은 `notify` job에서 `scripts/notify-ntfy.sh`로 보낸다. 같은 저장소의 PR 검사는 `vps-info-ci`, main push와 수동 재배포는 `vps-info-deploy`에 발행한다. fork PR과 취소된 실행은 제외한다. 실패는 우선순위 5로 보내고 배너에서 Actions 실행을 연다. 알림 전송 실패는 검사·배포 결과를 바꾸지 않는다.
 
 ## 검토한 대안들
 
@@ -70,3 +71,4 @@ PR·main 검사·빌드·배포 로그가 모두 Actions 한 곳에 모인다. �
 - 이미지가 GHCR에 쌓인다. VPS는 현재 태그 말고는 지우지만 GHCR 쪽은 정리하지 않는다.
 - VPS host key가 바뀌면 `ci.yml`의 `VPS_HOST_KEY`를 고칠 때까지 배포가 실패한다.
 - hosted runner에는 빌드 캐시가 없어 매번 처음부터 빌드한다. 느려지면 buildx `type=gha` 캐시를 붙인다.
+- vps-infra에서 두 토픽과 전용 발행 계정 `info-ci`를 먼저 배포한다(vps-infra ADR 0023). 이 저장소의 Actions variable `NTFY_URL`은 `https://ntfy.kkh-hub.tech`, secret `NTFY_TOKEN`은 vps-infra 운영 SOPS의 `NTFY_INFO_TOKEN`을 사용한다. 앱 컨테이너에 토큰을 전달하지 않는다.

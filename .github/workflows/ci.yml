@@ -46,6 +46,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Test ntfy notifications
+        run: ./scripts/test-notify-ntfy.sh
+
       - name: Build test image
         run: docker build --target test -t vps-info-test .
 
@@ -180,22 +183,28 @@ jobs:
     timeout-minutes: 20
     steps: *deploy_steps
 
-  # 결과를 Mattermost로 알린다(vps-infra ADR 0012). PR은 CI, main은 CD다. secret이 없으면 건너뛴다.
+  # PR 검사와 main 배포의 최종 결과를 ntfy로 알린다(ADR-0020). secret이 없으면 건너뛴다.
   # fork PR에는 secret이 전달되지 않으므로 같은 레포 PR만 알린다. 새 push로 취소된 실행은 알리지 않는다.
   notify:
     needs: [check, image, deploy, deploy_retry]
     if: >-
       always() &&
       !contains(needs.*.result, 'cancelled') &&
-      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+       (github.event_name != 'pull_request' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
       # PR 제목, 커밋 메시지 같은 사용자 입력은 env로만 넘긴다. run에 ${{ }}로 넣으면 셸 코드로 해석될 수 있다.
-      - name: Send to Mattermost
+      - name: Send to ntfy
         env:
-          HOOK: ${{ secrets.MATTERMOST_WEBHOOK_URL }}
+          NTFY_URL: ${{ vars.NTFY_URL }}
+          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
           EVENT: ${{ github.event_name }}
           CHECK: ${{ needs.check.result }}
           IMAGE: ${{ needs.image.result }}
@@ -210,29 +219,4 @@ jobs:
           ACTOR: ${{ github.actor }}
           COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          if [ -z "$HOOK" ]; then
-            echo "[notify] MATTERMOST_WEBHOOK_URL이 없어 알림을 건너뛴다"
-            exit 0
-          fi
-          if [ "$EVENT" = pull_request ]; then
-            ok=$([ "$CHECK" = success ] && echo 1 || echo 0)
-            title="CI $([ "$ok" = 1 ] && echo 성공 || echo 실패) · vps-info PR #${PR_NUMBER}"
-            text="PR #${PR_NUMBER} 「${PR_TITLE}」 $([ "$ok" = 1 ] && echo '검증을 통과했습니다. 리뷰 가능합니다.' || echo "검증 결과: 실패. 로그: ${RUN_URL}")"
-            fields=$(jq -n --arg pr "[#${PR_NUMBER}](${PR_URL})" --arg author "$PR_AUTHOR" --arg branch "${HEAD_REF} → ${BASE_REF}" \
-              '[{short: true, title: "PR", value: $pr}, {short: true, title: "작성자", value: $author}, {short: true, title: "브랜치 → 대상", value: $branch}]')
-          else
-            ok=$([ "$DEPLOY" = success ] && echo 1 || echo 0)
-            # 먼저 실패한 단계를 적는다. 뒤 단계는 skipped가 된다.
-            stage=$(for s in "check:$CHECK" "image:$IMAGE" "deploy:$DEPLOY"; do [ "${s#*:}" = success ] || { echo "${s%%:*}"; break; }; done)
-            subject="${COMMIT_MESSAGE%%$'\n'*}"
-            title="CD $([ "$ok" = 1 ] && echo 성공 || echo 실패) · vps-info main"
-            text="${subject:-수동 재배포}$([ "$ok" = 1 ] || echo " · 실패 단계: ${stage}. 로그: ${RUN_URL}")"
-            fields=$(jq -n --arg commit "[\`${GITHUB_SHA::7}\`](${COMMIT_URL})" --arg actor "$ACTOR" \
-              '[{short: true, title: "커밋", value: $commit}, {short: true, title: "실행자", value: $actor}]')
-          fi
-          color=$([ "$ok" = 1 ] && echo '#2eb886' || echo '#d33f3f')
-          jq -n --arg title "$title" --arg link "$RUN_URL" --arg color "$color" --arg text "$text" --argjson fields "$fields" \
-            '{username: "GitHub Actions", attachments: [{color: $color, title: $title, title_link: $link, text: $text, fields: $fields}]}' |
-            curl -fsS --max-time 10 -H 'Content-Type: application/json' -d @- "$HOOK" >/dev/null ||
-            echo "[notify] 알림 전송 실패(결과에는 영향 없음)"
+        run: ./scripts/notify-ntfy.sh
