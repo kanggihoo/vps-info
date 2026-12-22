@@ -25,6 +25,18 @@ it('분할된 RSC에서 대회 카드만 읽고 한국 날짜로 접수 기간�
   expect(drafts[0].publishedAt).toBeUndefined();
 });
 
+it('과거 대회의 잘못된 날짜가 정상 대회 수집을 막지 않고 RSC 문자열을 구분한다', () => {
+  const rows = [
+    { id: '1', participationStartDate: '$undefined', startDate: '미정', endDate: '2027-02-29T12:00:00Z', totalReward: '$undefined' },
+    { id: '2', participationStartDate: '$D2026-11-30T15:00:00.000Z', participationDeadline: '$undefined', totalReward: '$$6,000' },
+    { id: '3', participationStartDate: '2026-12-01T03:00:00Z', participationDeadline: '2027-01-11T99:00:00Z' },
+  ].map(task => ({ task: { ...task, name: '대회 ' + task.id }, renewalHref: '/competitions/' + task.id }));
+  const drafts = parseAifactoryPage(chunk('a:' + JSON.stringify(rows)));
+  expect(drafts[0].extra).toMatchObject({ startDate: undefined, eventStartDate: undefined, eventEndDate: undefined, prize: undefined });
+  expect(drafts[1].extra).toMatchObject({ startDate: '2026-12-01', deadline: undefined, prize: '$6,000' });
+  expect(drafts[2].extra?.deadline).toBeUndefined();
+});
+
 it('목록 구조가 바뀌면 수집 실패로 남긴다', () => {
   expect(() => parseAifactoryPage('<html></html>')).toThrow('참가 접수');
 });

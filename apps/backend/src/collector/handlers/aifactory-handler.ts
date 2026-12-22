@@ -1,5 +1,6 @@
 /** AI Factory 경진대회 목록의 Next.js RSC에서 대회와 참가 신청 일정을 구분해 읽는다. */
 import * as cheerio from 'cheerio';
+import { isCalendarDay } from '../../shared/calendar-day.ts';
 import type { EntryDraft } from '../../shared/entry-draft.ts';
 import { defineHandler } from './define-handler.ts';
 import { toKoreanDateString } from './job-posting.ts';
@@ -17,7 +18,11 @@ type Competition = {
 };
 
 function koreanDay(instant?: string | null) {
-  return instant ? toKoreanDateString(new Date(instant)) : undefined;
+  if (typeof instant !== 'string') return undefined;
+  const iso = instant.replace(/^\$D/, '');
+  if (!isCalendarDay(iso.slice(0, 10))) return undefined;
+  const date = new Date(iso);
+  return Number.isFinite(date.getTime()) ? toKoreanDateString(date) : undefined;
 }
 
 /** 대회 카드에 포함된 task만 사용한다. 자식 컴포넌트에 전달되는 같은 대회의 참조는 제외한다. */
@@ -39,7 +44,7 @@ export function parseAifactoryPage(html: string): EntryDraft[] {
           deadline: koreanDay(task.participationDeadline),
           eventStartDate: koreanDay(task.startDate),
           eventEndDate: koreanDay(task.endDate),
-          prize: task.totalReward?.replace(/^\$\$/, '$'),
+          prize: task.totalReward === '$undefined' ? undefined : task.totalReward?.replace(/^\$\$/, '$'),
         },
         raw: task,
       });

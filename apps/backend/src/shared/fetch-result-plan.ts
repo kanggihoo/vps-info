@@ -3,6 +3,7 @@
  * DB·시계·네트워크를 쓰지 않으므로 규칙만 따로 테스트한다. 저장과 트랜잭션은 `fetch-attempt.ts`가 맡는다.
  */
 import type { FeedDefinition } from '../feed-definitions.ts';
+import { isCalendarDay } from './calendar-day.ts';
 import { makeDedupKey } from './dedup-key.ts';
 import type { EntryDraft } from './entry-draft.ts';
 
@@ -95,7 +96,7 @@ function filterByContestSince(drafts: EntryDraft[], since: string | undefined): 
   return drafts.filter(({ publishedAt, extra }) => {
     if (publishedAt) return publishedAt >= lowerBound;
     const start = extra?.startDate;
-    return typeof start === 'string' && start >= since;
+    return isCalendarDay(start) && start >= since;
   });
 }
 

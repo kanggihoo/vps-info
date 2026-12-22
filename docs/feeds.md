@@ -343,6 +343,7 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 
 - [IT/AI/데이터 분야](https://www.allforyoung.com/posts/contest?tags=28)에서 사용하는 `https://api.allforyoung.com/api/v2/feed/`에 `category=공모전`, `tags=28`, `order=latest`, `per_page=24`로 최신 두 페이지까지 요청한다. 광고와 마감된 항목을 제외하고 태그가 실제 붙은 일반 공고만 가져온다. 대상이 없는 날은 성공으로 처리한다.
 - 공고 ID로 `/api/v2/posts/{id}/`를 0.5초 간격으로 순차 조회한다. 목록의 상대 날짜 대신 상세의 `start_date`와 `end_at`을 사용한다. 상시 공고는 `is_permanent`로 구분한다. 상세 응답의 본문과 첨부 파일을 목록 수집으로 저장하지 않는다.
+- 상세 조회에서 삭제된 공고(404)나 잘못된 일정은 건너뛰고 공고 ID를 경고로 남긴다. 상세 조회 대상 전체가 실패하거나 목록 형식이 바뀌면 수집 실패로 기록한다. 일시적인 요청 장애는 공통 재시도 정책을 따른다.
 - [이용약관 제12조](https://www.allforyoung.com/legal/terms)에 데이터베이스 복제·배포 관련 제한이 있다. 자동 수집에 대한 별도 승인은 확인되지 않았다.
 
 ## 수집을 종료한 Feed

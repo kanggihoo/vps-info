@@ -72,6 +72,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it('Dev Event가 행사 일정만 주면 대회 기간과 미정인 접수 마감을 구분한다', () => {
+  const extra = { eventStartDate: '2027-01-29', eventEndDate: '2027-01-31' };
+  renderPanel({ withSelection: true, selection: { entry: { ...entry, feedId: 'devevent-contests', extra } } });
+  expect(screen.getByText('2027.01.29 ~ 2027.01.31')).toBeTruthy();
+  expect(screen.getByText('마감').nextElementSibling?.textContent).toBe('마감일 미정');
+  expect(screen.queryByText('접수 시작')).toBeNull();
+});
+
 it('AI Factory의 접수 마감은 대회 종료보다 먼저 올 수 있다', () => {
   const extra = { startDate: '2026-12-11', deadline: '2027-01-07', eventStartDate: '2026-12-11', eventEndDate: '2027-02-22' };
   renderPanel({ withSelection: true, selection: { entry: { ...entry, feedId: 'aifactory-contests', extra } } });

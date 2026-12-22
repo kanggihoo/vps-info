@@ -59,6 +59,9 @@ it('공모전은 한국 날짜의 등록일을 우선하고 등록일이 없을 
     draft('dec', '2026-11-30T15:00:00Z', { extra: { startDate: '2026-11-01' } }),
     draft('old', undefined, { extra: { startDate: '2026-11-30', deadline: '2027-01-05' } }),
     draft('open', undefined, { extra: { startDate: '2026-12-01' } }),
+    draft('unscheduled', undefined, { extra: { startDate: '미정' } }),
+    draft('invalid', undefined, { extra: { startDate: '2027-02-29' } }),
+    draft('wrong-format', undefined, { extra: { startDate: '2026-9-1' } }),
     draft('unknown'),
   ], settings);
   expect(plan.entries.map(entry => entry.dedupKey)).toEqual(['ext:open', 'ext:dec']);
