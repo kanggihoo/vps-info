@@ -54,14 +54,14 @@ export function ReadingFolders({ rows, selectedFeedId, children }: FolderProps) 
   return <div className="reading-folders">
     {folders.map((folder) => {
       const items = groups.get(folder.id);
-      return items && <ReadingFolder key={folder.id} folder={folder} rows={items} initiallyOpen={folder.expanded && !folderByFeed.has(selectedFeedId ?? '')} selectedFeedId={selectedFeedId}>
+      return items && <ReadingFolder key={folder.id} folder={folder} rows={items} selectedFeedId={selectedFeedId}>
         {children}
       </ReadingFolder>;
     })}
   </div>;
 }
 
-function ReadingFolder({ folder, rows, selectedFeedId, initiallyOpen, children }: FolderProps & { folder: typeof folders[number]; initiallyOpen: boolean }) {
+function ReadingFolder({ folder, rows, selectedFeedId, children }: FolderProps & { folder: typeof folders[number] }) {
   const region = useId();
   const feeds = rows.flatMap(rowFeeds);
   const selected = feeds.find((feed) => feed.id === selectedFeedId)?.id;
@@ -70,9 +70,9 @@ function ReadingFolder({ folder, rows, selectedFeedId, initiallyOpen, children }
     if (selected) return true;
     try {
       const saved = localStorage.getItem(key);
-      return saved === null ? initiallyOpen : saved === 'open';
+      return saved === null ? folder.expanded : saved === 'open';
     } catch {
-      return initiallyOpen;
+      return folder.expanded;
     }
   });
   // 딥 링크와 뒤로 가기로 다른 Feed를 열 때는 저장한 기본값을 바꾸지 않고 위치를 보여 준다.

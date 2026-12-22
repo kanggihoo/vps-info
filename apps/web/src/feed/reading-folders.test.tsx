@@ -57,3 +57,14 @@ it('빈 구역은 표시하지 않는다', () => {
   render(<ReadingFolders rows={[row('geeknews')]}>{renderLinks}</ReadingFolders>);
   expect(screen.getAllByRole('button')).toHaveLength(1);
 });
+
+it('기술 블로그를 선택한 뒤 다른 탭에서 돌아와도 기본으로 열린 소식 구역을 유지한다', () => {
+  const first = render(tree('geeknews'));
+  fireEvent.click(domestic());
+  first.rerender(tree('toss-tech'));
+  expect(links()).toContain('geeknews');
+  first.unmount();
+  render(tree('toss-tech'));
+  expect(links()).toContain('geeknews');
+  expect(links()).toContain('toss-tech');
+});

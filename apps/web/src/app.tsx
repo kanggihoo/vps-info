@@ -211,7 +211,7 @@ export function App() {
         // 숨겨 둔 목록과 Bookmark가 삭제한 Entry를 다시 표시하지 않도록 비운다.
         setMemory({ tab: activeTab, screens: {} });
         setSelections({});
-        navigation.retry();
+        void navigation.reload();
         bookmarks.retry();
       }} />}
       <Activity mode={effectiveScreen.kind === 'admin' ? 'hidden' : 'visible'}>
