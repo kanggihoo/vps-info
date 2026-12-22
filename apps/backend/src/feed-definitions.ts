@@ -325,7 +325,6 @@ export const feedDefinitions: FeedDefinition[] = [
   },
   ...makeTrendshiftFeedDefinitions(),
   ...makeHelloGithubRankingFeedDefinitions(),
-  { id: 'indiehackers-top-week', title: 'Indie Hackers 주간 인기글', handler: 'indiehackers', params: {}, intervalMinutes: 720 },
   { id: 'claude-changelog', title: 'Claude 변경 로그', handler: 'claude-changelog', params: {}, intervalMinutes: 360 },
   { id: 'claude-dev-blog', title: 'claude.dev 블로그', handler: 'rss', params: { url: 'https://claude.dev/rss.xml' }, intervalMinutes: 720 },
   { id: 'higgsfield-blogs', title: 'Higgsfield 블로그', handler: 'higgsfield-blogs', params: {}, intervalMinutes: 360 },
