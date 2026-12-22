@@ -8,6 +8,8 @@ import { feedDefinitions, feedKind, supportsContentPrefetch } from '../../feed-d
 import { loadUnreadErrors } from './admin-errors.ts';
 import { describeCollectorStatus } from './collector-status.ts';
 
+const extractionFailure = and(eq(entryContent.status, 'failed'), inArray(entryContent.errorReason, ['empty', 'encoding']));
+
 const attemptColumns = {
   id: fetchAttempt.id, feedId: fetchAttempt.feedId, status: fetchAttempt.status, startedAt: fetchAttempt.startedAt,
   finishedAt: fetchAttempt.finishedAt, insertedEntryCount: fetchAttempt.insertedEntryCount, errorMessage: fetchAttempt.errorMessage,
@@ -24,6 +26,7 @@ export async function loadAdminOverview(): Promise<AdminOverview> {
   const totals = await database.select({
     id: entry.feedId, entryCount: sql<number>`count(*)::int`,
     storedCount: sql<number>`count(*) filter (where ${entryContent.status} = 'ready')::int`,
+    extractionFailureCount: sql<number>`count(*) filter (where ${extractionFailure})::int`,
     bookmarkCount: sql<number>`count(${entry.bookmarkedAt})::int`,
   }).from(entry).leftJoin(entryContent, eq(entry.id, entryContent.entryId)).groupBy(entry.feedId);
   const counts = new Map(totals.map(({ id, ...values }) => [id, values]));
@@ -51,7 +54,7 @@ export async function loadAdminOverview(): Promise<AdminOverview> {
     feeds: feedDefinitions.flatMap((definition) => {
       const row = rowsById.get(definition.id);
       return row ? [{ ...row, title: definition.title, rss: definition.handler === 'rss', kind: feedKind(definition), scheduledExternally: definition.scheduledExternally === true,
-        ...(counts.get(row.id) ?? { entryCount: 0, storedCount: 0, bookmarkCount: 0 }),
+        ...(counts.get(row.id) ?? { entryCount: 0, storedCount: 0, extractionFailureCount: 0, bookmarkCount: 0 }),
         prefetchContentSupported: supportsContentPrefetch(definition),
         nextRunAt: row.nextRunAt.toISOString(), manualRequestedAt: row.manualRequestedAt?.toISOString() ?? null,
         latestAttempt: latestById.get(row.id) ?? null, lastSuccessAt: successesById.get(row.id) ?? null }] : [];
@@ -143,5 +146,21 @@ export async function deleteFeed({ id, entryCount, bookmarkCount }: DeleteFeedRe
     await transaction.delete(entry).where(eq(entry.feedId, id));
     await transaction.delete(feed).where(eq(feed.id, id));
     return 'deleted';
+  });
+}
+
+/** 자동 저장이 켜진 Feed의 추출 실패만 기존 재시도 대기열에 돌려놓는다. 오류 이력과 읽음 상태는 유지한다. */
+export async function retryContentExtraction(feedId: string) {
+  return database.transaction(async (transaction) => {
+    const [current] = await transaction.select({ paused: feed.paused, enabled: feed.prefetchContent })
+      .from(feed).where(eq(feed.id, feedId)).for('share');
+    if (!current) return 'missing';
+    if (!current.enabled || current.paused) return 'disabled';
+    const entries = transaction.select({ id: entry.id }).from(entry).where(eq(entry.feedId, feedId));
+    const queued = await transaction.update(entryContent)
+      .set({ status: 'deferred', attemptCount: 0, nextRetryAt: sql`now()` })
+      .where(and(inArray(entryContent.entryId, entries), extractionFailure))
+      .returning({ id: entryContent.entryId });
+    return queued.length;
   });
 }

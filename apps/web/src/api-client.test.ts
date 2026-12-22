@@ -110,3 +110,9 @@ it('관리 기록은 세 건씩 조회하고 읽은 오류 id만 해당 Feed로 
   await apiClient.readAdminErrors('a/b', [19, 16]);
   expect(read.mock.calls[0]).toMatchObject(['/api/admin/feeds/a%2Fb/errors/read', { method: 'POST', body: '{"ids":[19,16]}' }]);
 });
+
+it('본문 재수집은 지정한 Feed에만 POST하고 예약된 건수를 반환한다', async () => {
+  const fetchMock = stubFetch(Response.json({ queued: 5 }, { status: 202 }));
+  await expect(apiClient.retryContentExtraction('a/b')).resolves.toEqual({ queued: 5 });
+  expect(fetchMock).toHaveBeenCalledWith('/api/admin/feeds/a%2Fb/retry-extraction', expect.objectContaining({ method: 'POST' }));
+});

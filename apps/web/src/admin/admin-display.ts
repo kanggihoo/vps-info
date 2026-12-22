@@ -1,5 +1,5 @@
 /** 관리자 화면의 날짜·주기·실행 상태와 변경 시각 미리보기(ADR-0017). */
-import type { AdminFeed } from '@trendboda/api-types';
+import type { AdminCollectionError, AdminFeed } from '@trendboda/api-types';
 
 const dateFormatter = new Intl.DateTimeFormat('ko', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
@@ -64,4 +64,13 @@ export function nextRunLabel(feed: AdminFeed) {
   if (feed.manualRequestedAt) return '요청 대기';
   if (feed.paused) return '일시정지';
   return feed.scheduledExternally ? '맥에서 요청 시' : formatAdminDate(feed.nextRunAt);
+}
+
+/** 원문을 열 수 없는 경우와 본문을 추출하지 못한 경우를 구별한다. */
+export function describeIssue(issue: AdminCollectionError) {
+  const status = issue.original?.unavailableStatus;
+  if (status === 404) return '원문을 찾을 수 없습니다 (404)';
+  if (status === 410) return '원문이 더 이상 제공되지 않습니다 (410)';
+  if (status === 451) return '법적 사유로 접근이 제한됐습니다 (451)';
+  return issue.message;
 }

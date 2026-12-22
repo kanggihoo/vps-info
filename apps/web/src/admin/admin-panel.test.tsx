@@ -13,7 +13,7 @@ function makeAdminFeed(id: string, title: string, overrides: Partial<AdminFeed> 
     title,
     kind: 'standard',
     scheduledExternally: false, rss: false,
-    prefetchContent: false, prefetchContentSupported: true, entryCount: 0, storedCount: 0, bookmarkCount: 0,
+    prefetchContent: false, prefetchContentSupported: true, entryCount: 0, storedCount: 0, extractionFailureCount: 0, bookmarkCount: 0,
     intervalMinutes: 60,
     nextRunAt: '2026-11-18T03:00:00.000Z',
     paused: false,
@@ -68,6 +68,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('AdminPanel 관리 상태', () => {
@@ -463,4 +464,28 @@ describe('Feed 표에서 바로 관리', () => {
     expect(deleted).toHaveBeenCalledWith('geeknews');
     expect(screen.queryByRole('button', { name: 'GeekNews 상세 보기' })).toBeNull();
   });
+});
+
+it('과거 글의 404 알림을 한 줄에 모으고 같은 Feed의 추출 실패 건수로 다시 수집한다', async () => {
+  vi.stubGlobal('IntersectionObserver', class {
+    observe = vi.fn();
+    disconnect = vi.fn();
+    takeRecords = () => [];
+  });
+  const overview = makeOverview([makeAdminFeed('geeknews', 'GeekNews', {
+    prefetchContent: true, extractionFailureCount: 5, nextRunAt: new Date(Date.now() + 600_000).toISOString(),
+  })]);
+  overview.unreadErrors = [{ id: 1, feedId: 'geeknews', attemptId: null, entryId: 5, domain: 'example.org', message: 'HTTP 404',
+    original: { title: '글', url: 'https://example.org/', past: true, unavailableStatus: 404 },
+    readAt: null, occurredAt: '2026-12-16T05:00:00Z', count: 35 }];
+  vi.spyOn(apiClient, 'getAdminOverview').mockResolvedValue(overview);
+  vi.spyOn(apiClient, 'listAdminErrors').mockResolvedValue({ errors: overview.unreadErrors, nextBefore: null });
+  const retry = vi.spyOn(apiClient, 'retryContentExtraction').mockResolvedValue({ queued: 5 });
+  mockIntegrations();
+  render(<AdminPanel />);
+  expect(await screen.findByText(/과거 글 35건.*404/)).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', { name: 'GeekNews 미확인 오류 35건' }));
+  expect(await screen.findByText('본문 추출 실패 5건')).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', { name: '본문 다시 수집' }));
+  expect(retry).toHaveBeenCalledWith('geeknews');
 });
