@@ -26,6 +26,8 @@ type FeedDefinitionUsing<Name extends HandlerName> = {
    * 과거 글 전체를 한꺼번에 주는 정보원에만 쓴다. 게시 시각이 없는 항목은 거르지 않는다(GLOSSARY.md First Seen).
    */
   publishedSince?: string;
+  /** 공모전 등록일 하한(한국 날짜). 등록일이 없는 정보원은 접수 시작일을 쓴다. */
+  contestSince?: string;
   /**
    * 수집을 VPS가 주기대로 시도하지 않고 외부(맥)가 `next_run_at`을 바꿔 깨우는 Feed인지 여부(ADR-0014).
    * true이면 관리자 패널은 주기 편집·일시정지를 제공하지 않고 조회·수동 수집·완전 삭제를 허용한다(ADR-0017).
@@ -400,6 +402,9 @@ export const feedDefinitions: FeedDefinition[] = [
   { id: 'linkareer-contests', title: '링커리어 공모전', handler: 'linkareer-contest', params: {}, intervalMinutes: 1440 },
   // DACON은 AI·데이터 경진대회만 올라오고 한 달에 몇 개 수준이라 하루 1회면 충분하다.
   { id: 'dacon-competitions', title: 'DACON 경진대회', handler: 'dacon', params: {}, intervalMinutes: 1440 },
+  { id: 'devevent-contests', title: 'Dev Event 해커톤·공모전', handler: 'devevent', params: {}, intervalMinutes: 1440, contestSince: '2026-12-01' },
+  { id: 'aifactory-contests', title: 'AI Factory 경진대회', handler: 'aifactory', params: {}, intervalMinutes: 1440, contestSince: '2026-12-01' },
+  { id: 'allforyoung-contests', title: '요즘것들 IT/AI/데이터 공모전', handler: 'allforyoung', params: {}, intervalMinutes: 1440, contestSince: '2026-12-01', allowEmpty: true },
 ];
 
 const feedDefinitionsById = new Map(feedDefinitions.map((definition) => [definition.id, definition]));

@@ -39,6 +39,12 @@ afterEach(() => {
 });
 
 describe('모집 Entry 날짜', () => {
+  it.each(['aifactory-contests', 'allforyoung-contests'])('%s는 등록일이 없어 접수 기간을 표시한다', feedId => {
+    const extra = { startDate: '2026-12-11', deadline: '2027-01-07', eventEndDate: '2027-02-22' };
+    renderRow({ entry: { ...entry, feedId, extra }, presentation: getFeedPresentation(feedId) });
+    expect(screen.getByText('접수 2026.12.11 ~ 2027.01.07')).toBeTruthy();
+  });
+
   it.each([
     [{ startDate: '2026-05-04', deadline: '2026-06-01' }, '2026.05.04 ~ 2026.06.01'],
     [{ startDate: '2026-05-04' }, '2026.05.04 시작'],

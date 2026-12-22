@@ -52,6 +52,20 @@ describe('planFetchResult 0건 판정 (ADR-0005)', () => {
   });
 });
 
+it('공모전은 한국 날짜의 등록일을 우선하고 등록일이 없을 때만 접수 시작일로 하한을 적용한다', () => {
+  const settings = { ...standardSettings, contestSince: '2026-12-01' };
+  const plan = planFetchResult([
+    draft('nov', '2026-11-30T14:59:59Z', { extra: { startDate: '2026-12-15' } }),
+    draft('dec', '2026-11-30T15:00:00Z', { extra: { startDate: '2026-11-01' } }),
+    draft('old', undefined, { extra: { startDate: '2026-11-30', deadline: '2027-01-05' } }),
+    draft('open', undefined, { extra: { startDate: '2026-12-01' } }),
+    draft('unknown'),
+  ], settings);
+  expect(plan.entries.map(entry => entry.dedupKey)).toEqual(['ext:open', 'ext:dec']);
+  expect(plan.entries[0].publishedAt).toBeUndefined();
+  expect(planFetchResult([draft('old', '2026-11-02')], settings).entries).toEqual([]);
+});
+
 describe('planFetchResult 게시일 하한 (GLOSSARY.md First Seen)', () => {
   const settings = { ...standardSettings, publishedSince: '2026-01-01' };
 

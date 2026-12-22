@@ -38,6 +38,8 @@ export type FetchPlanSettings = {
   allowEmpty: boolean | undefined;
   /** 게시일 하한(`YYYY-MM-DD`, UTC). */
   publishedSince: string | undefined;
+  /** 공모전의 한국 날짜 하한. 게시일이 없으면 접수 시작일을 비교한다. */
+  contestSince?: string;
 };
 
 /**
@@ -56,7 +58,7 @@ export function resolveRankLimit(definition: FeedDefinition, storedRankLimit: nu
  * 1. Ranked Feed면 목록을 `rankLimit`개로 자른다.
  * 2. 자른 목록이 0건이고 `allowEmpty`가 아니면 실패다(ADR-0005). 정보원 구조가 바뀐 신호이기 때문이다.
  * 3. 그 뒤에 게시일 하한으로 거른다. 하한으로 모두 걸러져 0건이 되는 것은 정상이라, 2번보다 먼저 거르면 안 된다.
- *    게시 시각이 없는 항목은 거르지 않는다(GLOSSARY.md First Seen).
+ *    공모전 하한을 따로 둔 경우에만 게시 시각이 없는 항목도 접수 시작일로 거른다.
  * 4. Entry는 게시 시각이 빠른 것부터 저장해서 `entry.id` 순서가 "First Seen → 게시 시각" 순서가 되게 한다.
  *    게시 시각이 없는 항목은 안정 정렬 덕분에 Handler 순서를 유지한다. `metrics`는 `extra`에 합친다.
  * 5. Rank Snapshot은 3번까지 거른 목록을 Handler 순서 그대로 쓰고, 같은 Dedup Key는 앞의 순위만 남긴다.
@@ -64,12 +66,12 @@ export function resolveRankLimit(definition: FeedDefinition, storedRankLimit: nu
  * @param fetchedDrafts - Handler가 돌려준 목록. 정보원의 순서를 지키고 있어야 한다.
  * @throws 0건 판정에 걸리면 `Error`. `runFetchAttempt`가 실패로 기록한다.
  */
-export function planFetchResult(fetchedDrafts: EntryDraft[], { rankLimit, allowEmpty, publishedSince }: FetchPlanSettings): FetchPlan {
+export function planFetchResult(fetchedDrafts: EntryDraft[], { rankLimit, allowEmpty, publishedSince, contestSince }: FetchPlanSettings): FetchPlan {
   const limitedDrafts = rankLimit === undefined ? fetchedDrafts : fetchedDrafts.slice(0, rankLimit);
   if (limitedDrafts.length === 0 && !allowEmpty) {
     throw new Error('Handler가 0건을 돌려줬습니다. 정보원 구조가 바뀌었을 수 있습니다');
   }
-  const drafts = filterByPublishedSince(limitedDrafts, publishedSince);
+  const drafts = filterByContestSince(filterByPublishedSince(limitedDrafts, publishedSince), contestSince);
   const keyedDrafts = drafts.map((draft) => ({ draft, dedupKey: makeDedupKey(draft) }));
   return {
     entries: keyedDrafts
@@ -84,6 +86,17 @@ function filterByPublishedSince(drafts: EntryDraft[], publishedSince: string | u
   if (publishedSince === undefined) return drafts;
   const lowerBound = new Date(`${publishedSince}T00:00:00Z`);
   return drafts.filter((draft) => draft.publishedAt === undefined || draft.publishedAt >= lowerBound);
+}
+
+/** 등록일과 접수 시작일이 모두 없으면 수집일로 추정하지 않는다. */
+function filterByContestSince(drafts: EntryDraft[], since: string | undefined): EntryDraft[] {
+  if (!since) return drafts;
+  const lowerBound = new Date(`${since}T00:00:00+09:00`);
+  return drafts.filter(({ publishedAt, extra }) => {
+    if (publishedAt) return publishedAt >= lowerBound;
+    const start = extra?.startDate;
+    return typeof start === 'string' && start >= since;
+  });
 }
 
 function toPlannedEntry(draft: EntryDraft, dedupKey: string): PlannedEntry {

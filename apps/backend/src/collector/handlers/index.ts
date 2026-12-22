@@ -2,9 +2,12 @@
  * Handler 등록 목록(ADR-0006). 새 Handler는 여기에 한 줄을 추가해야 쓸 수 있다.
  * 디렉터리를 스캔하지 않는 이유는 Feed 선언의 파라미터를 타입으로 검사하기 위해서다.
  */
+import { aifactoryHandler } from './aifactory-handler.ts';
+import { allforyoungHandler } from './allforyoung-handler.ts';
 import { anthropicNewsHandler } from './anthropic-news-handler.ts';
 import { claudeChangelogHandler } from './claude-changelog-handler.ts';
 import { daconHandler } from './dacon-handler.ts';
+import { deveventHandler } from './devevent-handler.ts';
 import { devtoHandler } from './devto-handler.ts';
 import { hackernewsHandler } from './hackernews-handler.ts';
 import { hellogithubHandler } from './hellogithub-handler.ts';
@@ -44,6 +47,9 @@ export const handlers = {
   wevity: wevityHandler,
   'linkareer-contest': linkareerContestHandler,
   dacon: daconHandler,
+  devevent: deveventHandler,
+  aifactory: aifactoryHandler,
+  allforyoung: allforyoungHandler,
 };
 
 /** 등록된 Handler 이름. Feed 선언의 `handler` 값이 된다. */

@@ -72,6 +72,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it('AI Factory의 접수 마감은 대회 종료보다 먼저 올 수 있다', () => {
+  const extra = { startDate: '2026-12-11', deadline: '2027-01-07', eventStartDate: '2026-12-11', eventEndDate: '2027-02-22' };
+  renderPanel({ withSelection: true, selection: { entry: { ...entry, feedId: 'aifactory-contests', extra } } });
+  expect(screen.getByText('2026.12.11 ~ 2027.02.22')).toBeTruthy();
+  expect(screen.getByText('2027년 1월 7일')).toBeTruthy();
+});
+
 it('DACON 상세에는 접수 시작과 마감 대신 대회 기간을 한 줄로 표시한다', () => {
   const competition = { ...entry, feedId: 'dacon-competitions', extra: { startDate: '2026-05-04', deadline: '2026-06-01' } };
   renderPanel({ withSelection: true, selection: { entry: competition } });

@@ -16,15 +16,29 @@ export function jobDeadline(entry: EntryView): string {
   return validateDay(readString(entry.extra, 'deadline'));
 }
 
-/** DACON은 등록일을 제공하지 않아 목록과 상세에 대회 기간을 표시한다. */
-export function describeDaconPeriod(entry: EntryView): string | undefined {
-  if (entry.feedId !== 'dacon-competitions') return undefined;
-  const start = validateDay(readString(entry.extra, 'startDate')).replaceAll('-', '.');
-  const end = jobDeadline(entry).replaceAll('-', '.');
+function describePeriod(first: string | undefined, last: string | undefined) {
+  const start = validateDay(first).replaceAll('-', '.');
+  const end = validateDay(last).replaceAll('-', '.');
   if (start && end) return `${start} ~ ${end}`;
   if (start) return `${start} 시작`;
   if (end) return `${end} 종료`;
-  return '대회 기간 미정';
+  return undefined;
+}
+
+/** 실제 행사 일정은 참가 신청 마감과 따로 표시한다. DACON은 대회 일정만 제공한다. */
+export function describeEventPeriod(entry: EntryView) {
+  if (entry.feedId === 'dacon-competitions') {
+    return describePeriod(readString(entry.extra, 'startDate'), readString(entry.extra, 'deadline')) ?? '대회 기간 미정';
+  }
+  return describePeriod(readString(entry.extra, 'eventStartDate'), readString(entry.extra, 'eventEndDate'));
+}
+
+/** 등록일이 없는 대회 목록에 첫 수집일이 표시되지 않도록 한다. */
+export function describeContestDate(entry: EntryView) {
+  if (entry.feedId === 'dacon-competitions') return describeEventPeriod(entry);
+  if (entry.feedId !== 'aifactory-contests' && entry.feedId !== 'allforyoung-contests') return undefined;
+  const period = describePeriod(readString(entry.extra, 'startDate'), readString(entry.extra, 'deadline'));
+  return period ? '접수 ' + period : '접수 기간 미정';
 }
 
 /** 월 이동과 일요일부터 시작하는 달력 격자를 함께 계산한다. */

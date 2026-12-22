@@ -57,7 +57,9 @@ export async function runFetchAttempt(
   try {
     const rankLimit = resolveRankLimit(definition, current.rankLimit);
     const fetchedDrafts = await fetchEntries(definition, rankLimit);
-    const plan = planFetchResult(fetchedDrafts, { rankLimit, allowEmpty: definition.allowEmpty, publishedSince: definition.publishedSince });
+    const plan = planFetchResult(fetchedDrafts, {
+      rankLimit, allowEmpty: definition.allowEmpty, publishedSince: definition.publishedSince, contestSince: definition.contestSince,
+    });
 
     return await database.transaction(async (transaction) => {
       // 중단 정리와 같은 행을 잠가 먼저 확정한 결과만 Entry와 순위표에 반영한다.

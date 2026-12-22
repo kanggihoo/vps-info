@@ -124,6 +124,9 @@ Standard Feed는 `extra`와 `metrics`가 합쳐진 처음 값을, Ranked Feed �
 | `wevity` | `wevity-handler.ts` | `{}` | 위비티 공모전 목록 HTML 3페이지. 페이지 사이에 2초를 쉰다 |
 | `linkareer-contest` | `linkareer-contest-handler.ts` | `{}` | 링커리어 진행 중 공모전 GraphQL(`activityTypeID=3`) 최신 100개 |
 | `dacon` | `dacon-handler.ts` | `{}` | DACON 경진대회 목록 JSON API 첫 페이지(최신 15개) |
+| `devevent` | `devevent-handler.ts` | `{}` | Dev Event 해커톤·공모전 페이지의 Next.js JSON |
+| `aifactory` | `aifactory-handler.ts` | `{}` | AI Factory 경진대회 목록의 Next.js RSC |
+| `allforyoung` | `allforyoung-handler.ts` | `{}` | 요즘것들 IT/AI/데이터 공모전 목록과 접수 일정 JSON API |
 
 RSS가 없는 사이트는 RSSHub 라우트(`lib/routes/<site>/`)를 열어 **어떤 주소를 호출하는지만** 참고한다.
 RSSHub는 AGPL-3.0이므로 코드를 복사하지 않는다(ADR-0006). 공식 RSS가 있으면 RSSHub를 거치지 말고 그것을 쓴다.
@@ -173,6 +176,12 @@ RSS나 API가 몇 년 치 글·모델 전체를 매번 준다면(OpenAI News, Op
 - Handler는 고치지 않는다. 거르는 것은 저장 정책이라 코어의 일이다(ADR-0006).
 - 몇 주 전 게시일이 섞여 오는 정보원(Product Hunt)에는 쓰지 않는다. 오늘 처음 나타난 옛 글도 오늘의 새 Entry다(GLOSSARY.md First Seen).
 - 이미 저장된 옛 Entry는 선언만으로 지워지지 않는다. 지우려면 마이그레이션을 쓴다(`drizzle/0004_remove_entries_before_published_since.sql` 참고).
+
+### 공모전의 한국 날짜 하한
+
+모집 Feed에서 한국 날짜로 최초 수집 범위를 제한하려면 `contestSince`에 시작일을 포함한 `YYYY-MM-DD`를 적는다.
+코어는 등록 시각(`publishedAt`)을 한국 자정과 비교한다. 등록 시각이 없을 때는 `extra.startDate`(접수 시작일)를 사용하며 둘 다 없으면 저장하지 않는다.
+마감 달력은 `extra.deadline`(접수 마감)만 사용한다. 대회 일정만 제공되면 `extra.eventStartDate`와 `extra.eventEndDate`로 구분한다.
 
 ### 순위표를 주는 정보원이면: Ranked Feed
 

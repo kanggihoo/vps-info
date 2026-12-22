@@ -64,6 +64,9 @@ const PRESENTATION_RULES: Record<string, PresentationRule> = {
   // 공모전도 주최·마감·분야 태그가 채용 공고와 같은 자리에 들어간다.
   'wevity-contests': { cardKind: 'job' },
   'linkareer-contests': { cardKind: 'job' },
+  'devevent-contests': { cardKind: 'job' },
+  'aifactory-contests': { cardKind: 'job' },
+  'allforyoung-contests': { cardKind: 'job' },
   // DACON은 dacon.io가 브라우저가 아닌 요청에 AWS WAF 챌린지 페이지를 줄 때가 있다(2026-11-20 목록 페이지에서 확인). 본문을 받는다고 기대할 수 없다.
   'dacon-competitions': { cardKind: 'job', readerUnavailable: true },
 };

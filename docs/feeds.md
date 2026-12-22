@@ -53,6 +53,9 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 | 위비티 공모전 | 위비티 전체 분야 공모전 | Standard | HTML 파싱(목록 3페이지) | 1일 | 45 |
 | 링커리어 공모전 | 링커리어 진행 중 공모전 | Standard | 사이트 내부 GraphQL API | 1일 | 100 |
 | DACON 경진대회 | DACON AI·데이터 경진대회·해커톤 | Standard | 사이트 내부 JSON API | 1일 | 15 |
+| Dev Event 해커톤·공모전 | 개발·AI 대회와 게임잼 | Standard | HTML 내장 JSON | 1일 | 23 |
+| AI Factory 경진대회 | AI 경진대회와 트랙별 공고 | Standard | HTML 내장 RSC | 1일 | 3 |
+| 요즘것들 IT/AI/데이터 공모전 | IT/AI/데이터 태그 공모전 | Standard | 목록·상세 JSON API | 1일 | 11 |
 
 ## Feed별 설명
 
@@ -268,10 +271,10 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 
 ### 공모전
 
-공모전 목록을 RSS처럼 새로 올라온 순서로 읽는 Standard Feed다(위비티·링커리어 각 1개는 #17, DACON 1개). 화면에서는 채용 공고와 같은 `job` 카드로 주최, 마감(`~12/18`, 지나면 `마감`), 분야 태그를 보여 준다.
-두 사이트에 같이 올라온 공모전은 Feed마다 Entry가 따로 생긴다(ADR-0002). 분야(IT·디자인 등)로 Feed를 나누지 않고, LLM으로 IT 여부를 판정하지도 않는다.
-목록에서 얻을 수 있는 것만 저장하고 상세 페이지·포스터 이미지는 읽지 않는다. 상금·참가 자격·제출물은 원문에서 본다.
-마감이 지나도 이미 저장된 Entry는 남는다. 위비티·링커리어는 진행 중인 목록만 받아서 마감 지난 공모전이 새로 들어오지는 않는다. DACON은 예외다(아래).
+공모전 목록을 시간순으로 읽는 Standard Feed 6개다. 화면에서는 채용 공고와 같은 `job` 카드로 주최, 마감(`~12/18`, 지나면 `마감`), 분야 태그를 보여 준다.
+여러 사이트에 올라온 공모전은 Feed마다 Entry가 따로 생긴다(ADR-0002). 요즘것들은 사이트에서 제공하는 분야 태그로 범위를 좁힌다.
+목록에서 얻는 메타데이터를 저장하고, 요즘것들은 상세 API에서 접수 일정을 보완한다. 포스터는 분석하지 않는다.
+마감이 지나도 이미 저장된 Entry는 남는다. 위비티·링커리어·요즘것들은 진행 중이거나 예정인 공모전만 가져온다. 다른 세 Feed는 최근에 끝난 대회도 포함한다.
 위비티 기본 목록은 1~8페이지가 모두 접수중·접수예정·마감임박이고 마감된 공모전은 별도 목록(`mode=end`)에 있다(2026-11-19 확인). 링커리어는 `status: OPEN`으로 거른다.
 첫 수집(2026-11-19 로컬 `--once`)은 위비티 45건(SPECIAL 14 + 일반 31), 링커리어 100건이었고 바로 다시 수집하면 둘 다 0건이었다. `dedup_key`는 모두 `ext:`다.
 구조 변경 대비: 목록을 못 찾거나 응답 형태가 바뀌면 0건·예외라 Fetch Attempt 실패로 남는다. 목록은 그대로인데 주최·마감·분야 칸만 바뀌면 그 값이 조용히 비고 수집은 성공한다. 이 부분 열화는 받아들인다(카드에 마감이 안 보이면 Handler를 고친다).
@@ -318,6 +321,29 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
   등록 시각이 없어 `publishedAt`은 비운다. 목록과 상세에는 대회 기간(`2026.05.04 ~ 2026.06.01`)을 표시하고 정렬은 First Seen을 유지한다.
 - 참고: `dacon.io/robots.txt`는 마이페이지 등 일부만 막는다. `app.dacon.io/robots.txt`는 없다(404). 이용약관은 확인하지 않았다.
   대회 페이지도 WAF 챌린지를 받을 수 있어 읽기 버튼을 비활성으로 둔다.
+
+### 2026년 12월부터 수집하는 공모전
+
+아래 세 Feed는 각각 하루 한 번 수집한다. `contestSince`를 `2026-12-01`로 선언했다. 한국 시각으로 이 날부터 등록된 공고를 포함한다. 등록일이 없는 두 정보원은 접수 시작일로 판단하고 목록에도 접수 기간을 표시한다. 두 날짜가 모두 없는 공고는 제외한다. 사이트별 목록에 없는 과거 공고는 따로 복원하지 않는다.
+
+2026-12-23 자카르타 VPS의 운영 Collector와 같은 이미지·네트워크에서 새 Handler와 저장 계획을 실행했다. 세 사이트 모두 로그인·프록시 없이 목록을 받았고 각 한 건씩 원문 추출도 성공했다. 로컬 PostgreSQL에는 처음 23·3·11건, 두 번째에는 모두 0건이 추가됐다.
+
+**Dev Event 해커톤·공모전** (`devevent-contests`)
+
+- [해커톤·공모전](https://devevent.app/topics/hackathon) HTML의 `__NEXT_DATA__`에서 `props.pageProps.upcoming`과 `ended.data.events`를 읽는다. 요청 한 번에 현재 목록과 최근 종료 목록 첫 페이지가 온다. 종료 목록의 나머지는 순회하지 않는다.
+- `id`로 상세 링크와 Dedup Key를 만든다. `create_date_time`은 한국 시각으로 해석해 `publishedAt`에 넣는다. `organizer`가 주최, `tags[].tag_name`이 태그다.
+- `event_time_type=RECRUIT`이면 접수 시작·마감을 사용한다. `DATE`는 행사 일정으로만 표시한다. 행사 종료일을 접수 마감일로 달력에 올리지 않는다.
+
+**AI Factory 경진대회** (`aifactory-contests`)
+
+- [전체 경진대회](https://aifactory.space/ko/competition) HTML의 Next.js RSC 조각을 합친 뒤 `renewalHref`가 대회 경로인 카드의 `task`를 읽는다. 주최는 `page.name`, 상금은 `totalReward`, 대회별 ID는 `task.id`다. 같은 대회라도 트랙 ID가 다르면 별개다.
+- UTC 시각을 한국 날짜로 바꾼다. 접수 기간은 `participationStartDate`와 `participationDeadline`, 대회 기간은 `startDate`와 `endDate`다. [9332번 대회](https://aifactory.space/ko/competitions/9332)의 접수 마감은 2027-01-07이고 대회 종료는 2027-02-22다.
+
+**요즘것들 IT/AI/데이터 공모전** (`allforyoung-contests`)
+
+- [IT/AI/데이터 분야](https://www.allforyoung.com/posts/contest?tags=28)에서 사용하는 `https://api.allforyoung.com/api/v2/feed/`에 `category=공모전`, `tags=28`, `order=latest`, `per_page=24`로 최신 두 페이지까지 요청한다. 광고와 마감된 항목을 제외하고 태그가 실제 붙은 일반 공고만 가져온다. 대상이 없는 날은 성공으로 처리한다.
+- 공고 ID로 `/api/v2/posts/{id}/`를 0.5초 간격으로 순차 조회한다. 목록의 상대 날짜 대신 상세의 `start_date`와 `end_at`을 사용한다. 상시 공고는 `is_permanent`로 구분한다. 상세 응답의 본문과 첨부 파일을 목록 수집으로 저장하지 않는다.
+- [이용약관 제12조](https://www.allforyoung.com/legal/terms)에 데이터베이스 복제·배포 관련 제한이 있다. 자동 수집에 대한 별도 승인은 확인되지 않았다.
 
 ## 수집을 종료한 Feed
 
