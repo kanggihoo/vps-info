@@ -355,3 +355,44 @@ it('과거 미수집분을 처리하는 동안 Feed를 지우면 늦은 응답�
   expect((await remove(0)).statusCode).toBe(404);
   expect(await createDrizzleIngestStore().ingestFeedEntries('geeknews', [])).toBe('not-found');
 });
+
+it.each(['reader', 'translation'])('외부 요청(%s) 중 Feed를 지우면 늦은 저장을 건너뛰고 404를 반환한다', async (operation) => {
+  async function removeFeed() {
+    const response = await server.inject({ method: 'DELETE', url: '/api/admin/feeds/geeknews',
+      payload: { id: 'geeknews', entryCount: 4, bookmarkCount: 0 } });
+    expect(response.statusCode).toBe(204);
+  }
+  const app = await buildServer({
+    logger: false,
+    fetchOriginalPage: async (url) => { await removeFeed(); return makeArticle(url); },
+    translateTexts: async () => { await removeFeed(); return ['번역']; },
+  });
+  try {
+    const result = await app.inject({ method: operation === 'reader' ? 'GET' : 'POST', url: '/api/entries/4/' + operation });
+    expect(result.statusCode).toBe(404);
+    expect(await database.$count(entry)).toBe(0);
+    expect(await database.$count(entryContent)).toBe(0);
+  } finally {
+    await app.close();
+  }
+});
+
+it('차단된 호스트가 한 페이지를 채워도 남은 같은 호스트를 매번 다시 조회하지 않는다', async () => {
+  const time = new Date();
+  await database.update(entry).set({ firstSeenAt: new Date(0) });
+  await database.insert(entry).values(Array.from({ length: 450 }, (_, index) => ({
+    feedId: 'geeknews', title: '대기', dedupKey: 'blocked-' + index,
+    firstSeenAt: new Date(1000), raw: {}, url: 'https://BUSY.org:8443/' + index,
+  })));
+  await database.insert(circuit).values({ domain: 'busy.org', state: 'open', openedUntil: new Date(time.getTime() + 60000) });
+  const read = vi.fn(async (url: string) => makeArticle(url));
+  const selects = vi.spyOn(database, 'select');
+  try {
+    await runContentPrefetchTurn({ now: () => time, fetchOriginalPage: read });
+    expect(read.mock.calls.map(([url]) => url)).toEqual(['https://example.org/4']);
+    // 최근 글과 재시도 각 1회, 과거 글 두 페이지와 각 페이지의 호스트 검사, 저장 직전 확인.
+    expect(selects.mock.calls.length).toBeLessThanOrEqual(7);
+  } finally {
+    selects.mockRestore();
+  }
+});

@@ -157,21 +157,24 @@ export async function markStoredReaderFetched(entryId: number): Promise<void> {
  * 새로 읽은 원문을 저장한다. 채용 공고 마감일을 찾았으면 Entry의 `extra.deadline`에도 남긴다.
  * 처음 가져온 시각만 남기므로 여러 번 불러도 값이 바뀌지 않는다. 마감일은 목록 카드에도 보이도록 Entry에 남기고,
  * 마감이 연장될 수 있어 열 때마다 최신 값으로 덮어쓴다(ADR-0013).
+ * @returns 외부 요청 중 Entry가 삭제되면 false를 돌려준다.
  */
-export async function saveReaderView(entryId: number, view: ReaderView): Promise<void> {
-  await database.transaction(async (transaction) => {
-    await transaction
+export async function saveReaderView(entryId: number, view: ReaderView): Promise<boolean> {
+  return database.transaction(async (transaction) => {
+    const [updated] = await transaction
       .update(entry)
       .set({
         readerFetchedAt: sql`coalesce(${entry.readerFetchedAt}, now())`,
         ...(view.deadline && { extra: sql`coalesce(${entry.extra}, '{}'::jsonb) || ${JSON.stringify({ deadline: view.deadline })}::jsonb` }),
       })
-      .where(eq(entry.id, entryId));
+      .where(eq(entry.id, entryId)).returning({ id: entry.id });
+    if (!updated) return false;
     const { title, markdown, siteName, byline } = view;
     const content = { title, markdown, siteName, byline, status: 'ready' as const,
       errorReason: null, errorMessage: null, nextRetryAt: null, fetchedAt: sql`now()` };
     await transaction.insert(entryContent).values({ entryId, ...content })
       .onConflictDoUpdate({ target: entryContent.entryId, set: content });
+    return true;
   });
 }
 
@@ -197,10 +200,14 @@ export async function findTranslationSource(entryId: number): Promise<Translatio
   return row;
 }
 
-/** 번역을 저장한다. 두 요청이 겹쳐도 같은 Entry의 번역이라 나중에 쓴 쪽이 남으면 된다. */
-export async function saveTranslation(entryId: number, { translatedTitle, translatedSummary }: TranslationView): Promise<void> {
-  await database
-    .insert(entryTranslation)
-    .values({ entryId, title: translatedTitle, summary: translatedSummary })
-    .onConflictDoUpdate({ target: entryTranslation.entryId, set: { title: translatedTitle, summary: translatedSummary, translatedAt: sql`now()` } });
+/** 번역 응답을 받은 다음에만 Entry를 잠근다. 그사이 삭제되었으면 false를 돌려준다. */
+export async function saveTranslation(entryId: number, { translatedTitle, translatedSummary }: TranslationView): Promise<boolean> {
+  return database.transaction(async (transaction) => {
+    const [current] = await transaction.select({ id: entry.id }).from(entry).where(eq(entry.id, entryId)).for('key share');
+    if (!current) return false;
+    await transaction.insert(entryTranslation)
+      .values({ entryId, title: translatedTitle, summary: translatedSummary })
+      .onConflictDoUpdate({ target: entryTranslation.entryId, set: { title: translatedTitle, summary: translatedSummary, translatedAt: sql`now()` } });
+    return true;
+  });
 }

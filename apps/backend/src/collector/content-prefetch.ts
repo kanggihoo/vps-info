@@ -12,7 +12,7 @@ const supportedFeedIds = feedDefinitions.filter(supportsContentPrefetch).map(({ 
 
 const pageSize = 100;
 
-async function loadCandidates(condition: SQL, selectedFeeds: Set<string>, before?: { seen: string; id: number }) {
+async function loadCandidates(condition: SQL, selectedFeeds: Set<string>, blocked: Set<string>, before?: { seen: string; id: number }) {
   return database.select({ id: entry.id, feedId: entry.feedId, url: entry.url,
     // DB의 마이크로초 정밀도를 유지해야 같은 시각에 들어온 후보를 건너뛰지 않는다.
     seen: sql<string>`${entry.firstSeenAt}::text`, attemptCount: entryContent.attemptCount })
@@ -21,6 +21,8 @@ async function loadCandidates(condition: SQL, selectedFeeds: Set<string>, before
     .where(and(
       inArray(feed.id, supportedFeedIds), eq(feed.prefetchContent, true), eq(feed.paused, false),
       selectedFeeds.size ? notInArray(entry.feedId, [...selectedFeeds]) : undefined,
+      // 앞 페이지에서 이미 대기 중으로 판정한 호스트만 제외한다. 일반적인 URL 외에는 아래의 URL 파서가 판정한다.
+      blocked.size ? notInArray(sql<string>`coalesce(lower(substring(${entry.url} from '^https?://([^/?#:@]+)(?::[0-9]+)?(?:[/?#]|$)')), '')`, [...blocked]) : undefined,
       before && sql`(${entry.firstSeenAt}, ${entry.id}) < (${before.seen}::timestamptz, ${before.id})`,
       condition,
     )).orderBy(desc(entry.firstSeenAt), desc(entry.id)).limit(pageSize);
@@ -162,6 +164,7 @@ async function selectCandidates(time: Date) {
   const cutoff = new Date(time.getTime() - 3 * 86_400_000);
   const selected = new Map<string, Candidate>();
   const selectedFeeds = new Set<string>();
+  const blocked = new Set<string>();
   const queues = [
     { condition: and(isNull(entryContent.entryId), gte(entry.firstSeenAt, cutoff))!, backfill: false },
     { condition: and(eq(entryContent.status, 'deferred'), lt(entryContent.attemptCount, 3), lte(entryContent.nextRetryAt, time))!, backfill: false },
@@ -170,7 +173,7 @@ async function selectCandidates(time: Date) {
   for (const { condition, backfill } of queues) {
     let before: { seen: string; id: number } | undefined;
     while (true) {
-      const rows = await loadCandidates(condition, selectedFeeds, before);
+      const rows = await loadCandidates(condition, selectedFeeds, blocked, before);
       if (!rows.length) break;
       const candidates = rows.map((row) => ({ ...row, domain: URL.parse(row.url)?.hostname ?? '' }));
       const domains = [...new Set(candidates.map(({ domain }) => domain))];
@@ -178,7 +181,11 @@ async function selectCandidates(time: Date) {
       const byDomain = new Map(limits.map((limit) => [limit.domain, limit]));
       for (const candidate of candidates) {
         const limit = byDomain.get(candidate.domain);
-        if (!beginProbe(limit, time) || selected.has(candidate.domain) || selectedFeeds.has(candidate.feedId)) continue;
+        if (!beginProbe(limit, time)) {
+          blocked.add(candidate.domain);
+          continue;
+        }
+        if (selected.has(candidate.domain) || selectedFeeds.has(candidate.feedId)) continue;
         selected.set(candidate.domain, { ...candidate, limit });
         selectedFeeds.add(candidate.feedId);
         if (selected.size === 3 || backfill) return selected;
