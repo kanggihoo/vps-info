@@ -1,5 +1,5 @@
 /** CI에서도 같은 마이그레이션과 SQL로 수집기와 Reader API 사이의 저장 경쟁을 확인한다(ADR-0023). */
-import { eq } from 'drizzle-orm';
+import { eq, lt } from 'drizzle-orm';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -8,6 +8,7 @@ import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 import type { AdminErrorPage, AdminAttemptPage, AdminOverview, EntryView } from '@trendboda/api-types';
 import { connectionPool, database } from '../db/database-client.ts';
 import { collectionError, contentDomainCircuit as circuit, entry, entryContent, feed, fetchAttempt } from '../db/schema.ts';
+import { createDrizzleIngestStore } from '../server/ingest/ingest-store.ts';
 import { buildServer } from '../server/build-server.ts';
 import { resetDatabase } from '../test-support/reset-database.ts';
 import { markInterruptedAttemptsFailed, runFetchAttempt } from '../shared/fetch-attempt.ts';
@@ -170,7 +171,13 @@ it('두 출발지가 하나의 복구 확인 호스트로 모이면 한 건만 �
   expect(seen).toEqual(['half_open', 'closed']);
 });
 
+// 4번의 재시도 경로를 검증할 때 나머지는 재시도보다 우선순위가 낮은 과거 미수집 글로 둔다.
+async function prepareRetry() {
+  await database.update(entry).set({ firstSeenAt: new Date(0) }).where(lt(entry.id, 4));
+}
+
 it.each(['redirect', 'binary'])('%s 목적지 차단 중에는 전송 없이 보류하고 재시도 예산을 보존한다', async (kind) => {
+  await prepareRetry();
   const time = Date.now();
   const until = new Date(time + 60_000);
   const destination = 'https://cdn.example/demo.bin';
@@ -192,6 +199,7 @@ it.each(['redirect', 'binary'])('%s 목적지 차단 중에는 전송 없이 보
 });
 
 it.each(['defer', 'fail', 'success'])('보류 글의 자동 처리(%s) 도중 사용자가 먼저 읽은 본문을 보호한다', async (outcome) => {
+  await prepareRetry();
   const now = new Date();
   await database.insert(entryContent).values({ entryId: 4, status: 'deferred', attemptCount: 2, nextRetryAt: now });
   await database.insert(circuit).values({ domain: 'cdn.example', state: 'open', openedUntil: new Date(now.getTime() + 90_000) });
@@ -276,6 +284,7 @@ it('수집 실패와 재시작 중단을 시도마다 한 번 기록하고 다�
 });
 
 it('원문을 재시도해 성공해도 최초 오류와 실제 실패한 호스트를 보존한다', async () => {
+  await prepareRetry();
   const now = Date.now();
   vi.mocked(request).mockResolvedValueOnce(respond(302, { location: 'https://other.example/post' }))
     .mockResolvedValueOnce(respond(503));
@@ -324,4 +333,25 @@ it('오류 20건 뒤에는 커서로 나머지를 조회한다', async () => {
   const last = (await server.inject(url + '?before=' + first.nextBefore)).json<AdminErrorPage>();
   expect(last.errors.map((item) => item.id)).toEqual([1]);
   expect(last.nextBefore).toBeNull();
+});
+
+it('과거 미수집분을 처리하는 동안 Feed를 지우면 늦은 응답과 재시작 모두 삭제를 되돌리지 않는다', async () => {
+  await database.update(entry).set({ firstSeenAt: new Date(0) });
+  const url = '/api/admin/feeds/geeknews';
+  const remove = (entryCount: number) => server.inject({ method: 'DELETE', url, payload: { id: 'geeknews', entryCount, bookmarkCount: 0 } });
+  expect((await remove(3)).statusCode).toBe(409);
+  const fetchOriginalPage = vi.fn(async (address: string) => {
+    expect((await remove(4)).statusCode).toBe(204);
+    return makeArticle(address);
+  });
+  await runContentPrefetchTurn({ now: () => new Date(), fetchOriginalPage });
+  expect(fetchOriginalPage).toHaveBeenCalledTimes(1);
+  const fetchEntries = vi.fn(async () => []);
+  await runCollector(['--once', 'geeknews'], { fetchEntries });
+  expect(fetchEntries).not.toHaveBeenCalled();
+  expect((await readOverview()).feeds.map(({ id }) => id)).not.toContain('geeknews');
+  expect(await database.$count(entryContent)).toBe(0);
+  expect(await database.$count(entry)).toBe(0);
+  expect((await remove(0)).statusCode).toBe(404);
+  expect(await createDrizzleIngestStore().ingestFeedEntries('geeknews', [])).toBe('not-found');
 });

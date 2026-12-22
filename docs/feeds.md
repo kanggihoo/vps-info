@@ -1,6 +1,6 @@
 # 등록된 Feed
 
-지금 수집하는 Feed 목록을 사람이 읽기 좋게 정리한 문서다. 실제 선언은 [`apps/backend/src/feed-definitions.ts`](../apps/backend/src/feed-definitions.ts)에 있다.
+코드에 등록한 Feed 목록이다. 관리 화면에서 완전 삭제한 Feed는 이 목록에 있어도 다시 수집하지 않는다. 실제 선언은 [`apps/backend/src/feed-definitions.ts`](../apps/backend/src/feed-definitions.ts)에 있다.
 Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이 고친다.
 
 - **종류**: Standard은 새 Entry를 쌓아 시간순으로 읽고, Ranked는 수집할 때마다 순위표(Rank Snapshot)를 남겨 직전 수집과 비교한 순위 변동으로 본다(ADR-0009).
@@ -9,7 +9,7 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - **본문 미리 수집**은 처음 등록할 때 GeekNews, OpenAI News, Claude 변경 로그, claude.dev 블로그, Higgsfield 블로그와
   원문 추출이 확인된 기술 블로그 8곳(토스 테크·라인·카카오페이·AWS 코리아·Cloudflare·Meta Engineering·Vercel·Stripe)에서만 켜 둔다.
   관리 화면에서 설정을 바꾸면 DB 값이 우선한다. 일시정지 중에는 수집하지 않으며 원티드와 원문 읽기 미지원 Feed는 켤 수 없다.
-  수집 대상과 저장본 응답 기준은 [ADR-0023](./adr/0023-prefetch-entry-content.md)을 따른다.
+  최근 글과 재시도를 우선하고 과거 미수집 글은 한 턴에 최대 한 건씩 가져온다. 수집 대상과 저장본 응답 기준은 [ADR-0023](./adr/0023-prefetch-entry-content.md)을 따른다.
 - **새 Entry가 생기는 때**는 수집한 목록에 이전에 없던 항목이 나타난 때다. 같은 항목은 한 Feed 안에서 한 번만 저장된다(ADR-0002).
 - **첫 수집**은 로컬에서 처음 수집했을 때(2026-09-28, Trendshift는 2026-09-29) 저장된 건수다. HN은 그 전부터 수집하던 것이라 비워 둔다.
 - **Feed Group**: 한 정보원의 여러 Feed는 화면 왼쪽에서 한 줄로 묶이고, 가운데 위쪽 탭·드롭다운으로 고른다(ADR-0010).

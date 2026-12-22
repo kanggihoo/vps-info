@@ -6,8 +6,11 @@ import { expect, it } from 'vitest';
 import { MIGRATIONS_DIRECTORY } from './migrations-directory.ts';
 import { collectionError, entry, entryContent, feed, fetchAttempt } from './schema.ts';
 
+// 병렬 실행 시 PGlite의 WASM 초기화가 이관 검증 시간을 잠식하지 않게 DB 기동을 분리한다.
+const client = new PGlite();
+await client.waitReady;
+
 it('마지막 수집이 실패한 Feed와 메시지가 남은 원문 오류만 미확인으로 옮긴다', async () => {
-  const client = new PGlite();
   try {
     const migrations = readMigrationFiles({ migrationsFolder: MIGRATIONS_DIRECTORY });
     const database = drizzle(client);

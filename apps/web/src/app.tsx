@@ -205,7 +205,14 @@ export function App() {
           navigate(href);
         }}
       />
-      {effectiveScreen.kind === 'admin' && <AdminPanel />}
+      {effectiveScreen.kind === 'admin' && <AdminPanel onDeleted={(id) => {
+        setFeeds((current) => current.filter((item) => item.id !== id));
+        // 숨겨 둔 목록과 Bookmark가 삭제한 Entry를 다시 표시하지 않도록 비운다.
+        setMemory({ tab: activeTab, screens: {} });
+        setSelections({});
+        navigation.retry();
+        bookmarks.retry();
+      }} />}
       <Activity mode={effectiveScreen.kind === 'admin' ? 'hidden' : 'visible'}>
         <main data-view={activeTab} className={cn('relative min-h-0 overflow-hidden', showDetailColumn && 'lg:grid lg:grid-cols-[clamp(314px,26vw,408px)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]')}>
           <section className={cn('relative h-full min-h-0 min-w-0 overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', showDetailColumn && 'lg:border-r')} aria-label="Entry 목록" data-reading-panel="entries" tabIndex={-1} inert={entriesInert}>

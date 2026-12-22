@@ -13,7 +13,7 @@ function makeAdminFeed(id: string, title: string, overrides: Partial<AdminFeed> 
     title,
     kind: 'standard',
     scheduledExternally: false, rss: false,
-    prefetchContent: false, prefetchContentSupported: true,
+    prefetchContent: false, prefetchContentSupported: true, entryCount: 0, storedCount: 0, bookmarkCount: 0,
     intervalMinutes: 60,
     nextRunAt: '2026-11-18T03:00:00.000Z',
     paused: false,
@@ -394,4 +394,73 @@ it('다음 수집에는 예정 시각과 대상만 표시하고 시각이 지나
   await act(() => vi.advanceTimersByTimeAsync(8 * 60_000));
   expect(summary.textContent).toBe(initial);
   expect(get).toHaveBeenCalledTimes(1);
+});
+
+describe('Feed 표에서 바로 관리', () => {
+  const row = makeAdminFeed('geeknews', 'GeekNews', { entryCount: 1200, storedCount: 850, bookmarkCount: 7 });
+  const openMenu = async () => userEvent.click(await screen.findByRole('button', { name: 'GeekNews 관리' }));
+
+  it('행을 열지 않고 두 설정만 각각 바꾸고 대기·저장 현황과 오류를 표시한다', async () => {
+    mockIntegrations();
+    const paused = { ...row, paused: true };
+    vi.spyOn(apiClient, 'getAdminOverview').mockResolvedValueOnce(makeOverview([row]))
+      .mockResolvedValueOnce(makeOverview([paused])).mockResolvedValue(makeOverview([{ ...paused, prefetchContent: true }]));
+    const update = vi.spyOn(apiClient, 'updateAdminFeed').mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined)
+      .mockRejectedValue(new Error('설정 저장 실패'));
+    render(<AdminPanel />);
+    const auto = await screen.findByRole('switch', { name: 'GeekNews 자동 수집' });
+    const content = screen.getByRole('switch', { name: 'GeekNews 원문 자동 저장' });
+    expect(screen.getByText('850 / 1,200')).toBeTruthy();
+    expect(auto.getAttribute('aria-checked')).toBe('true');
+    await userEvent.click(auto);
+    expect(update).toHaveBeenCalledWith('geeknews', { paused: true });
+    expect(auto.getAttribute('aria-checked')).toBe('false');
+    await userEvent.click(content);
+    expect(update).toHaveBeenCalledWith('geeknews', { prefetchContent: true });
+    expect(screen.getByText('켜짐 · 대기')).toBeTruthy();
+    await userEvent.click(content);
+    expect((await screen.findByRole('alert')).textContent).toContain('설정 저장 실패');
+    expect(content.getAttribute('aria-checked')).toBe('true');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('관리 메뉴에서 지금 수집과 상세 설정을 연다', async () => {
+    mockIntegrations();
+    vi.spyOn(apiClient, 'getAdminOverview').mockResolvedValue(makeOverview([row]));
+    const request = vi.spyOn(apiClient, 'requestFeedFetch').mockResolvedValue({ message: '요청됨' });
+    render(<AdminPanel />);
+    await openMenu();
+    await userEvent.click(await screen.findByRole('menuitem', { name: '지금 수집' }));
+    expect(request).toHaveBeenCalledWith('geeknews');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await openMenu();
+    await userEvent.click(await screen.findByRole('menuitem', { name: '상세 설정' }));
+    expect(within(await screen.findByRole('dialog')).getByRole('spinbutton')).toBeTruthy();
+  });
+
+  it('삭제 범위를 확인하고 취소·실패·재시도 후 성공했을 때만 목록에서 제거한다', async () => {
+    mockIntegrations();
+    const get = vi.spyOn(apiClient, 'getAdminOverview').mockResolvedValue(makeOverview([row]));
+    const remove = vi.spyOn(apiClient, 'deleteAdminFeed').mockRejectedValueOnce(new Error('수집 중')).mockResolvedValue(undefined);
+    const deleted = vi.fn();
+    render(<AdminPanel onDeleted={deleted} />);
+    const confirm = async () => {
+      await openMenu();
+      await userEvent.click(await screen.findByRole('menuitem', { name: '완전 삭제' }));
+      return within(await screen.findByRole('dialog'));
+    };
+    const dialog = await confirm();
+    expect(dialog.getByText(/Entry 1,200개.*850개.*Bookmark 7개/)).toBeTruthy();
+    await userEvent.click(dialog.getByRole('button', { name: '취소' }));
+    expect(remove).not.toHaveBeenCalled();
+    const again = await confirm();
+    await userEvent.click(again.getByRole('button', { name: '완전 삭제' }));
+    expect((await again.findByRole('alert')).textContent).toBe('수집 중');
+    expect(deleted).not.toHaveBeenCalled();
+    get.mockResolvedValue(makeOverview([]));
+    await userEvent.click(again.getByRole('button', { name: '완전 삭제' }));
+    expect(remove).toHaveBeenCalledWith({ id: 'geeknews', entryCount: 1200, bookmarkCount: 7 });
+    expect(deleted).toHaveBeenCalledWith('geeknews');
+    expect(screen.queryByRole('button', { name: 'GeekNews 상세 보기' })).toBeNull();
+  });
 });
