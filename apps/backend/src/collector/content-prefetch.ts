@@ -1,10 +1,13 @@
 /** 단일 상주 수집기가 Entry와 원문 저장 상태를 대기열로 사용한다(ADR-0023). */
 import { setTimeout as sleep } from 'node:timers/promises';
+import { SpanStatusCode, type Span } from '@opentelemetry/api';
 import { and, desc, eq, exists, gte, inArray, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm';
 import { database } from '../db/database-client.ts';
 import { collectionError, contentDomainCircuit as circuit, entry, entryContent, feed } from '../db/schema.ts';
 import { feedDefinitions, supportsContentPrefetch } from '../feed-definitions.ts';
 import { fetchOriginalBytes, fetchOriginalPage, ReaderFailure, type OriginalPageFetcher } from '../server/entry/original-page.ts';
+import { traceWork } from '../shared/tracing.ts';
+import { logger } from '../shared/logger.ts';
 import { readOriginal } from '../server/entry/readable-content.ts';
 import { beginProbe, isSiteFailure, computeSiteFailureState, parseRetryAfter } from './content-circuit.ts';
 
@@ -114,6 +117,11 @@ async function fetchCandidate(candidate: Candidate, owners: Map<string, number>,
 const automaticUpdate = { target: entryContent.entryId, setWhere: eq(entryContent.status, 'deferred') };
 
 async function prefetch(candidate: Candidate, owners: Map<string, number>, fetchPage: OriginalPageFetcher, now: () => Date) {
+  return traceWork('entry.prefetch', { attributes: { 'feed.id': candidate.feedId, 'entry.id': candidate.id } },
+    (span) => storeCandidate(candidate, owners, fetchPage, now, span));
+}
+
+async function storeCandidate(candidate: Candidate, owners: Map<string, number>, fetchPage: OriginalPageFetcher, now: () => Date, span: Span) {
   const attemptCount = (candidate.attemptCount ?? 0) + 1;
   const { domain, view, error, limit } = await fetchCandidate(candidate, owners, fetchPage, now);
   if (error) {
@@ -123,6 +131,8 @@ async function prefetch(candidate: Candidate, owners: Map<string, number>, fetch
         .onConflictDoUpdate({ ...automaticUpdate, set: waiting });
       return;
     }
+    span.setStatus({ code: SpanStatusCode.ERROR });
+    logger.error({ feedId: candidate.feedId, entryId: candidate.id, reason: error.reason }, '원문 수집 실패');
     const updatedAt = now();
     await database.transaction(async (transaction) => {
       await transaction.insert(collectionError).values({

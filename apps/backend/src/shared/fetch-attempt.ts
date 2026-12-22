@@ -2,6 +2,7 @@
  * Fetch Attempt 한 번: 시도를 기록하고, Handler를 부르고, 새 Entry를 저장하고, 결과를 Feed에 반영한다.
  * Ranked Feed면 이번에 본 순위표를 Rank Snapshot으로 함께 저장한다(ADR-0009).
  */
+import { SpanStatusCode } from '@opentelemetry/api';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { database } from '../db/database-client.ts';
 import { collectionError, entry, feed, fetchAttempt, rankSnapshot } from '../db/schema.ts';
@@ -9,6 +10,7 @@ import type { FeedDefinition } from '../feed-definitions.ts';
 import type { EntryDraft } from './entry-draft.ts';
 import { planFetchResult, resolveRankLimit, type PlannedRankSnapshotItem } from './fetch-result-plan.ts';
 import { computeNextRunAt } from './next-run-time.ts';
+import { traceWork } from './tracing.ts';
 import { logger } from './logger.ts';
 
 /** `runFetchAttempt`의 결과. 성공은 새로 저장된 Entry 수, 실패는 Fetch Attempt에 기록된 실패, 건너뜀은 시도 자체를 시작하지 않았다는 뜻이다. */
@@ -33,7 +35,22 @@ export type EntryFetcher = (definition: FeedDefinition, rankLimit: number | unde
 export async function runFetchAttempt(
   definition: FeedDefinition,
   fetchEntries: EntryFetcher,
-  { onlyWhenDue = false }: FetchAttemptOptions = {},
+  options: FetchAttemptOptions = {},
+): Promise<FetchAttemptResult> {
+  return traceWork('feed.fetch', { attributes: { 'feed.id': definition.id } }, async (span) => {
+    const result = await executeAttempt(definition, fetchEntries, options);
+    span.setAttribute('fetch.status', result.status);
+    if (result.status === 'failed') span.setStatus({ code: SpanStatusCode.ERROR });
+    if (result.status === 'success') {
+      span.setAttribute('fetch.inserted', result.inserted);
+      logger.info({ feedId: definition.id, inserted: result.inserted }, 'Feed 수집 완료');
+    }
+    return result;
+  });
+}
+
+async function executeAttempt(
+  definition: FeedDefinition, fetchEntries: EntryFetcher, { onlyWhenDue = false }: FetchAttemptOptions,
 ): Promise<FetchAttemptResult> {
   // API의 수동 요청과 같은 Feed 행을 잠근다. 요청 소비와 running 기록 사이에 중복 요청이 들어올 틈을 없앤다.
   const started = await database.transaction(async (transaction) => {
