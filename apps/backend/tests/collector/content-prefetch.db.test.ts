@@ -23,7 +23,7 @@ beforeEach(async () => {
 });
 afterAll(() => connectionPool.end());
 
-it('켜 둔 Feed에서 정확히 3일 전까지의 미수집 Entry만 가져온다', async () => {
+it('켜 둔 Feed에서 3일 경계의 글을 먼저 가져오고 과거 미수집분만 이어서 저장한다', async () => {
   await database.insert(feed).values([
     { id: 'openai-news', intervalMinutes: 60, paused: true, prefetchContent: true },
     { id: 'claude-changelog', intervalMinutes: 60, prefetchContent: false },
@@ -39,7 +39,7 @@ it('켜 둔 Feed에서 정확히 3일 전까지의 미수집 Entry만 가져온�
   const fetchOriginalPage = vi.fn<OriginalPageFetcher>(async (url) => makeArticle(url));
   await runContentPrefetchTurn({ fetchOriginalPage, now });
   await runContentPrefetchTurn({ fetchOriginalPage, now });
-  expect(fetchOriginalPage.mock.calls.map(([url]) => url)).toEqual(['https://f.org/boundary']);
+  expect(fetchOriginalPage.mock.calls.map(([url]) => url)).toEqual(['https://f.org/boundary', 'https://c.org/old']);
   expect(await database.select({ status: entryContent.status, markdown: entryContent.markdown })
     .from(entryContent).where(eq(entryContent.entryId, 6))).toEqual([{ status: 'ready', markdown: '저장할 본문입니다.' }]);
 });
@@ -110,7 +110,7 @@ it('403·502·503이 연속되면 다음 15분 동안 요청하지 않는다', a
 
 it('half_open에서 사이트 장애면 보류, 글 문제면 그 글만 실패, 성공하면 백오프를 초기화한다', async () => {
   await database.insert(circuit).values({ domain: 'example.org', state: 'open', consecutiveFailures: 3, openCount: 1, openedUntil: start });
-  await database.insert(entry).values([1, 2].map((id) => makeDraft(`https://example.org/${id}`)));
+  await database.insert(entry).values([makeDraft('https://example.org/1', 'geeknews', new Date(0)), makeDraft('https://example.org/2')]);
   const readCircuit = async () => (await database.select({ state: circuit.state, failures: circuit.consecutiveFailures,
     count: circuit.openCount, until: circuit.openedUntil, last: circuit.lastError }).from(circuit))[0];
   const probes: string[] = [];
@@ -191,19 +191,21 @@ it('글 하나에 첫 실패 5분, 두 번째 실패 15분을 기다리고 세 �
   expect(await readContent()).toEqual({ status: 'failed', attempts: 3, next: null, reason: 'upstream-status' });
 });
 
-it('3일이 지난 보류 행만 최종 실패로 바꾸고 보존 중인 원문은 그대로 둔다', async () => {
+it('과거 글의 보류 시각까지 기다렸다가 재시도하고 보존 중인 원문은 그대로 둔다', async () => {
   const expired = new Date('2026-12-11T00:59:59Z');
   await database.insert(entry).values([makeDraft('https://a.org/a', 'geeknews', expired), makeDraft('https://a.org/b', 'geeknews', expired)]);
   await database.insert(entryContent).values([
     { entryId: 1, status: 'deferred', attemptCount: 1, nextRetryAt: new Date('2026-12-14T02:00:00Z'), errorReason: 'timeout' },
     { entryId: 2, status: 'ready', markdown: '수동 저장본' },
   ]);
-  const fetchOriginalPage = vi.fn<OriginalPageFetcher>();
+  const fetchOriginalPage = vi.fn<OriginalPageFetcher>(async (url) => makeArticle(url));
   await runContentPrefetchTurn({ now, fetchOriginalPage });
   expect(fetchOriginalPage).not.toHaveBeenCalled();
+  await runContentPrefetchTurn({ now: () => new Date('2026-12-14T02:00:00Z'), fetchOriginalPage });
+  expect(fetchOriginalPage.mock.calls.map(([url]) => url)).toEqual(['https://a.org/a']);
   expect(await database.select({ status: entryContent.status, markdown: entryContent.markdown, next: entryContent.nextRetryAt,
     reason: entryContent.errorReason }).from(entryContent).orderBy(entryContent.entryId)).toEqual([
-      { status: 'failed', markdown: null, next: null, reason: 'timeout' },
+      { status: 'ready', markdown: '저장할 본문입니다.', next: null, reason: null },
       { status: 'ready', markdown: '수동 저장본', next: null, reason: null },
     ]);
 });
@@ -217,4 +219,40 @@ it('최신 글의 호스트가 차단되면 같은 Feed에서 요청 가능한 �
   const fetchOriginalPage = vi.fn<OriginalPageFetcher>(async (url) => makeArticle(url));
   await runContentPrefetchTurn({ now, fetchOriginalPage });
   expect(fetchOriginalPage.mock.calls.map(([url]) => url)).toEqual(['https://another.example/2']);
+});
+
+it('신규, 재시도, 과거 글 순으로 진행하고 중단 후에도 이미 저장한 글은 건너뛴다', async () => {
+  const past = new Date(0);
+  await database.insert(entry).values([
+    makeDraft('https://old.org/1', 'geeknews', past), makeDraft('https://retry.org/2', 'geeknews', past),
+    makeDraft('https://new.org/3'), makeDraft('https://other.org/4', 'geeknews', past),
+  ]);
+  await database.insert(entryContent).values({ entryId: 2, status: 'deferred', attemptCount: 1, nextRetryAt: start });
+  const fetchOriginalPage = vi.fn<OriginalPageFetcher>(async (url) => makeArticle(url));
+  const turn = () => runContentPrefetchTurn({ now, fetchOriginalPage });
+  await turn();
+  await turn();
+  await database.update(feed).set({ prefetchContent: false });
+  await turn();
+  await database.update(feed).set({ prefetchContent: true, paused: true });
+  await turn();
+  expect(fetchOriginalPage.mock.calls.map(([url]) => url)).toEqual(['https://new.org/3', 'https://retry.org/2']);
+  await database.update(feed).set({ paused: false });
+  await turn();
+  await turn();
+  await turn();
+  expect(fetchOriginalPage.mock.calls.slice(2).map(([url]) => url)).toEqual(['https://other.org/4', 'https://old.org/1']);
+});
+
+it('차단된 과거 후보가 100건을 넘어도 다음 페이지를 찾고 과거 글은 한 턴에 한 건만 보낸다', async () => {
+  await database.insert(feed).values({ id: 'openai-news', intervalMinutes: 60, prefetchContent: true });
+  await database.insert(entry).values([
+    makeDraft('https://second.org/1', 'openai-news', new Date(0)),
+    makeDraft('https://first.org/2', 'geeknews', new Date(0)),
+    ...Array.from({ length: 101 }, (_, index) => makeDraft(`https://busy.org/${index}`, 'geeknews', new Date(0))),
+  ]);
+  await database.insert(circuit).values({ domain: 'busy.org', state: 'open', openedUntil: new Date(start.getTime() + 60000) });
+  const fetchOriginalPage = vi.fn<OriginalPageFetcher>(async (url) => makeArticle(url));
+  await runContentPrefetchTurn({ now, fetchOriginalPage });
+  expect(fetchOriginalPage.mock.calls.map(([url]) => url)).toEqual(['https://first.org/2']);
 });

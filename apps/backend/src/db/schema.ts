@@ -6,6 +6,11 @@ import { sql } from 'drizzle-orm';
 import type { ContentDomainCircuitState, EntryContentStatus, BriefingItem, BriefingKind, FeedNavigationItem } from '@trendboda/api-types';
 import { bigint, boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
 
+/** 관리자가 지운 Feed의 자동 재등록을 막는 ID만 보존한다(ADR-0017). */
+export const deletedFeed = pgTable('deleted_feed', {
+  id: text('id').primaryKey(),
+});
+
 /** 개인용 공통 Feed Navigation Order. Group 정의는 코드에 있고 배치만 저장한다(ADR-0016). */
 export const feedNavigationOrder = pgTable('feed_navigation_order', {
   id: integer('id').primaryKey().default(1),
@@ -36,7 +41,7 @@ export const feed = pgTable('feed', {
   readCursorEntryId: bigint('read_cursor_entry_id', { mode: 'number' }),
   /** Ranked Feed가 한 번에 가져올 순위 수. Standard Feed는 비어 있다. 처음 한 번만 코드 값으로 채운다(ADR-0009). */
   rankLimit: integer('rank_limit'),
-  /** 목록 수집과 독립적으로 최근 Entry의 원문을 미리 수집한다(ADR-0023). */
+  /** 목록 수집과 독립적으로 미수집 Entry의 원문을 미리 수집한다(ADR-0023). */
   prefetchContent: boolean('prefetch_content').notNull().default(false),
   /** 자동 수집·재시도를 쉬는 상태. 수동 요청은 허용한다(ADR-0017). */
   paused: boolean('paused').notNull().default(false),

@@ -3,11 +3,11 @@
  * DB 조회·변경은 `admin-queries.ts`가 맡고, 여기서는 입력 검증과 HTTP 응답만 다룬다.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { AdminAttemptPage, AdminOverview, DeepLUsageView, UpdateAdminFeedRequest } from '@trendboda/api-types';
+import type { AdminAttemptPage, AdminOverview, DeleteFeedRequest, DeepLUsageView, UpdateAdminFeedRequest } from '@trendboda/api-types';
 import { findFeedDefinition, supportsContentPrefetch } from '../../feed-definitions.ts';
 import { sendApiError, sendUndeclaredFeed, sendUnregisteredFeed } from '../error-reply.ts';
 import { registerAdminErrorRoutes } from './admin-errors.ts';
-import { listFetchAttempts, loadAdminOverview, requestManualFetch, updateFeedSettings } from './admin-queries.ts';
+import { deleteFeed, listFetchAttempts, loadAdminOverview, requestManualFetch, updateFeedSettings } from './admin-queries.ts';
 import { fetchDeepLUsage } from './deepl-usage.ts';
 
 const feedParamsSchema = { type: 'object', required: ['feedId'], properties: { feedId: { type: 'string' } } } as const;
@@ -53,6 +53,22 @@ export async function registerAdminRoutes(server: FastifyInstance, options: Admi
   registerAdminErrorRoutes(server);
 
   server.get('/api/admin/overview', async (): Promise<AdminOverview> => loadAdminOverview());
+
+  server.delete<{ Params: { feedId: string }; Body: DeleteFeedRequest }>('/api/admin/feeds/:feedId', {
+    schema: { params: feedParamsSchema, body: {
+      type: 'object', additionalProperties: false, required: ['id', 'entryCount', 'bookmarkCount'],
+      properties: { id: { type: 'string' }, entryCount: { type: 'integer', minimum: 0 }, bookmarkCount: { type: 'integer', minimum: 0 } },
+    } },
+  }, async (request, reply) => {
+    const { feedId } = request.params;
+    if (!findFeedDefinition(feedId)) return sendUndeclaredFeed(reply);
+    if (feedId !== request.body.id) return sendApiError(reply, 400, '삭제할 Feed가 일치하지 않습니다.');
+    const result = await deleteFeed(request.body);
+    if (result === 'missing') return sendUnregisteredFeed(reply);
+    if (result === 'running') return sendApiError(reply, 409, '목록 수집이 끝난 뒤 다시 시도하세요.');
+    if (result === 'changed') return sendApiError(reply, 409, 'Entry 또는 Bookmark 수가 바뀌었습니다. 새로고침 후 다시 확인하세요.');
+    return reply.code(204).send();
+  });
 
   server.patch<{ Params: { feedId: string }; Body: UpdateAdminFeedRequest }>('/api/admin/feeds/:feedId', {
     schema: { params: feedParamsSchema, body: updateFeedBodySchema },

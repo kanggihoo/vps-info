@@ -28,7 +28,7 @@ type FeedDefinitionUsing<Name extends HandlerName> = {
   publishedSince?: string;
   /**
    * 수집을 VPS가 주기대로 시도하지 않고 외부(맥)가 `next_run_at`을 바꿔 깨우는 Feed인지 여부(ADR-0014).
-   * true이면 관리자 패널은 주기 편집·일시정지를 제공하지 않고 조회와 수동 수집만 허용한다(ADR-0017).
+   * true이면 관리자 패널은 주기 편집·일시정지를 제공하지 않고 조회·수동 수집·완전 삭제를 허용한다(ADR-0017).
    * 운영 DB의 `interval_minutes`가 525600으로 따로 설정되어 있어야 한다. 선언의 `intervalMinutes`에는 적지 않는다.
    */
   scheduledExternally?: boolean;
