@@ -264,7 +264,7 @@ export type AdminFetchAttempt = {
   errorMessage: string | null;
 };
 
-/** 운영 값과 최근 수집 상태. 외부가 수집을 깨우는 Feed(`scheduledExternally`)는 조회·수동 요청만 지원한다(ADR-0014, ADR-0017). */
+/** 운영 값과 최근 수집 상태. 외부가 수집을 깨우는 Feed(`scheduledExternally`)는 주기 변경과 일시정지를 지원하지 않는다(ADR-0014, ADR-0017). */
 export type AdminFeed = {
   id: string;
   title: string;
@@ -275,6 +275,10 @@ export type AdminFeed = {
   prefetchContent: boolean;
   /** 원티드와 원문 읽기 미지원 Feed는 false다. */
   prefetchContentSupported: boolean;
+  /** 저장 현황과 삭제 전 확인에 쓰는 해당 Feed의 건수. */
+  entryCount: number;
+  storedCount: number;
+  bookmarkCount: number;
   intervalMinutes: number;
   nextRunAt: string;
   paused: boolean;
@@ -283,6 +287,9 @@ export type AdminFeed = {
   lastSuccessAt: string | null;
   latestAttempt: AdminFetchAttempt | null;
 };
+
+/** 삭제 직전에 사용자가 확인한 Feed와 삭제 범위. */
+export type DeleteFeedRequest = Pick<AdminFeed, 'id' | 'entryCount' | 'bookmarkCount'>;
 
 /** 수집기 응답과 현재 실행 상태. stale은 프로세스 종료를 확정하지 않는다. */
 export type CollectorStatus = {

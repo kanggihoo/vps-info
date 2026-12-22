@@ -13,7 +13,7 @@ import { formatAdminDate } from './admin-display.ts';
 const collectorLabels = { unknown: '기록 없음', alive: '응답 중', stale: '응답 지연', stopped: '종료됨' };
 
 /** 관리 화면 진입과 탭 복귀, 사용자 조작 시 상태를 조회한다. */
-export function AdminPanel() {
+export function AdminPanel({ onDeleted }: { onDeleted?: (id: string) => void }) {
   const [overview, setOverview] = useState<AdminOverview>();
   const [error, setError] = useState('');
   const [checkedAt, setCheckedAt] = useState(0);
@@ -35,6 +35,14 @@ export function AdminPanel() {
     return () => { active.current = false; document.removeEventListener('visibilitychange', onVisibility); };
   }, [refresh]);
 
+  // 삭제가 성공하면 뒤이은 조회가 실패해도 이전 행을 다시 조작할 수 없게 한다.
+  const deleted = (id: string) => {
+    setOverview((current) => current && { ...current,
+      feeds: current.feeds.filter((item) => item.id !== id),
+      unreadErrors: current.unreadErrors.filter((issue) => issue.feedId !== id),
+    });
+    onDeleted?.(id);
+  };
   const collector = overview?.collector;
   const running = overview?.feeds.find((item) => item.id === collector?.runningFeedId);
   const checked = checkedAt ? formatAdminDate(new Date(checkedAt).toISOString()) : '';
@@ -72,7 +80,7 @@ export function AdminPanel() {
       {!overview && !error && <Skeleton aria-label="Feed 상태 불러오는 중" className="mt-4 h-32" />}
       {overview && <>
         <ContentCircuits circuits={overview.contentDomainCircuits} />
-        <AdminDashboard overview={overview} checkedAt={checkedAt} refresh={refresh} />
+        <AdminDashboard overview={overview} checkedAt={checkedAt} refresh={refresh} onDeleted={deleted} />
       </>}
     </div>
   </main>;

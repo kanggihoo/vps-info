@@ -11,6 +11,15 @@ function stubFetch(response: Response) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('apiClient', () => {
+  it('완전 삭제에는 확인한 Feed ID와 Entry·Bookmark 수만 보낸다', async () => {
+    const fetchMock = stubFetch(new Response(null, { status: 204 }));
+    const scope = { id: 'a/b', entryCount: 2, bookmarkCount: 1 };
+    await apiClient.deleteAdminFeed(scope);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/admin/feeds/a%2Fb');
+    expect(init).toMatchObject({ method: 'DELETE', body: JSON.stringify(scope) });
+  });
+
   it('Entry 조회는 Feed id를 인코딩하고 after·limit을 붙인다', async () => {
     const fetchMock = stubFetch(Response.json([]));
     await apiClient.listEntriesAfter('a/b', 10, 50);

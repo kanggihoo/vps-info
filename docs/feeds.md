@@ -1,6 +1,6 @@
 # 등록된 Feed
 
-지금 수집하는 Feed 목록을 사람이 읽기 좋게 정리한 문서다. 실제 선언은 [`apps/backend/src/feed-definitions.ts`](../apps/backend/src/feed-definitions.ts)에 있다.
+코드에 등록한 Feed 목록이다. 관리 화면에서 완전 삭제한 Feed는 이 목록에 있어도 다시 수집하지 않는다. 실제 선언은 [`apps/backend/src/feed-definitions.ts`](../apps/backend/src/feed-definitions.ts)에 있다.
 Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이 고친다.
 
 - **종류**: Standard은 새 Entry를 쌓아 시간순으로 읽고, Ranked는 수집할 때마다 순위표(Rank Snapshot)를 남겨 직전 수집과 비교한 순위 변동으로 본다(ADR-0009).
@@ -9,7 +9,7 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - **본문 미리 수집**은 처음 등록할 때 GeekNews, OpenAI News, Claude 변경 로그, claude.dev 블로그, Higgsfield 블로그와
   원문 추출이 확인된 기술 블로그 8곳(토스 테크·라인·카카오페이·AWS 코리아·Cloudflare·Meta Engineering·Vercel·Stripe)에서만 켜 둔다.
   관리 화면에서 설정을 바꾸면 DB 값이 우선한다. 일시정지 중에는 수집하지 않으며 원티드와 원문 읽기 미지원 Feed는 켤 수 없다.
-  수집 대상과 저장본 응답 기준은 [ADR-0023](./adr/0023-prefetch-entry-content.md)을 따른다.
+  최근 글과 재시도를 우선하고 과거 미수집 글은 한 턴에 최대 한 건씩 가져온다. 수집 대상과 저장본 응답 기준은 [ADR-0023](./adr/0023-prefetch-entry-content.md)을 따른다.
 - **새 Entry가 생기는 때**는 수집한 목록에 이전에 없던 항목이 나타난 때다. 같은 항목은 한 Feed 안에서 한 번만 저장된다(ADR-0002).
 - **첫 수집**은 로컬에서 처음 수집했을 때(2026-09-28, Trendshift는 2026-09-29) 저장된 건수다. HN은 그 전부터 수집하던 것이라 비워 둔다.
 - **Feed Group**: 한 정보원의 여러 Feed는 화면 왼쪽에서 한 줄로 묶이고, 가운데 위쪽 탭·드롭다운으로 고른다(ADR-0010).
@@ -35,7 +35,6 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 | Star History 주간 급상승 | 이번 주 GitHub 스타가 가장 많이 늘어난 저장소 20개 | Ranked | HTML 파싱 | 7일 | 20 |
 | HelloGitHub 월간 (전체·Python·JavaScript·Rust) | 최신 월간호에서 언어별로 고른 저장소 40개까지 | Ranked | 공개 API | 1일 | – |
 | HelloGitHub 연간 (전체·Python·JavaScript·Rust) | 올해 소개된 저장소를 HelloGitHub 순서대로 40개까지 | Ranked | 공개 API | 3일 | – |
-| Indie Hackers 주간 인기글 | 지난주 인기 1인 창업·사이드 프로젝트 글 | Standard | Chrome TLS 지문으로 HTML 요청·파싱 | 12시간 | 20 |
 | Claude 변경 로그 | Claude Code·Claude Platform의 새 기능과 지원 중단 (한국어) | Standard | HTML 파싱 | 6시간 | – |
 | claude.dev 블로그 | Anthropic 개발자가 쓰는 Claude 활용·개발 글 | Standard | 공식 RSS | 12시간 | – |
 | Higgsfield 블로그 | Higgsfield 커뮤니티 인기 급상승 AI 영상 제작 블로그 | Standard | HTML 안의 TanStack Router 데이터 | 6시간 | – |
@@ -80,17 +79,6 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - 가져오기: 공개 API `https://dev.to/api/articles?top=7&per_page=<rank_limit>`(처음 60)
 - 새 Entry: 최근 7일 반응 상위 `rank_limit`개에 처음 든 글. 주기마다 순위가 바뀌므로 한 주 동안 조금씩 들어온다.
 - 화면: 순위표. 반응 수(▲)와 직전 대비 증감, 댓글 수를 보여 준다.
-
-**Indie Hackers 주간 인기글** (`indiehackers-top-week`)
-- 출처: [indiehackers.com/top/week-of-…](https://www.indiehackers.com)
-- 가져오기: 지난주 인기글 페이지 `/top/week-of-<지난주 월요일>`의 HTML을 파싱한다. 공식 RSS·API가 없고 비공식 피드도 동작하지 않는다.
-- 새 Entry: 주가 바뀐 뒤 첫 수집 때 지난주 인기글 20개가 한꺼번에 들어온다. 그 주 동안은 0건이다.
-- 참고: 최신글(`/newest`)은 스팸이 많아서 쓰지 않는다.
-- 화면: 좋아요 수(▲)와 댓글 수를 보여 준다.
-
-- 파싱: 현재 `.story`의 제목·작성자·추천수·댓글 수를 읽는다. 이전 `.feed-item` 구조도 지원한다. 현재 주간 목록에는 게시 시각이 없어 `publishedAt`을 비워 두며 수집 시각으로 꾸미지 않는다.
-- 전송: VPS의 일반 Node TLS 지문은 Cloudflare 403을 받아, 공통 HTTP 클라이언트가 이 origin만 `impers@0.1.3`(`impersonate: "chrome"`)로 보낸다. 타임아웃·재시도는 다른 Feed와 같은 정책이다(ADR-0006, #18).
-- 이미지: collector에 CA 인증서를 설치하고 curl-impersonate를 빌드 중 캐시한다. 운영에서 실제 수집 성공 확인 전에는 기존 `paused`를 해제하지 않는다.
 
 ### 제품·오픈소스
 
@@ -335,5 +323,6 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 
 - **TechCrunch** (`techcrunch`, 2026-11-17): 기술 산업 뉴스 Standard을 제외했다.
 - **Product Hunt Standard** (`producthunt`, 2026-11-17): 안 읽음이 과도하게 쌓여 제외했다. 제품 발견은 기존 Product Hunt 주간·월간·연간 Ranked Feed로 이어간다.
+- **Indie Hackers 주간 인기글** (`indiehackers-top-week`, 2026-12-22)은 목록에 요약이 없고 VPS와 Mac 모두 상세 페이지 요청에 403을 받아 제외했다.
 
-두 Feed는 선언에서 제외하므로 배포 후 수집과 Feed 목록 표시가 중단된다. 기존 Entry·Bookmark·읽기 상태는 삭제하지 않는다.
+선언에서 제외한 Feed는 배포 후 수집과 목록 표시가 중단된다. 기존 Entry·Bookmark·읽기 상태는 삭제하지 않는다.

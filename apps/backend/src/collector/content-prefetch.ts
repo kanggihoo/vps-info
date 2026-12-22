@@ -1,6 +1,6 @@
 /** 단일 상주 수집기가 Entry와 원문 저장 상태를 대기열로 사용한다(ADR-0023). */
 import { setTimeout as sleep } from 'node:timers/promises';
-import { and, desc, eq, exists, gte, inArray, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, lt, lte, notInArray, sql, type SQL } from 'drizzle-orm';
 import { database } from '../db/database-client.ts';
 import { collectionError, contentDomainCircuit as circuit, entry, entryContent, feed } from '../db/schema.ts';
 import { feedDefinitions, supportsContentPrefetch } from '../feed-definitions.ts';
@@ -10,23 +10,22 @@ import { beginProbe, isSiteFailure, computeSiteFailureState, parseRetryAfter } f
 
 const supportedFeedIds = feedDefinitions.filter(supportsContentPrefetch).map(({ id }) => id);
 
-async function expireDeferredContent(cutoff: SQL) {
-  await database.update(entryContent).set({ status: 'failed', nextRetryAt: null })
-    .where(and(eq(entryContent.status, 'deferred'), exists(database.select({ id: entry.id }).from(entry)
-      .where(and(eq(entry.id, entryContent.entryId), lt(entry.firstSeenAt, cutoff))))));
-}
+const pageSize = 100;
 
-async function loadCandidates(cutoff: SQL, time: Date) {
-  return database.select({ id: entry.id, feedId: entry.feedId, url: entry.url, firstSeenAt: entry.firstSeenAt,
-    attemptCount: entryContent.attemptCount })
+async function loadCandidates(condition: SQL, selectedFeeds: Set<string>, blocked: Set<string>, before?: { seen: string; id: number }) {
+  return database.select({ id: entry.id, feedId: entry.feedId, url: entry.url,
+    // DB의 마이크로초 정밀도를 유지해야 같은 시각에 들어온 후보를 건너뛰지 않는다.
+    seen: sql<string>`${entry.firstSeenAt}::text`, attemptCount: entryContent.attemptCount })
     .from(entry).innerJoin(feed, eq(feed.id, entry.feedId))
     .leftJoin(entryContent, eq(entryContent.entryId, entry.id))
     .where(and(
       inArray(feed.id, supportedFeedIds), eq(feed.prefetchContent, true), eq(feed.paused, false),
-      gte(entry.firstSeenAt, cutoff),
-      or(isNull(entryContent.entryId), and(eq(entryContent.status, 'deferred'),
-        lt(entryContent.attemptCount, 3), lte(entryContent.nextRetryAt, time))),
-    )).orderBy(desc(entry.firstSeenAt), desc(entry.id));
+      selectedFeeds.size ? notInArray(entry.feedId, [...selectedFeeds]) : undefined,
+      // 앞 페이지에서 이미 대기 중으로 판정한 호스트만 제외한다. 일반적인 URL 외에는 아래의 URL 파서가 판정한다.
+      blocked.size ? notInArray(sql<string>`coalesce(lower(substring(${entry.url} from '^https?://([^/?#:@]+)(?::[0-9]+)?(?:[/?#]|$)')), '')`, [...blocked]) : undefined,
+      before && sql`(${entry.firstSeenAt}, ${entry.id}) < (${before.seen}::timestamptz, ${before.id})`,
+      condition,
+    )).orderBy(desc(entry.firstSeenAt), desc(entry.id)).limit(pageSize);
 }
 
 const circuitColumns = { domain: circuit.domain, state: circuit.state, openedUntil: circuit.openedUntil,
@@ -116,15 +115,18 @@ const automaticUpdate = { target: entryContent.entryId, setWhere: eq(entryConten
 async function prefetch(candidate: Candidate, owners: Map<string, number>, fetchPage: OriginalPageFetcher, now: () => Date) {
   const attemptCount = (candidate.attemptCount ?? 0) + 1;
   const { domain, view, error, limit } = await fetchCandidate(candidate, owners, fetchPage, now);
-  if (error) {
+  // 네트워크 요청 중 Feed가 삭제되면 늦은 응답을 버린다. 저장 중에는 삭제가 기다린다.
+  await database.transaction(async (transaction) => {
+    const [current] = await transaction.select({ id: feed.id }).from(feed).where(eq(feed.id, candidate.feedId)).for('key share');
+    if (!current) return;
     if (error instanceof HostUnavailable) {
       const waiting = { status: 'deferred' as const, nextRetryAt: error.retryAt };
-      await database.insert(entryContent).values({ entryId: candidate.id, ...waiting, fetchedAt: now() })
+      await transaction.insert(entryContent).values({ entryId: candidate.id, ...waiting, fetchedAt: now() })
         .onConflictDoUpdate({ ...automaticUpdate, set: waiting });
       return;
     }
     const updatedAt = now();
-    await database.transaction(async (transaction) => {
+    if (error) {
       await transaction.insert(collectionError).values({
         feedId: candidate.feedId, entryId: candidate.id, domain: domain || null,
         message: error.message, occurredAt: updatedAt,
@@ -138,19 +140,16 @@ async function prefetch(candidate: Candidate, owners: Map<string, number>, fetch
         await transaction.insert(circuit).values({ domain, ...change })
           .onConflictDoUpdate({ target: circuit.domain, set: change });
       }
-      const retry = siteFailure && attemptCount < 3 && updatedAt.getTime() - candidate.firstSeenAt.getTime() <= 3 * 86_400_000;
+      const retry = siteFailure && attemptCount < 3;
       const failure = { status: retry ? 'deferred' as const : 'failed' as const, attemptCount,
         errorReason: error.reason, errorMessage: error.message, fetchedAt: updatedAt,
         nextRetryAt: retry ? new Date(updatedAt.getTime() + (attemptCount === 1 ? 5 : 15) * 60_000) : null };
       await transaction.insert(entryContent).values({ entryId: candidate.id, ...failure })
         .onConflictDoUpdate({ ...automaticUpdate, set: failure });
-    });
-    return;
-  }
-  const { title, markdown, siteName, byline } = view;
-  const updatedAt = now();
-  const reset = makeRecoveredCircuit(updatedAt);
-  await database.transaction(async (transaction) => {
+      return;
+    }
+    const { title, markdown, siteName, byline } = view;
+    const reset = makeRecoveredCircuit(updatedAt);
     const content = { title, markdown, siteName, byline, fetchedAt: updatedAt, status: 'ready' as const,
       attemptCount, errorReason: null, errorMessage: null, nextRetryAt: null };
     await transaction.insert(entryContent).values({ entryId: candidate.id, ...content })
@@ -160,30 +159,50 @@ async function prefetch(candidate: Candidate, owners: Map<string, number>, fetch
   });
 }
 
-/** 최근 3일의 미수집·재시도 대상 중 Feed별로 수집 가능한 최신 글을 한 건씩 최대 세 호스트에서 가져온다. */
+// 과거 글은 남은 자리에 한 턴 한 건만 채운다. 차단된 호스트가 한 페이지를 채워도 다음 후보를 찾는다.
+async function selectCandidates(time: Date) {
+  const cutoff = new Date(time.getTime() - 3 * 86_400_000);
+  const selected = new Map<string, Candidate>();
+  const selectedFeeds = new Set<string>();
+  const blocked = new Set<string>();
+  const queues = [
+    { condition: and(isNull(entryContent.entryId), gte(entry.firstSeenAt, cutoff))!, backfill: false },
+    { condition: and(eq(entryContent.status, 'deferred'), lt(entryContent.attemptCount, 3), lte(entryContent.nextRetryAt, time))!, backfill: false },
+    { condition: and(isNull(entryContent.entryId), lt(entry.firstSeenAt, cutoff))!, backfill: true },
+  ];
+  for (const { condition, backfill } of queues) {
+    let before: { seen: string; id: number } | undefined;
+    while (true) {
+      const rows = await loadCandidates(condition, selectedFeeds, blocked, before);
+      if (!rows.length) break;
+      const candidates = rows.map((row) => ({ ...row, domain: URL.parse(row.url)?.hostname ?? '' }));
+      const domains = [...new Set(candidates.map(({ domain }) => domain))];
+      const limits = await database.select(circuitColumns).from(circuit).where(inArray(circuit.domain, domains));
+      const byDomain = new Map(limits.map((limit) => [limit.domain, limit]));
+      for (const candidate of candidates) {
+        const limit = byDomain.get(candidate.domain);
+        if (!beginProbe(limit, time)) {
+          blocked.add(candidate.domain);
+          continue;
+        }
+        if (selected.has(candidate.domain) || selectedFeeds.has(candidate.feedId)) continue;
+        selected.set(candidate.domain, { ...candidate, limit });
+        selectedFeeds.add(candidate.feedId);
+        if (selected.size === 3 || backfill) return selected;
+      }
+      if (rows.length < pageSize) break;
+      before = rows.at(-1);
+    }
+  }
+  return selected;
+}
+
+/** 최근 미수집 글, 재시도, 과거 미수집 글 순으로 최대 세 호스트에서 가져온다(ADR-0023). */
 export async function runContentPrefetchTurn({ fetchOriginalPage: fetchPage = fetchOriginalPage, now }: {
   fetchOriginalPage?: OriginalPageFetcher;
   now: () => Date;
 }) {
-  const time = now();
-  const cutoff = sql`${time.toISOString()}::timestamptz - interval '3 days'`;
-  await expireDeferredContent(cutoff);
-  const rows = await loadCandidates(cutoff, time);
-  if (!rows.length) return;
-  const candidates = rows.map((row) => ({ ...row, domain: URL.parse(row.url)?.hostname ?? '' }));
-  const domains = [...new Set(candidates.map(({ domain }) => domain))];
-  const limits = await database.select(circuitColumns).from(circuit).where(inArray(circuit.domain, domains));
-  const byDomain = new Map(limits.map((limit) => [limit.domain, limit]));
-  const selected = new Map<string, Candidate>();
-  const selectedFeeds = new Set<string>();
-  for (const candidate of candidates) {
-    const limit = byDomain.get(candidate.domain);
-    const state = beginProbe(limit, time);
-    if (!state || selected.has(candidate.domain) || selectedFeeds.has(candidate.feedId)) continue;
-    selectedFeeds.add(candidate.feedId);
-    selected.set(candidate.domain, { ...candidate, limit });
-    if (selected.size === 3) break;
-  }
+  const selected = await selectCandidates(now());
   // 한 요청의 예외로 나머지 요청이 다음 턴과 겹치지 않게 모두 기다린다.
   const owners = new Map([...selected.values()].map(({ domain, id }) => [domain, id]));
   const results = await Promise.allSettled([...selected.values()].map((candidate) => prefetch(candidate, owners, fetchPage, now)));

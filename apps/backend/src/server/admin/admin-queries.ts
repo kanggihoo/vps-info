@@ -1,9 +1,9 @@
 /** 관리자 API가 쓰는 DB 조회·변경. 라우트(`admin-routes.ts`)는 입력 검증과 HTTP 응답만 맡는다(ADR-0017). */
-import { and, desc, eq, gt, isNull, lt, ne, or, sql } from 'drizzle-orm';
-import type { AdminAttemptPage, AdminFetchAttempt, AdminOverview, UpdateAdminFeedRequest } from '@trendboda/api-types';
+import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import type { AdminAttemptPage, AdminFetchAttempt, AdminOverview, DeleteFeedRequest, UpdateAdminFeedRequest } from '@trendboda/api-types';
 import { computeNextRunAt } from '../../shared/next-run-time.ts';
 import { database } from '../../db/database-client.ts';
-import { collectionError, collectorHeartbeat, contentDomainCircuit as circuit, feed, fetchAttempt } from '../../db/schema.ts';
+import { collectionError, collectorHeartbeat, contentDomainCircuit as circuit, deletedFeed, entry, entryContent, feed, fetchAttempt, rankSnapshot } from '../../db/schema.ts';
 import { feedDefinitions, feedKind, supportsContentPrefetch } from '../../feed-definitions.ts';
 import { loadUnreadErrors } from './admin-errors.ts';
 import { describeCollectorStatus } from './collector-status.ts';
@@ -21,6 +21,12 @@ function toAttempt(row: typeof fetchAttempt.$inferSelect): AdminFetchAttempt {
 export async function loadAdminOverview(): Promise<AdminOverview> {
   const rows = await database.select({ id: feed.id, intervalMinutes: feed.intervalMinutes, nextRunAt: feed.nextRunAt,
     prefetchContent: feed.prefetchContent, paused: feed.paused, manualRequestedAt: feed.manualRequestedAt, consecutiveFailures: feed.consecutiveFailures }).from(feed);
+  const totals = await database.select({
+    id: entry.feedId, entryCount: sql<number>`count(*)::int`,
+    storedCount: sql<number>`count(*) filter (where ${entryContent.status} = 'ready')::int`,
+    bookmarkCount: sql<number>`count(${entry.bookmarkedAt})::int`,
+  }).from(entry).leftJoin(entryContent, eq(entry.id, entryContent.entryId)).groupBy(entry.feedId);
+  const counts = new Map(totals.map(({ id, ...values }) => [id, values]));
   const latest = await database.selectDistinctOn([fetchAttempt.feedId], attemptColumns).from(fetchAttempt)
     .orderBy(fetchAttempt.feedId, desc(fetchAttempt.id));
   const successes = await database.select({ feedId: fetchAttempt.feedId, lastSuccessAt: sql<Date | string | null>`max(${fetchAttempt.finishedAt})` })
@@ -45,6 +51,7 @@ export async function loadAdminOverview(): Promise<AdminOverview> {
     feeds: feedDefinitions.flatMap((definition) => {
       const row = rowsById.get(definition.id);
       return row ? [{ ...row, title: definition.title, rss: definition.handler === 'rss', kind: feedKind(definition), scheduledExternally: definition.scheduledExternally === true,
+        ...(counts.get(row.id) ?? { entryCount: 0, storedCount: 0, bookmarkCount: 0 }),
         prefetchContentSupported: supportsContentPrefetch(definition),
         nextRunAt: row.nextRunAt.toISOString(), manualRequestedAt: row.manualRequestedAt?.toISOString() ?? null,
         latestAttempt: latestById.get(row.id) ?? null, lastSuccessAt: successesById.get(row.id) ?? null }] : [];
@@ -109,4 +116,32 @@ export async function listFetchAttempts(feedId: string, { before, status, limit 
     .orderBy(desc(fetchAttempt.id)).limit(limit + 1);
   const page = rows.slice(0, limit);
   return { attempts: page.map(toAttempt), nextBefore: rows.length > limit ? page.at(-1)!.id : null };
+}
+
+/** 수집 시작과 삭제를 직렬화하고 Feed에 속한 데이터만 한 트랜잭션에서 제거한다(ADR-0017). */
+export async function deleteFeed({ id, entryCount, bookmarkCount }: DeleteFeedRequest) {
+  return database.transaction(async (transaction) => {
+    // insertMissingFeeds와 같은 순서로 잠근다. 등록과 삭제가 서로를 추월하지 않는다.
+    await transaction.execute(sql`lock table ${deletedFeed} in share row exclusive mode`);
+    const [current] = await transaction.select({ id: feed.id }).from(feed).where(eq(feed.id, id)).for('update');
+    if (!current) return 'missing';
+    const [running] = await transaction.select({ id: fetchAttempt.id }).from(fetchAttempt)
+      .where(and(eq(fetchAttempt.feedId, id), eq(fetchAttempt.status, 'running'))).limit(1);
+    if (running) return 'running';
+    // 확인한 Bookmark 수와 실제 삭제 사이에도 다른 탭의 변경을 허용하지 않는다.
+    const locked = transaction.select({ bookmarkedAt: entry.bookmarkedAt }).from(entry)
+      .where(eq(entry.feedId, id)).for('update').as('locked');
+    const [scope] = await transaction.select({ entries: sql<number>`count(*)::int`, bookmarks: sql<number>`count(${locked.bookmarkedAt})::int` })
+      .from(locked);
+    if (scope.entries !== entryCount || scope.bookmarks !== bookmarkCount) return 'changed';
+
+    await transaction.insert(deletedFeed).values({ id });
+    const attempts = transaction.select({ id: fetchAttempt.id }).from(fetchAttempt).where(eq(fetchAttempt.feedId, id));
+    await transaction.delete(rankSnapshot).where(inArray(rankSnapshot.fetchAttemptId, attempts));
+    // rank_view, entry_content, entry_translation, collection_error는 FK로 함께 삭제된다.
+    await transaction.delete(fetchAttempt).where(eq(fetchAttempt.feedId, id));
+    await transaction.delete(entry).where(eq(entry.feedId, id));
+    await transaction.delete(feed).where(eq(feed.id, id));
+    return 'deleted';
+  });
 }

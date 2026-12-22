@@ -6,6 +6,7 @@ import type {
   AdminAttemptPage,
   AdminErrorPage,
   AdminOverview,
+  DeleteFeedRequest,
   DeepLUsageView,
   UpdateAdminFeedRequest,
   ApiErrorBody,
@@ -71,6 +72,10 @@ export const apiClient = {
   /** Feed 주기·일시정지를 변경한다. */
   updateAdminFeed: (feedId: string, changes: UpdateAdminFeedRequest) => requestApi<void>(`/admin/feeds/${encodeURIComponent(feedId)}`, {
     method: 'PATCH', body: JSON.stringify(changes),
+  }),
+  /** 확인한 Feed와 건수를 함께 전송해 오래된 화면에서의 삭제를 막는다. */
+  deleteAdminFeed: (scope: DeleteFeedRequest) => requestApi<void>(`/admin/feeds/${encodeURIComponent(scope.id)}`, {
+    method: 'DELETE', body: JSON.stringify(scope),
   }),
   /** 수집은 collector에 맡긴다. */
   requestFeedFetch: (feedId: string) => requestApi<{ message: string }>(`/admin/feeds/${encodeURIComponent(feedId)}/fetch`, { method: 'POST' }),
