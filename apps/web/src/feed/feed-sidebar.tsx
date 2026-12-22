@@ -105,7 +105,8 @@ export function FeedSidebar({ sections, views, activeTab, bookmarkCounts, feedLi
           feedList && !feedList.open ? 'hidden' : 'flex flex-col',
         )}
       >
-        <div className="library-feeds min-h-0 flex-1 overflow-y-auto">
+        {/* 목록 끝의 sr-only 상태 메시지가 페이지 높이를 늘리지 않도록 이 스크롤 영역을 위치 기준으로 둔다. */}
+        <div className="library-feeds relative min-h-0 flex-1 overflow-y-auto">
           {feedList && <LibrarySearch screen={screen} onSearch={() => feedList.setOpen(false)} />}
           <h2 className="section-caption">{activeTab === 'bookmarks' ? '북마크' : VIEW_TITLES[activeTab] + ' Feed'}</h2>
           {activeTab === 'bookmarks' ? (
