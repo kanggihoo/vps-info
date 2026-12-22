@@ -262,3 +262,17 @@ describe('Feed 완전 삭제', () => {
     expect((await remove('wanted-backend')).statusCode).toBe(204);
   });
 });
+
+it('동시에 재수집을 요청해도 해당 Feed의 추출 실패만 한 번 예약한다', async () => {
+  await patch('geeknews', { prefetchContent: true });
+  const entries = await database.insert(entry).values(['geeknews', 'openai-news'].map((feedId) => ({
+    feedId, dedupKey: 'one', title: '글', url: 'https://example.org/post', raw: {},
+  }))).returning();
+  await database.insert(entryContent).values(entries.map(({ id }) => ({ entryId: id, status: 'failed' as const, errorReason: 'empty' })));
+  const request = () => server.inject({ method: 'POST', url: '/api/admin/feeds/geeknews/retry-extraction' });
+  const responses = await Promise.all([request(), request()]);
+  expect(responses.map((result) => result.statusCode)).toEqual([202, 202]);
+  expect(responses.map((result) => result.json<{ queued: number }>().queued).sort((left, right) => left - right)).toEqual([0, 1]);
+  const rows = await database.select().from(entryContent).orderBy(entryContent.entryId);
+  expect(rows).toMatchObject([{ status: 'deferred', nextRetryAt: expect.any(Date) }, { status: 'failed' }]);
+});

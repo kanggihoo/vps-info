@@ -11,7 +11,7 @@ const feed: AdminFeed = {
   title: 'Hacker News Best',
   kind: 'ranked',
   scheduledExternally: false, rss: false,
-  prefetchContent: false, prefetchContentSupported: true, entryCount: 0, storedCount: 0, bookmarkCount: 0,
+  prefetchContent: false, prefetchContentSupported: true, entryCount: 0, storedCount: 0, extractionFailureCount: 0, bookmarkCount: 0,
   intervalMinutes: 60,
   nextRunAt: '2026-11-18T03:00:00.000Z',
   paused: false,

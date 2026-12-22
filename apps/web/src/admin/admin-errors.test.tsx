@@ -142,3 +142,40 @@ it('오류 조회 재시도 후 이전 페이지를 붙이고 닫을 때 읽음 
   await act(() => vi.advanceTimersByTimeAsync(700));
   expect(read).not.toHaveBeenCalled();
 });
+
+it('과거 원문의 제목과 주소를 표시하고 접근할 수 없는 이유를 구별한다', async () => {
+  const items = ([404, 410, 451] as const).map((status) => ({
+    ...makeError(status), entryId: status, attemptId: null,
+    original: { past: true, title: '제목 ' + status, url: status === 451 ? 'file:///etc/passwd' : 'https://example.org/' + status, unavailableStatus: status },
+  }));
+  vi.spyOn(apiClient, 'listAdminErrors').mockResolvedValue({ errors: items, nextBefore: null });
+  render(<AdminErrors feedId="geeknews" onRead={async () => {}} />);
+  expect(await screen.findByText('제목 404')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'https://example.org/410' }).getAttribute('href')).toBe('https://example.org/410');
+  expect(screen.getAllByRole('link')).toHaveLength(2);
+  expect(screen.getAllByText('과거 글 · 원문 접근 불가')).toHaveLength(3);
+  expect(screen.getByText(/찾을 수 없습니다 \(404\)/)).toBeTruthy();
+  expect(screen.getByText(/제공되지 않습니다 \(410\)/)).toBeTruthy();
+  expect(screen.getByText(/법적 사유.*451/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '본문 다시 수집' })).toBeNull();
+});
+
+it('추출 실패 재수집은 활성화된 Feed에서만 요청하고 실제 예약 건수를 알린다', async () => {
+  const refresh = vi.fn(async () => {});
+  vi.spyOn(apiClient, 'listAdminErrors').mockResolvedValue({ errors: [makeError(1)], nextBefore: null });
+  const retry = vi.spyOn(apiClient, 'retryContentExtraction').mockRejectedValueOnce(new Error('예약 실패'))
+    .mockResolvedValueOnce({ queued: 4 }).mockResolvedValueOnce({ queued: 0 });
+  const props = { feedId: 'geeknews', onRead: refresh, extractionFailures: 5 };
+  const { rerender } = render(<AdminErrors {...props} />);
+  expect(await screen.findByText(/자동 저장을 켜면/)).toBeTruthy();
+  expect(screen.queryByText('본문 다시 수집')).toBeNull();
+  rerender(<AdminErrors {...props} enabled />);
+  fireEvent.click(screen.getByText('본문 다시 수집'));
+  expect(await screen.findByText('예약 실패')).toBeTruthy();
+  fireEvent.click(screen.getByText('본문 다시 수집'));
+  expect(await screen.findByText(/원문 4건을 다시 수집/)).toBeTruthy();
+  expect(retry).toHaveBeenCalledWith('geeknews');
+  expect(refresh).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByText('본문 다시 수집'));
+  expect(await screen.findByText('다시 수집할 원문이 없습니다.')).toBeTruthy();
+});

@@ -79,6 +79,9 @@ export const apiClient = {
   }),
   /** 수집은 collector에 맡긴다. */
   requestFeedFetch: (feedId: string) => requestApi<{ message: string }>(`/admin/feeds/${encodeURIComponent(feedId)}/fetch`, { method: 'POST' }),
+  /** 해당 Feed에서 추출에 실패한 원문만 collector에 다시 예약한다. */
+  retryContentExtraction: (feedId: string) => requestApi<{ queued: number }>(
+    `/admin/feeds/${encodeURIComponent(feedId)}/retry-extraction`, { method: 'POST' }),
   /** 실패한 수집과 원문 저장 오류를 최신순으로 조회한다. */
   listAdminErrors: (feedId: string, before?: number) => requestApi<AdminErrorPage>(
     `/admin/feeds/${encodeURIComponent(feedId)}/errors${before ? '?before=' + before : ''}`),

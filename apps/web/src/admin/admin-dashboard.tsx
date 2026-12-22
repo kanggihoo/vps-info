@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { FeedMark } from '@/library/feed-mark';
 import { cn } from 'cn';
-import { delayed, describeAdminFeed, formatAdminDate, formatInterval, isAutomatic, nextRunLabel, upcoming } from './admin-display.ts';
+import { delayed, describeAdminFeed, describeIssue, formatAdminDate, formatInterval, isAutomatic, nextRunLabel, upcoming } from './admin-display.ts';
 import { FeedActions } from './feed-actions.tsx';
 import { FeedDrawer, type FeedSelection } from './feed-drawer.tsx';
 
@@ -136,7 +136,8 @@ export function AdminDashboard({ overview, checkedAt, refresh, onDeleted }: {
           return feed && <p key={issue.id}>
             <time>{formatAdminDate(issue.occurredAt)}</time>
             <Button variant="ghost" size="sm" onClick={() => select(feed, 'errors')}>{feed.title}</Button>
-            <span>{issue.entryId ? '원문 저장 실패' : '수집 실패'} {issue.count > 1 && `${issue.count}건 중 최근 오류`} · {issue.message}</span>
+            <span>{issue.original?.past ? '과거 글' : issue.entryId ? '원문 저장 실패' : '수집 실패'}
+              {issue.count > 1 && ` ${issue.count}건${issue.original?.unavailableStatus ? '' : ' 중 최근 오류'}`} · {describeIssue(issue)}</span>
           </p>;
         })}</div>
       </div>}
