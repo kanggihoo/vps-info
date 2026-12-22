@@ -4,6 +4,8 @@
  * LLM 인증 정보를 DB 자격 증명과 한 컨테이너에 두지 않으려고 `llm` 컨테이너에서 부른다(ADR-0018).
  * 첫 질문의 Entry 제목·주소·요약은 화면이 보낸 값이 아니라 DB에서 채운다. 원문 본문만 화면이 읽어 둔 것을 받는다.
  */
+import { context, propagation } from '@opentelemetry/api';
+import { traceHttp } from '../shared/tracing.ts';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { ApiErrorBody, EntryConversationTurnRequest, EntryConversationTurnView, LlmModelsView, LlmTurnRequest } from '@trendboda/api-types';
@@ -22,13 +24,18 @@ export type LlmRequester = (path: '/models' | '/turns', init?: { body: LlmTurnRe
 /** `LLM_URL`(예: `http://llm:8100`)로 요청 함수를 만든다. 없으면 대화를 끈다. */
 export function makeLlmRequester(baseUrl: string | undefined): LlmRequester | undefined {
   if (!baseUrl) return undefined;
-  return (path, init) =>
-    fetch(`${baseUrl}${path}`, {
-      method: init ? 'POST' : 'GET',
-      headers: init ? { 'content-type': 'application/json' } : undefined,
-      body: init ? JSON.stringify(init.body) : undefined,
-      signal: init?.signal ?? AbortSignal.timeout(30_000),
+  return (path, init) => {
+    const method = init ? 'POST' : 'GET';
+    return traceHttp(new URL(baseUrl), method, () => {
+      const headers: Record<string, string> = init ? { 'content-type': 'application/json' } : {};
+      propagation.inject(context.active(), headers);
+      return fetch(`${baseUrl}${path}`, {
+        method, headers, redirect: 'error',
+        body: init ? JSON.stringify(init.body) : undefined,
+        signal: init?.signal ?? AbortSignal.timeout(30_000),
+      });
     });
+  };
 }
 
 export type ConversationRouteOptions = { requestLlm: LlmRequester | undefined };

@@ -1,6 +1,7 @@
 import { Writable } from 'node:stream';
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
+import { RequestTracing } from './request-tracing.ts';
 import { PINO_LOGGER_OPTIONS } from '../shared/logger.ts';
 
 describe('PINO_LOGGER_OPTIONS', () => {
@@ -12,10 +13,12 @@ describe('PINO_LOGGER_OPTIONS', () => {
         callback();
       },
     });
+    const logController = new RequestTracing();
     const server = Fastify({
       logger: { ...PINO_LOGGER_OPTIONS, stream },
-      disableRequestLogging: (request) => request.url === '/api/health',
+      logController,
     });
+    logController.register(server);
     server.get('/api/health', async () => ({ status: 'ok' }));
     server.get('/ping', async (request) => {
       request.log.info({ headers: request.headers }, 'ping');

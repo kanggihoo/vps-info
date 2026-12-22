@@ -5,6 +5,7 @@
  * undici `request`에 브라우저와 비슷한 헤더를 붙이면 통과한다(2026-09-29 확인). 그래서 따로 둔다.
  * 원문 주소는 누구나 올린 HN 링크일 수 있어서, 내부망 주소로는 연결하지 않는다.
  */
+import { traceHttp } from '../../shared/tracing.ts';
 import { lookup as lookupDns } from 'node:dns';
 import { BlockList, isIP, type LookupFunction } from 'node:net';
 import type { Readable } from 'node:stream';
@@ -148,11 +149,11 @@ async function fetchOriginalResponse(url: string, beforeRedirect?: BeforeRedirec
     if (redirectCount > 0) await beforeRedirect?.(currentUrl);
     try {
       assertFetchableUrl(currentUrl);
-      const response = await request(currentUrl, {
+      const response = await traceHttp(currentUrl, 'GET', () => request(currentUrl, {
         dispatcher: (isWantedUrl(currentUrl) && wantedProxyAgent) || dispatcher,
         headers: BROWSER_HEADERS,
         signal,
-      });
+      }));
       const location = response.headers.location;
       if (response.statusCode >= 300 && response.statusCode < 400 && typeof location === 'string') {
         discardBody(response.body);

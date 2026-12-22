@@ -3,6 +3,7 @@
  *
  * 쓰는 기능이 `/v2/translate` 하나라 공식 SDK 대신 HTTP 요청 하나로 부른다.
  */
+import { traceHttp } from '../../shared/tracing.ts';
 import type { TranslationFailureReason } from '@trendboda/api-types';
 
 /** DeepL 한 요청에 담을 수 있는 텍스트 수. */
@@ -45,12 +46,12 @@ export function createDeepLTranslator(apiKey: string): TextTranslator {
     if (texts.length > MAX_TEXTS_PER_REQUEST) throw new TranslationFailure('translation-failed', `한 번에 ${MAX_TEXTS_PER_REQUEST}개까지 번역합니다`);
     let response: Response;
     try {
-      response = await fetch(`${baseUrl}/v2/translate`, {
+      response = await traceHttp(new URL(baseUrl), 'POST', () => fetch(`${baseUrl}/v2/translate`, {
         method: 'POST',
         headers: { authorization: `DeepL-Auth-Key ${apiKey}`, 'content-type': 'application/json' },
         body: JSON.stringify({ text: texts, target_lang: 'KO' }),
         signal: AbortSignal.timeout(TIMEOUT_MILLISECONDS),
-      });
+      }));
     } catch (error) {
       throw new TranslationFailure('translation-failed', `DeepL에 연결하지 못했습니다: ${String(error)}`);
     }
