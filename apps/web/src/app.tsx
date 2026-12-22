@@ -15,6 +15,7 @@ import { PreviewOutlet } from '@/entry/entry-preview';
 import { EntryPanel, EntryPanelPlaceholder } from '@/entry/entry-panel';
 import type { EntrySelection } from '@/entry/entry-selection';
 import { buildSidebarSections, hasNewRank, pickRowFeed, rowFeeds, saveLastFeedId, sumUnread, type SidebarRow } from '@/feed/feed-group';
+import { firstReadingRow } from '@/feed/reading-folders';
 import { FeedSidebar } from '@/feed/feed-sidebar';
 import { type FeedView, feedViewOf, feedViewOfId, rowFeedView, VIEW_TABS, type ViewTab } from '@/feed/feed-view';
 import type { ViewSummary } from '@/feed/feed-view-switcher';
@@ -105,7 +106,8 @@ export function App() {
     return rows;
   }, [sidebarSections]);
   // 처음 열었을 때 해시가 없으면 읽을거리의 첫 줄을 보여 준다. 읽을거리가 없으면 다른 Feed View의 첫 줄이다.
-  const firstRow = navigation.order ? (rowsByView.reading[0] ?? sidebarSections[0]?.rows[0]) : undefined;
+  const firstReading = firstReadingRow(rowsByView.reading);
+  const firstRow = navigation.order ? (firstReading ?? sidebarSections[0]?.rows[0]) : undefined;
   const effectiveScreen: Screen = screen.kind === 'none' && firstRow ? { kind: 'feed', feedId: pickRowFeed(firstRow).id } : screen;
   const selectedFeed = effectiveScreen.kind === 'feed' ? feeds.find((feed) => feed.id === effectiveScreen.feedId) : undefined;
   const selectedEntryId = effectiveScreen.kind === 'none' || effectiveScreen.kind === 'admin' ? undefined : effectiveScreen.entryId;
@@ -123,8 +125,7 @@ export function App() {
 
   const defaultHref = (tab: ViewTab): string | undefined => {
     if (tab === 'rankings' || tab === 'bookmarks' || tab === 'jobs') return makeScreenHash({ kind: tab });
-    const row = rowsByView[tab][0];
-    return row && makeScreenHash({ kind: 'feed', feedId: pickRowFeed(row).id });
+    return firstReading && makeScreenHash({ kind: 'feed', feedId: pickRowFeed(firstReading).id });
   };
   const hrefOf = (tab: ViewTab) => {
     const remembered = memory.screens[tab];

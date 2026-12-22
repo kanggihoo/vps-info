@@ -28,8 +28,7 @@ type FolderProps = {
   children: (rows: SidebarRow[]) => ReactNode;
 };
 
-/** 같은 구역 안에서 기존 Feed 순서를 유지한다. 새로 추가한 Feed도 소식에서 바로 찾을 수 있다. */
-export function ReadingFolders({ rows, selectedFeedId, children }: FolderProps) {
+function groupRows(rows: SidebarRow[]) {
   const groups = new Map<string, SidebarRow[]>();
   for (const row of rows) {
     const id = folderByFeed.get(rowFeeds(row)[0].id) ?? 'news';
@@ -37,6 +36,21 @@ export function ReadingFolders({ rows, selectedFeedId, children }: FolderProps) 
     items.push(row);
     groups.set(id, items);
   }
+  return groups;
+}
+
+/** 저장된 전체 순서와 구역을 나눈 표시 순서가 다를 때도 첫 화면과 사이드바가 같은 Feed를 가리킨다. */
+export function firstReadingRow(rows: SidebarRow[]): SidebarRow | undefined {
+  const groups = groupRows(rows);
+  for (const folder of folders) {
+    const first = groups.get(folder.id)?.[0];
+    if (first) return first;
+  }
+}
+
+/** 같은 구역 안에서 기존 Feed 순서를 유지한다. 새로 추가한 Feed도 소식에서 바로 찾을 수 있다. */
+export function ReadingFolders({ rows, selectedFeedId, children }: FolderProps) {
+  const groups = groupRows(rows);
   return <div className="reading-folders">
     {folders.map((folder) => {
       const items = groups.get(folder.id);
