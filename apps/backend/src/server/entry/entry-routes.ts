@@ -115,7 +115,7 @@ export async function registerEntryRoutes(server: FastifyInstance, options: Entr
         }
         // 받지 못하면 `ReaderFailure`가 전역 오류 처리기(`route-error-handler.ts`)에서 502가 된다.
         const view = await readOriginal(source.url, options.fetchOriginalPage);
-        await saveReaderView(entryId, view);
+        if (!await saveReaderView(entryId, view)) return sendEntryNotFound(reply);
         return view;
       },
     );
@@ -136,7 +136,7 @@ export async function registerEntryRoutes(server: FastifyInstance, options: Entr
       // DeepL이 실패하면 `TranslationFailure`가 전역 오류 처리기(`route-error-handler.ts`)에서 502가 된다.
       const translated = await options.translateTexts(source.summary ? [source.title, source.summary] : [source.title]);
       const [translatedTitle, translatedSummary = null] = translated;
-      await saveTranslation(entryId, { translatedTitle, translatedSummary });
+      if (!await saveTranslation(entryId, { translatedTitle, translatedSummary })) return sendEntryNotFound(reply);
       return { translatedTitle, translatedSummary };
     });
   }, { prefix: '/entries' });
