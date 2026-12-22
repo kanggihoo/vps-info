@@ -43,7 +43,7 @@ docker compose -f compose.yml -f compose.local.yml up --build
 ## 배포
 
 `main`에 push하면 GitHub Actions(`.github/workflows/ci.yml`)가 `check:task` → 이미지 빌드(`ghcr.io/kanggihoo/vps-info:<sha>-<서비스>`) → VPS 배포 순으로 진행합니다(ADR-0020).
-배포는 SSH로 VPS의 `~/app/vps-info/scripts/deploy.sh <sha>`를 실행합니다. 이 스크립트가 checkout을 그 커밋으로 맞추고 `.env`를 복호화한 뒤 `docker compose pull`과 `up --wait`를 합니다.
+배포 job은 [Tailscale과 OpenSSH](docs/adr/0020-build-images-in-actions-and-deploy-over-ssh.md#배포-경로-설정과-검증)를 통해 VPS의 `~/app/vps-info/scripts/deploy.sh <sha>`를 실행합니다. 이 스크립트가 checkout을 그 커밋으로 맞추고 `.env`를 복호화한 뒤 `docker compose pull`과 `up --wait`를 합니다.
 nginx(`info.kkh-hub.tech`, Basic Auth)와 공용 PostgreSQL은 `vps-infra`가 소유합니다.
 운영 접속 정보는 `secrets/env.prod.sops.env`에 SOPS로 암호화해 둡니다(`sops edit secrets/env.prod.sops.env`).
 
