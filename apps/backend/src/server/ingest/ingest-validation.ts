@@ -7,6 +7,7 @@ import type {
   BriefingKind,
   BriefingLink,
   BriefingPayload,
+  EntryContentPayload,
   FeedEntriesPayload,
   IngestEntryDraftInput,
   IngestRequest,
@@ -216,6 +217,36 @@ function parseFeedEntriesPayload(value: unknown): ValidationResult<FeedEntriesPa
   return { ok: true, value: { feedId: feedId.value, entries } };
 }
 
+function parseEntryContent(value: unknown): ValidationResult<EntryContentPayload> {
+  if (!isPlainObject(value)) return { ok: false, message: 'payload는 객체여야 합니다.' };
+  const { entryId } = value;
+  if (typeof entryId !== 'number' || !Number.isSafeInteger(entryId) || entryId <= 0) {
+    return { ok: false, message: 'entryId는 양의 정수여야 합니다.' };
+  }
+  const feedId = readNonEmptyString(value.feedId, 'feedId', 200);
+  if (!feedId.ok) return feedId;
+  const url = readHttpUrl(value.url, 'url');
+  if (!url.ok) return url;
+  const markdown = readNonEmptyString(value.markdown, 'markdown');
+  if (!markdown.ok) return markdown;
+  const metadata: Pick<EntryContentPayload, 'title' | 'siteName' | 'byline'> = { title: null, siteName: null, byline: null };
+  for (const key of ['title', 'siteName', 'byline'] as const) {
+    if (value[key] == null) continue;
+    const field = readNonEmptyString(value[key], key, 2000);
+    if (!field.ok) return field;
+    metadata[key] = field.value;
+  }
+  const payload = { entryId, feedId: feedId.value, url: url.value, markdown: markdown.value, ...metadata };
+  if (Object.values(payload).some((field) => typeof field === 'string' && field.includes('\0'))) {
+    return { ok: false, message: '본문 또는 메타데이터에 NUL이 포함되어 있습니다.' };
+  }
+  if (/^(?:just a moment\.{3}|attention required! \| cloudflare|verify you are human|access denied$)/im.test(metadata.title ?? '') ||
+    /^(?:just a moment\.{3}|enable javascript and cookies to continue|verify you are human|access denied$)/i.test(markdown.value)) {
+    return { ok: false, message: '원문 대신 차단 안내를 받았습니다.' };
+  }
+  return { ok: true, value: payload };
+}
+
 const BRIEFING_KINDS: ReadonlySet<string> = new Set<BriefingKind>(['briefing.daily', 'briefing.last30days']);
 
 /** `kind` 쿼리 파라미터가 유효한 브리핑 종류인지 판별한다. */
@@ -254,6 +285,12 @@ export function parseIngestRequest(body: unknown): ValidationResult<IngestReques
         payload: payload.value,
       },
     };
+  }
+
+  if (body.kind === 'entry.content') {
+    const payload = parseEntryContent(body.payload);
+    if (!payload.ok) return payload;
+    return { ok: true, value: { schemaVersion: 1, idempotencyKey: idempotencyKey.value, source, kind: body.kind, payload: payload.value } };
   }
 
   if (body.kind === 'feed.entries') {

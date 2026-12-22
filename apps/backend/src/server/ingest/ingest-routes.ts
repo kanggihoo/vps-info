@@ -1,6 +1,6 @@
 /**
  * 외부 워커(`minipc`, `mac` 등)용 ingest 및 브리핑 조회 API.
- * `POST /api/ingest`는 `tbi_` Bearer 토큰으로 인증하고, `kind`별로 브리핑 스냅샷 또는 `planFetchResult` 기반 Feed 적재를 수행한다.
+ * `POST /api/ingest`는 `tbi_` Bearer 토큰으로 인증하고, `kind`별로 브리핑 스냅샷, 기존 Entry의 본문 저장 또는 Feed 적재를 수행한다.
  * 저장은 `ingest-store.ts`의 `IngestStore`가 맡고, 여기서는 인증·입력 검증과 HTTP 응답만 다룬다.
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
@@ -24,7 +24,7 @@ export type IngestRouteOptions = {
 };
 
 type FeedEntriesEnvelope = Extract<IngestRequest, { kind: 'feed.entries' }>;
-type BriefingEnvelope = Exclude<IngestRequest, { kind: 'feed.entries' }>;
+type BriefingEnvelope = Extract<IngestRequest, { kind: BriefingKind }>;
 
 function toEntryDraft(input: IngestEntryDraftInput): EntryDraft {
   return {
@@ -117,6 +117,12 @@ export async function registerIngestRoutes(server: FastifyInstance, options: Ing
 
     const envelope = parsed.value;
     if (envelope.kind === 'feed.entries') return replyToFeedEntriesIngest(store, envelope, reply);
+    if (envelope.kind === 'entry.content') {
+      const status = await store.saveEntryContent(envelope.payload);
+      if (status === 'mismatch') return sendApiError(reply, 409, '본문을 저장할 Entry와 Feed 또는 URL이 일치하지 않습니다.');
+      const response: IngestResponse = { status, kind: envelope.kind, idempotencyKey: envelope.idempotencyKey };
+      return reply.code(status === 'accepted' ? 201 : 200).send(response);
+    }
     return replyToBriefingIngest(store, envelope, reply);
   });
 
