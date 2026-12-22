@@ -396,3 +396,52 @@ it('차단된 호스트가 한 페이지를 채워도 남은 같은 호스트를
     selects.mockRestore();
   }
 });
+
+it('추출 실패만 다시 예약하고 복구 후에도 오류 기록과 읽음 상태를 보존한다', async () => {
+  const url = '/api/admin/feeds/geeknews/retry-extraction';
+  const retry = () => server.inject({ method: 'POST', url });
+  await database.insert(entryContent).values([
+    { entryId: 4, status: 'failed', errorReason: 'empty', attemptCount: 3 },
+    { entryId: 3, status: 'failed', errorReason: 'encoding', attemptCount: 1 },
+    { entryId: 2, status: 'failed', errorReason: 'upstream-status', errorMessage: '원문이 404로 응답했습니다' },
+    { entryId: 1, status: 'ready', markdown: '기존 원문' },
+  ]);
+  await database.insert(collectionError).values({ feedId: 'geeknews', entryId: 4, message: '본문 없음' });
+  const count = async () => (await readOverview()).feeds.find((item) => item.id === 'geeknews')?.extractionFailureCount;
+  expect(await count()).toBe(2);
+  expect((await server.inject({ method: 'POST', url, headers: { 'sec-fetch-site': 'cross-site' } })).statusCode).toBe(403);
+  await database.update(feed).set({ paused: true });
+  expect((await retry()).statusCode).toBe(409);
+  await database.update(feed).set({ paused: false, prefetchContent: false });
+  expect((await retry()).statusCode).toBe(409);
+  await database.update(feed).set({ prefetchContent: true });
+  expect((await retry()).json()).toEqual({ queued: 2 });
+  expect((await retry()).json()).toEqual({ queued: 0 });
+  expect(await count()).toBe(0);
+  const time = Date.now() + 1000;
+  for (const offset of [0, 6000]) {
+    await runContentPrefetchTurn({ now: () => new Date(time + offset), fetchOriginalPage: async (address) => makeArticle(address) });
+  }
+  expect(await database.select().from(entryContent).orderBy(entryContent.entryId)).toMatchObject([
+    { status: 'ready', markdown: '기존 원문' }, { status: 'failed', errorReason: 'upstream-status' },
+    { status: 'ready', attemptCount: 1, errorReason: null }, { status: 'ready', attemptCount: 1, errorReason: null },
+  ]);
+  expect(await database.select().from(collectionError)).toMatchObject([{ message: '본문 없음', readAt: null }]);
+  expect((await database.select().from(entry)).every((row) => !row.readerFetchedAt && !row.openedAt)).toBe(true);
+});
+
+it('오류 발생 시점의 과거 글을 HTTP 상태별로 집계하고 이전 기록에도 글 제목과 URL을 제공한다', async () => {
+  await database.update(entry).set({ firstSeenAt: new Date(0) }).where(lt(entry.id, 4));
+  await database.insert(collectionError).values([404, 404, 451, 410, 404].map((code, index) => ({
+    entryId: [1, 2, 3, 3, 4][index], feedId: 'geeknews', message: '원문이 ' + code + '로 응답했습니다',
+  })));
+  expect((await readOverview()).unreadErrors).toMatchObject([
+    { count: 1, original: { past: false, unavailableStatus: 404 } },
+    { count: 1, original: { past: true, unavailableStatus: 410 } },
+    { count: 1, original: { past: true, unavailableStatus: 451 } },
+    { count: 2, id: 2, original: { past: true, unavailableStatus: 404 } },
+  ]);
+  const page = (await server.inject('/api/admin/feeds/geeknews/errors')).json<AdminErrorPage>();
+  expect(page.errors).toHaveLength(5);
+  expect(page.errors.at(-1)?.original).toEqual({ title: '글', url: 'https://example.org/1', past: true, unavailableStatus: 404 });
+});

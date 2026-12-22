@@ -7,7 +7,7 @@ import type { AdminAttemptPage, AdminOverview, DeleteFeedRequest, DeepLUsageView
 import { findFeedDefinition, supportsContentPrefetch } from '../../feed-definitions.ts';
 import { sendApiError, sendUndeclaredFeed, sendUnregisteredFeed } from '../error-reply.ts';
 import { registerAdminErrorRoutes } from './admin-errors.ts';
-import { deleteFeed, listFetchAttempts, loadAdminOverview, requestManualFetch, updateFeedSettings } from './admin-queries.ts';
+import { deleteFeed, listFetchAttempts, loadAdminOverview, requestManualFetch, retryContentExtraction, updateFeedSettings } from './admin-queries.ts';
 import { fetchDeepLUsage } from './deepl-usage.ts';
 
 const feedParamsSchema = { type: 'object', required: ['feedId'], properties: { feedId: { type: 'string' } } } as const;
@@ -81,6 +81,18 @@ export async function registerAdminRoutes(server: FastifyInstance, options: Admi
     if (definition.scheduledExternally) return sendApiError(reply, 409, '원티드는 맥에서 수집을 요청하므로 주기·일시정지를 변경하지 않습니다.');
     const updated = await updateFeedSettings(definition.id, request.body);
     return updated ? reply.code(204).send() : sendUnregisteredFeed(reply);
+  });
+
+  server.post<{ Params: { feedId: string } }>('/api/admin/feeds/:feedId/retry-extraction', {
+    schema: { params: feedParamsSchema },
+  }, async (request, reply) => {
+    const definition = findFeedDefinition(request.params.feedId);
+    if (!definition) return sendUndeclaredFeed(reply);
+    if (!supportsContentPrefetch(definition)) return sendApiError(reply, 409, '원문 자동 저장을 지원하지 않는 Feed입니다.');
+    const result = await retryContentExtraction(definition.id);
+    if (result === 'missing') return sendUnregisteredFeed(reply);
+    if (result === 'disabled') return sendApiError(reply, 409, '자동 수집과 원문 자동 저장을 먼저 켜세요.');
+    return reply.code(202).send({ queued: result });
   });
 
   server.post<{ Params: { feedId: string } }>('/api/admin/feeds/:feedId/fetch', { schema: { params: feedParamsSchema } }, async (request, reply) => {

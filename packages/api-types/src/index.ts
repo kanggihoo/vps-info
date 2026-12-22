@@ -155,9 +155,10 @@ export type ReaderView = {
  * - `too-large`: 5MB를 넘었다
  * - `not-html`: HTML이 아니다(PDF 등)
  * - `unreachable`: 연결하지 못했다(주소 오류, 내부망 주소 등)
+ * - `encoding`: HTTP 압축을 해제할 수 없다
  * - `empty`: 받았지만 뽑은 본문이 비었다
  */
-export type ReaderFailureReason = 'upstream-status' | 'timeout' | 'too-large' | 'not-html' | 'unreachable' | 'empty';
+export type ReaderFailureReason = 'upstream-status' | 'timeout' | 'too-large' | 'not-html' | 'unreachable' | 'encoding' | 'empty';
 
 /** `POST /api/entries/:entryId/translation`의 성공 응답. */
 export type TranslationView = {
@@ -278,6 +279,8 @@ export type AdminFeed = {
   /** 저장 현황과 삭제 전 확인에 쓰는 해당 Feed의 건수. */
   entryCount: number;
   storedCount: number;
+  /** 현재 본문 추출 또는 압축 해제 실패로 다시 예약할 수 있는 원문 수. */
+  extractionFailureCount: number;
   bookmarkCount: number;
   intervalMinutes: number;
   nextRunAt: string;
@@ -311,6 +314,8 @@ export type AdminContentDomainCircuit = {
 
 /** 수집 시도 또는 원문 저장에서 발생한 오류 한 건. */
 export type AdminCollectionError = {
+  /** 원문 저장 오류일 때만 제공한다. */
+  original?: { title: string; url: string; past: boolean; unavailableStatus: 404 | 410 | 451 | null };
   id: number;
   feedId: string;
   attemptId: number | null;
