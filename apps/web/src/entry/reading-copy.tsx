@@ -5,7 +5,7 @@ import type { EntryView } from '@trendboda/api-types';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { apiClient } from '@/api-client';
-import { isContest, dueLabel } from '@/jobs/job-dates';
+import { describeDaconPeriod, isContest, dueLabel } from '@/jobs/job-dates';
 import { getTodayInKorea } from './job-deadline.ts';
 import { FeedMark } from '@/library/feed-mark';
 
@@ -30,9 +30,9 @@ const dateFormat = new Intl.DateTimeFormat('ko-KR', {
   year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Seoul',
 });
 
-/** 발행일이 없는 글만 첫 수집일로 표시한다. */
+/** DACON은 대회 기간을, 그 외에는 발행일 또는 첫 수집일을 표시한다. */
 export function readingDate(entry: EntryView) {
-  return dateFormat.format(new Date(entry.publishedAt ?? entry.firstSeenAt));
+  return describeDaconPeriod(entry) ?? dateFormat.format(new Date(entry.publishedAt ?? entry.firstSeenAt));
 }
 
 function minutesFor(markdown: string) {

@@ -38,6 +38,27 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('모집 Entry 날짜', () => {
+  it.each([
+    [{ startDate: '2026-05-04', deadline: '2026-06-01' }, '2026.05.04 ~ 2026.06.01'],
+    [{ startDate: '2026-05-04' }, '2026.05.04 시작'],
+    [{ startDate: '2026-02-30', deadline: '2026-06-01' }, '2026.06.01 종료'],
+    [null, '대회 기간 미정'],
+  ] as const)('DACON은 첫 수집일 대신 대회 일정 %j을 표시한다', (extra, expected) => {
+    const feedId = 'dacon-competitions';
+    renderRow({ entry: { ...entry, feedId, extra }, presentation: getFeedPresentation(feedId) });
+    expect(screen.getByText(expected)).toBeTruthy();
+    expect(screen.queryByText('2026년 11월 18일')).toBeNull();
+  });
+
+  it('다른 공모전은 시작일이 있어도 기존 날짜 표시를 유지한다', () => {
+    const feedId = 'wevity-contests';
+    const extra = { startDate: '2026-05-04', deadline: '2026-06-01' };
+    renderRow({ entry: { ...entry, feedId, extra }, presentation: getFeedPresentation(feedId) });
+    expect(screen.getByText('2026년 11월 18일')).toBeTruthy();
+  });
+});
+
 describe('EntryRow Bookmark', () => {
   it('Bookmark를 누르면 저장하고 눌린 상태로 바꾼다', async () => {
     const setBookmarked = vi.spyOn(apiClient, 'setBookmarked').mockResolvedValue(undefined);

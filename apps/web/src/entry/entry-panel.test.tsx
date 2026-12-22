@@ -72,6 +72,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it('DACON 상세에는 접수 시작과 마감 대신 대회 기간을 한 줄로 표시한다', () => {
+  const competition = { ...entry, feedId: 'dacon-competitions', extra: { startDate: '2026-05-04', deadline: '2026-06-01' } };
+  renderPanel({ withSelection: true, selection: { entry: competition } });
+  expect(screen.getByText('대회 기간')).toBeTruthy();
+  expect(screen.getByText('2026.05.04 ~ 2026.06.01')).toBeTruthy();
+  expect(screen.queryByText('접수 시작')).toBeNull();
+});
+
 describe('서재에 저장된 글', () => {
   it('저장본은 원문 재요청 없이 표시하고 외부 이미지와 HTML은 자동 로드하지 않는다', async () => {
     const original = vi.spyOn(apiClient, 'readOriginal');

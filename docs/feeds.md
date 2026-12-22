@@ -315,7 +315,7 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
   마감 지난 대회를 거르면 진행 중인 대회가 없는 기간에 0건이 되어 수집 실패로 기록되므로 거르지 않는다. 이후에는 새로 열린 대회만 들어온다.
 - 필드: 대회 번호(`cpt_id`)가 `externalId`, 주최(`sponsor`)가 `author`(지금은 모두 비어 있다), 키워드(`keyword`, `|` 구분)가 `extra.tags`다.
   기간(`period_start`·`period_end`, 한국 시각 문자열)의 날짜를 `extra.startDate`·`extra.deadline`에, 총상금(`prize`, 만 원 단위)을 `extra.prize`에 넣는다. 상금이 0이면 비운다(화면 문구는 "본선 진출", "데이스쿨 프로 구독권" 등).
-  등록 시각이 없어 `publishedAt`은 비운다(정렬은 First Seen).
+  등록 시각이 없어 `publishedAt`은 비운다. 목록과 상세에는 대회 기간(`2026.05.04 ~ 2026.06.01`)을 표시하고 정렬은 First Seen을 유지한다.
 - 참고: `dacon.io/robots.txt`는 마이페이지 등 일부만 막는다. `app.dacon.io/robots.txt`는 없다(404). 이용약관은 확인하지 않았다.
   대회 페이지도 WAF 챌린지를 받을 수 있어 읽기 버튼을 비활성으로 둔다.
 

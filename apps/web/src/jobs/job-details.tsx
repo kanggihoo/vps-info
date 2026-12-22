@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { EntryTags } from '@/entry/entry-meta';
 import { getTodayInKorea } from '@/entry/job-deadline';
 import { readString } from '@/lib/read-entry-value';
-import { isContest, jobDeadline } from './job-dates.ts';
+import { describeDaconPeriod, isContest, jobDeadline } from './job-dates.ts';
 import { savePlan, usePlans } from './plans.ts';
 
 /** 읽기 도구로 원문을 가져와 마감이 보완되면 이 칸에도 반영된다. */
@@ -15,12 +15,15 @@ export function JobDetails({ entry }: { entry: EntryView }) {
   const plan = usePlans().get(entry.id);
   const [failed, setFailed] = useState(false);
   const deadline = jobDeadline(entry);
+  const period = describeDaconPeriod(entry);
   const contest = isContest(entry);
   const today = getTodayInKorea();
   const facts = [
     [contest ? '주최' : '기업', entry.author],
-    ['접수 시작', readString(entry.extra, 'startDate')],
-    ['마감', deadline ? new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Seoul' }).format(new Date(deadline)) : (entry.extra?.alwaysOpen === true ? '상시' : '마감일 미정')],
+    ...(period ? [['대회 기간', period]] : [
+      ['접수 시작', readString(entry.extra, 'startDate')],
+      ['마감', deadline ? new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Seoul' }).format(new Date(deadline)) : (entry.extra?.alwaysOpen === true ? '상시' : '마감일 미정')],
+    ]),
     ['근무지', readString(entry.extra, 'location')],
     ['경력', readString(entry.extra, 'career')],
     ['상금', readString(entry.extra, 'prize')],
