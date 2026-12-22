@@ -2,6 +2,7 @@
 /** 테마별 풍경과 로고, 빗소리의 실제 사용자 조작을 확인한다. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { feedDefinitions } from '@trendboda/backend/feed-definitions';
 import { FeedMark, Landscape } from './feed-mark.tsx';
 import { RainButton } from './rain-button.tsx';
 import { ReadingFormat } from './reading-format.tsx';
@@ -11,6 +12,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   document.documentElement.removeAttribute('style');
+});
+
+it('등록한 Feed는 모두 로컬 로고로 표시한다', () => {
+  const { container } = render(<>{feedDefinitions.map(({ id, title }) => <FeedMark key={id} id={id} title={title} />)}</>);
+  const icons = container.querySelectorAll('img');
+  expect(icons).toHaveLength(feedDefinitions.length);
+  for (const icon of icons) expect(icon.getAttribute('src')).toMatch(/^\/library\/logos\/[^/]+$/);
 });
 
 it('로고가 없거나 깨져도 이니셜이 남고, 같은 Feed의 그림은 유지된다', () => {
