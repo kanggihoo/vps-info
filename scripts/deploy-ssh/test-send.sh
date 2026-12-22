@@ -22,20 +22,29 @@ while (( $# > 2 )); do
   esac
   shift
 done
-[[ $1 == kkh@100.64.0.1 && $2 == "$GITHUB_SHA$expected_suffix" ]]
+[[ $1 == kkh@100.64.0.1 && $2 == "$GITHUB_SHA$EXPECTED_SUFFIX" ]]
 [[ $(cat "$key") == test-only && $(cat "$hosts") == '[100.64.0.1]:2222 ssh-ed25519 fixture' ]]
 echo "$key" > "$GITHUB_OUTPUT.keypath"
-printf '%s\n' "$diagnostic" > "$log"
-exit "$status"
+printf '%s\n' "$MOCK_SSH_LOG" > "$log"
+exit "$MOCK_SSH_STATUS"
 SSH
 chmod +x "$work/ssh"
 
 check() {
   local actual=0
   : > "$GITHUB_OUTPUT"
-  diagnostic=$1 status=$2 expected_suffix=${5:-} ./send.sh > "$work/result" 2>&1 || actual=$?
-  [[ "$actual" == "$3" && $(cat "$GITHUB_OUTPUT") == "$4" ]]
-  [[ ! -f $(cat "$GITHUB_OUTPUT.keypath") ]]
+  : > "$GITHUB_OUTPUT.keypath"
+  MOCK_SSH_LOG=$1 MOCK_SSH_STATUS=$2 EXPECTED_SUFFIX=${5:-} ./send.sh > "$work/result" 2>&1 || actual=$?
+  if [[ "$actual" != "$3" || $(cat "$GITHUB_OUTPUT") != "$4" ]]; then
+    echo "예상한 종료 코드 $3, 실제 $actual, 예상한 출력 '$4'" >&2
+    cat "$work/result" >&2
+    return 1
+  fi
+  if [[ "$VPS_HOST" == 100.64.0.1 ]]; then
+    [[ -s "$GITHUB_OUTPUT.keypath" && ! -f $(cat "$GITHUB_OUTPUT.keypath") ]]
+  else
+    [[ ! -s "$GITHUB_OUTPUT.keypath" ]]
+  fi
 }
 check '' 0 0 ''
 MODE=erd check '' 0 0 '' ' erd'
