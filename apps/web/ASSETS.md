@@ -23,6 +23,9 @@
 | 위비티 | [wevity.ico](public/library/logos/wevity.ico) | [www.wevity.com](https://www.wevity.com/favicon.ico) |
 | 링커리어 | [linkareer.png](public/library/logos/linkareer.png) | [linkareer.com](https://linkareer.com/images/ic-launcher-192.png) |
 | DACON | [dacon.png](public/library/logos/dacon.png) | [dacon.io](https://dacon.io/favicon.ico) |
+| Dev Event | [devevent.ico](public/library/logos/devevent.ico) | [devevent.app](https://devevent.app/favicon.ico) |
+| AI Factory | [aifactory.ico](public/library/logos/aifactory.ico) | [aifactory.space](https://aifactory.space/favicon.ico) |
+| 요즘것들 | [allforyoung.png](public/library/logos/allforyoung.png) | [www.allforyoung.com](https://www.allforyoung.com/favicon/favicon-32x32.png) |
 | Indie Hackers | [indie-hackers.png](public/library/logos/indie-hackers.png) | [www.indiehackers.com](https://www.indiehackers.com/favicon.ico) |
 | 토스 테크 | [toss.png](public/library/logos/toss.png) | [static.toss.im](https://static.toss.im/tds/favicon/favicon-48x48.png) |
 | 우아한형제들 기술블로그 | [woowahan.ico](public/library/logos/woowahan.ico) | [techblog.woowahan.com](https://techblog.woowahan.com/wp-content/uploads/2020/08/favicon.ico) |

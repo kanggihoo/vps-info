@@ -1,4 +1,4 @@
-/** 모집 달력의 날짜 연산. 시간대에 무관하게 한국 달력상의 날짜로 계산한다. */
+/** 모집 목록과 상세, 달력의 날짜 표시와 계산. 한국 달력상의 날짜를 쓴다. */
 import type { EntryView } from '@trendboda/api-types';
 import { readString } from '@/lib/read-entry-value';
 
@@ -7,10 +7,38 @@ export function isContest(entry: EntryView) {
   return entry.feedId.endsWith('-contests') || entry.feedId === 'dacon-competitions';
 }
 
+function validateDay(day: string | undefined): string {
+  return day && /^\d{4}-\d\d-\d\d$/.test(day) && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().startsWith(day) ? day : '';
+}
+
 /** 실제 날짜만 달력에 올린다. 상시와 미확정은 날짜 없는 목록으로 보낸다. */
 export function jobDeadline(entry: EntryView): string {
-  const day = readString(entry.extra, 'deadline');
-  return day && /^\d{4}-\d\d-\d\d$/.test(day) && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().startsWith(day) ? day : '';
+  return validateDay(readString(entry.extra, 'deadline'));
+}
+
+function describePeriod(first: string | undefined, last: string | undefined) {
+  const start = validateDay(first).replaceAll('-', '.');
+  const end = validateDay(last).replaceAll('-', '.');
+  if (start && end) return `${start} ~ ${end}`;
+  if (start) return `${start} 시작`;
+  if (end) return `${end} 종료`;
+  return undefined;
+}
+
+/** 실제 행사 일정은 참가 신청 마감과 따로 표시한다. DACON은 대회 일정만 제공한다. */
+export function describeEventPeriod(entry: EntryView) {
+  if (entry.feedId === 'dacon-competitions') {
+    return describePeriod(readString(entry.extra, 'startDate'), readString(entry.extra, 'deadline')) ?? '대회 기간 미정';
+  }
+  return describePeriod(readString(entry.extra, 'eventStartDate'), readString(entry.extra, 'eventEndDate'));
+}
+
+/** 등록일이 없는 대회 목록에 첫 수집일이 표시되지 않도록 한다. */
+export function describeContestDate(entry: EntryView) {
+  if (entry.feedId === 'dacon-competitions') return describeEventPeriod(entry);
+  if (entry.feedId !== 'aifactory-contests' && entry.feedId !== 'allforyoung-contests') return undefined;
+  const period = describePeriod(readString(entry.extra, 'startDate'), readString(entry.extra, 'deadline'));
+  return period ? '접수 ' + period : '접수 기간 미정';
 }
 
 /** 월 이동과 일요일부터 시작하는 달력 격자를 함께 계산한다. */

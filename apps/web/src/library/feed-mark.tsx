@@ -10,6 +10,7 @@ const files: Record<string, string> = {
   starhistory: 'star-history.png', wanted: 'wanted.png', jumpit: 'jumpit.ico',
   saramin: 'saramin.ico', wevity: 'wevity.ico', linkareer: 'linkareer.png',
   dacon: 'dacon.png', indiehackers: 'indie-hackers.png',
+  devevent: 'devevent.ico', aifactory: 'aifactory.ico', allforyoung: 'allforyoung.png',
   'toss-tech': 'toss.png',
   'woowahan-tech': 'woowahan.ico',
   'naver-d2': 'naver-d2.png',
