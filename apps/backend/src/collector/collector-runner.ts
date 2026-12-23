@@ -2,7 +2,7 @@
 import type { EventEmitter } from 'node:events';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { feedDefinitions, findFeedDefinition } from '../feed-definitions.ts';
-import type { OriginalPageFetcher } from '../server/entry/original-page.ts';
+import type { OriginalPageFetcher } from '@trendboda/reader/original-page';
 import { startCollectorHeartbeat } from './collector-heartbeat.ts';
 import { runContentPrefetchTurn } from './content-prefetch.ts';
 import { insertMissingFeeds, runDueFeeds, runFeedOnce } from './feed-scheduler.ts';

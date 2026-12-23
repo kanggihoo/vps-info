@@ -2,7 +2,7 @@ import { Writable } from 'node:stream';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { TranslationFailure } from './entry/deepl-translator.ts';
-import { ReaderFailure } from './entry/original-page.ts';
+import { ReaderFailure } from '@trendboda/reader/original-page';
 import { handleRouteError } from './route-error-handler.ts';
 
 type LogLine = { level: number; msg: string; params?: unknown; reason?: string };

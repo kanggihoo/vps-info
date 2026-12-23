@@ -3,8 +3,9 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { connectionPool, database } from '../../../src/db/database-client.ts';
-import { briefing, entry, feed, fetchAttempt } from '../../../src/db/schema.ts';
+import { briefing, collectionError, contentDomainCircuit, entry, entryContent, feed, fetchAttempt } from '../../../src/db/schema.ts';
 import { resetDatabase } from '../../../src/test-support/reset-database.ts';
+import { runContentPrefetchTurn } from '../../../src/collector/content-prefetch.ts';
 import { buildServer } from '../../../src/server/build-server.ts';
 
 const TEST_TOKEN = 'tbi_test_token_aaaaaaaaaaaaaaaa';
@@ -128,4 +129,43 @@ describe('POST /api/ingest & GET /api/briefings (DB)', () => {
     expect(entryCount).toBe(1);
     expect(attemptCount).toBe(2);
   });
+});
+
+const url = 'https://example.org/one';
+const feedId = 'geeknews';
+const createEntry = async () => {
+  const [row] = await database.insert(entry).values({ feedId, url, raw: {}, dedupKey: 'one', title: '제목' }).returning();
+  return row.id;
+};
+
+function upload(entryId: number) {
+  return server.inject({ method: 'POST', url: '/api/ingest', headers: { authorization: 'Bearer ' + TEST_TOKEN },
+    payload: { schemaVersion: 1, idempotencyKey: 'entry.content:' + entryId, kind: 'entry.content',
+      source: { workerId: 'mac', generatedAt: new Date().toISOString() }, payload: { entryId, feedId, url, markdown: 'Mac 본문' } } });
+}
+
+it.each([200, 503])('로컬 저장 직후 도착한 자동 수집 응답 %i가 먼저 저장된 본문을 바꾸지 않는다', async (status) => {
+  const id = await createEntry();
+  await database.update(feed).set({ prefetchContent: true });
+  await runContentPrefetchTurn({ now: () => new Date(), fetchOriginalPage: async () => {
+    expect((await upload(id)).statusCode).toBe(201);
+    return { finalUrl: url, contentType: 'text/html', html: '<html><body><p>자동 본문</p></body></html>', status };
+  } });
+  expect(await database.select().from(entryContent)).toMatchObject([{ status: 'ready', markdown: 'Mac 본문' }]);
+  expect(await database.select().from(entry)).toMatchObject([{ openedAt: null, readerFetchedAt: null }]);
+  expect(await database.select().from(feed)).toMatchObject([{ readCursorEntryId: null }]);
+  expect(await database.$count(collectionError)).toBe(status === 503 ? 1 : 0);
+  expect(await database.select().from(contentDomainCircuit)).toMatchObject([{ consecutiveFailures: status === 503 ? 1 : 0 }]);
+});
+
+it('로컬 본문을 동시에 전송해도 한 건만 적재하고 Feed 삭제 후에는 거부한다', async () => {
+  const id = await createEntry();
+  const responses = await Promise.all([upload(id), upload(id)]);
+  expect(responses.map((response) => response.statusCode).sort((left, right) => left - right)).toEqual([200, 201]);
+  const remove = server.inject({ method: 'DELETE', url: '/api/admin/feeds/geeknews', payload: { id: feedId, entryCount: 1, bookmarkCount: 0 } });
+  const [deleted, concurrent] = await Promise.all([remove, upload(id)]);
+  expect(deleted.statusCode).toBe(204);
+  expect([200, 409]).toContain(concurrent.statusCode);
+  expect((await upload(id)).statusCode).toBe(409);
+  expect(await database.$count(entryContent)).toBe(0);
 });

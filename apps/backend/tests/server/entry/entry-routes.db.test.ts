@@ -10,7 +10,7 @@ import { findFeedDefinition } from '../../../src/feed-definitions.ts';
 import { resetDatabase } from '../../../src/test-support/reset-database.ts';
 import { buildServer } from '../../../src/server/build-server.ts';
 import { TranslationFailure, type TextTranslator } from '../../../src/server/entry/deepl-translator.ts';
-import { fetchOriginalPage, type OriginalPage, type OriginalPageFetcher, ReaderFailure } from '../../../src/server/entry/original-page.ts';
+import { fetchOriginalPage, type OriginalPage, type OriginalPageFetcher, ReaderFailure } from '@trendboda/reader/original-page';
 
 // 라우트는 코드의 Feed 선언을 기준으로 동작하므로, 실제로 선언된 Feed id를 쓴다(geeknews: Standard, hn-best: Ranked).
 

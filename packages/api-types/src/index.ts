@@ -133,6 +133,12 @@ export type EntryRangePage = {
   nextAfterId: number | null;
 };
 
+/** 로컬 작업자에게 전달할 미저장 원문 한 건. */
+export type MissingEntry = Pick<EntryView, 'id' | 'feedId' | 'url' | 'summary'>;
+
+/** 미저장 원문은 최신 id부터 읽고 이전 페이지의 마지막 id를 afterId로 보낸다. */
+export type MissingPage = { contentStatus: 'missing'; entries: MissingEntry[]; nextAfterId: number | null };
+
 /** `GET /api/entries/:entryId/reader`의 성공 응답. 저장본 또는 새로 추출한 원문 본문이다(ADR-0023). */
 export type ReaderView = {
   /** 원문 페이지의 제목. 페이지에서 찾지 못하면 `null`. */
@@ -354,7 +360,7 @@ export type DeepLUsageView = {
 export type BriefingKind = 'briefing.daily' | 'briefing.last30days';
 
 /** `POST /api/ingest`가 지원하는 전체 payload 종류. */
-export type IngestKind = BriefingKind | 'feed.entries';
+export type IngestKind = BriefingKind | 'feed.entries' | 'entry.content';
 
 /** 외부 워커의 출처 메타데이터. */
 export type IngestSource = {
@@ -407,8 +413,22 @@ export type FeedEntriesPayload = {
   entries: IngestEntryDraftInput[];
 };
 
+/** 이미 수집한 Entry의 원문이다. 저장할 때 Feed와 원문 URL도 대조한다. */
+export type EntryContentPayload = Pick<ReaderView, 'markdown' | 'title' | 'siteName' | 'byline'> & {
+  entryId: number;
+  feedId: string;
+  url: string;
+};
+
 /** `POST /api/ingest` 공통 Envelope. 바깥 스키마는 고정하고 안쪽 `payload`만 `kind`로 분기한다. */
 export type IngestRequest =
+  | {
+      schemaVersion: 1;
+      idempotencyKey: string;
+      source: IngestSource;
+      kind: 'entry.content';
+      payload: EntryContentPayload;
+    }
   | {
       schemaVersion: 1;
       idempotencyKey: string;

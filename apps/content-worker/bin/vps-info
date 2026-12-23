@@ -1,0 +1,13 @@
+#!/usr/bin/env node
+/** 글로벌 링크의 실제 위치에서 workspace를 찾는다. */
+import { run } from '../src/cli.ts';
+
+try {
+  const { output, code } = await run(process.argv.slice(2));
+  console.log(output);
+  process.exitCode = code;
+} catch (error) {
+  const message = error instanceof Error ? error.message : '';
+  console.error(/^[가-힣]|^INGEST_|^--|^vps-info /.test(message) ? message : '실행할 수 없습니다. vps-info --help와 설정을 확인하세요.');
+  process.exitCode = 2;
+}

@@ -12,7 +12,7 @@ import { promisify } from 'node:util';
 import { brotliDecompress, gunzip, inflate } from 'node:zlib';
 import { Agent, request } from 'undici';
 import type { ReaderFailureReason } from '@trendboda/api-types';
-import { isWantedUrl, wantedProxyAgent } from '../../wanted-proxy.ts';
+import { isWantedUrl, wantedProxyAgent } from './wanted-proxy.ts';
 
 /** 원문 페이지 전체를 받기까지 기다리는 시간. Indie Hackers는 첫 바이트까지 6~7초 걸린다. */
 const TIMEOUT_MILLISECONDS = 15_000;
@@ -169,11 +169,15 @@ async function decodeContent(bytes: Buffer, header: string | string[] | undefine
 
 /** 리다이렉트와 내부망 차단을 거쳐 응답 상태·헤더·원본 바이트를 받는다. */
 async function fetchOriginalResponse(url: string, beforeRedirect?: BeforeRedirect): Promise<{ status: number; retryAfter?: string; contentType: string; bytes: Buffer; finalUrl: string }> {
-  const signal = AbortSignal.timeout(TIMEOUT_MILLISECONDS);
+  let remaining = TIMEOUT_MILLISECONDS;
   let currentUrl = new URL(url);
   for (let redirectCount = 0; ; redirectCount += 1) {
     // 정책상 보류나 DB 오류를 네트워크 장애로 바꾸지 않는다.
     if (redirectCount > 0) await beforeRedirect?.(currentUrl);
+    // 호스트별 요청 간격을 기다린 시간은 전체 네트워크 제한에서 제외한다.
+    if (remaining <= 0) throw new ReaderFailure('timeout', '원문 응답 시간 초과');
+    const started = performance.now();
+    const signal = AbortSignal.timeout(Math.ceil(remaining));
     try {
       assertFetchableUrl(currentUrl);
       const response = await request(currentUrl, {
@@ -185,6 +189,7 @@ async function fetchOriginalResponse(url: string, beforeRedirect?: BeforeRedirec
       if (response.statusCode >= 300 && response.statusCode < 400 && typeof location === 'string') {
         discardBody(response.body);
         if (redirectCount >= MAX_REDIRECTS) throw new ReaderFailure('unreachable', `리다이렉트가 ${MAX_REDIRECTS}번을 넘습니다`);
+        remaining -= performance.now() - started;
         currentUrl = new URL(location, currentUrl);
         continue;
       }

@@ -1,0 +1,32 @@
+{
+  "name": "@trendboda/reader",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "lint": "oxlint --deny-warnings .",
+    "lint:fix": "oxlint --deny-warnings --fix .",
+    "test:coverage": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.4",
+    "@vitest/coverage-v8": "^5.0.1",
+    "oxlint": "^1.94.0",
+    "oxlint-tsgolint": "^7.0.2007",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.1"
+  },
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@trendboda/api-types": "*",
+    "cheerio": "^1.2.0",
+    "defuddle": "0.19.4",
+    "linkedom": "^0.18.13",
+    "mdast-util-from-markdown": "^2.0.3",
+    "undici": "^7.30.0",
+    "yjs": "^13.6.33"
+  }
+}

@@ -4,7 +4,7 @@
  * 목록은 최신 등록순이며 새 공고만 Entry가 된다. 마감일은 목록에 없어서 저장하지 않는다.
  */
 import { defineHandler } from './define-handler.ts';
-import { wantedProxyAgent } from '../../wanted-proxy.ts';
+import { wantedProxyAgent } from '@trendboda/reader/wanted-proxy';
 import { makeCareerLabel } from './job-posting.ts';
 
 const JOBS_URL = 'https://www.wanted.co.kr/api/chaos/navigation/v1/results';
