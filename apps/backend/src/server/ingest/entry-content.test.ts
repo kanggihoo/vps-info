@@ -71,3 +71,16 @@ it('실패하거나 보류된 행을 채우면 재시도 예약과 오류가 지
       .toEqual([{ status: 'ready', next: null, reason: null, message: null, markdown: content.markdown }]);
   }
 });
+
+it('로컬에서 보낸 인라인 이미지를 저장 전에 제거하고 빈 결과와 차단 안내문을 거절한다', async () => {
+  const url = 'https://example.org/embedded';
+  const [row] = await database.insert(entry).values({ feedId: content.feedId, dedupKey: 'embedded', title: '글', url, raw: {} }).returning();
+  const image = '![](data:image/png;base64,AAAA)';
+  const upload = (markdown: string) => submit({ entryId: row.id, url, markdown });
+  expect((await upload(image)).statusCode).toBe(400);
+  expect((await upload(image + '\nJust a moment...')).statusCode).toBe(400);
+  const remote = '![그림](https://example.org/photo.jpg)';
+  expect((await upload(image + '\n본문 ' + remote)).statusCode).toBe(201);
+  const stored = await server.inject('/api/entries/' + row.id + '/stored-body');
+  expect(stored.json().markdown).toBe('본문 ' + remote);
+});

@@ -12,6 +12,7 @@ import type {
   IngestEntryDraftInput,
   IngestRequest,
 } from '@trendboda/api-types';
+import { stripEmbeddedImages } from '../entry/embedded-images.ts';
 
 const MAX_IDEMPOTENCY_KEY_LENGTH = 200;
 const MAX_WORKER_ID_LENGTH = 100;
@@ -236,12 +237,14 @@ function parseEntryContent(value: unknown): ValidationResult<EntryContentPayload
     if (!field.ok) return field;
     metadata[key] = field.value;
   }
-  const payload = { entryId, feedId: feedId.value, url: url.value, markdown: markdown.value, ...metadata };
+  const cleaned = stripEmbeddedImages(markdown.value);
+  if (!cleaned) return { ok: false, message: '이미지를 제외한 본문이 비어 있습니다.' };
+  const payload = { entryId, feedId: feedId.value, url: url.value, markdown: cleaned, ...metadata };
   if (Object.values(payload).some((field) => typeof field === 'string' && field.includes('\0'))) {
     return { ok: false, message: '본문 또는 메타데이터에 NUL이 포함되어 있습니다.' };
   }
   if (/^(?:just a moment\.{3}|attention required! \| cloudflare|verify you are human|access denied$)/im.test(metadata.title ?? '') ||
-    /^(?:just a moment\.{3}|enable javascript and cookies to continue|verify you are human|access denied$)/i.test(markdown.value)) {
+    /^(?:just a moment\.{3}|enable javascript and cookies to continue|verify you are human|access denied$)/i.test(cleaned)) {
     return { ok: false, message: '원문 대신 차단 안내를 받았습니다.' };
   }
   return { ok: true, value: payload };
