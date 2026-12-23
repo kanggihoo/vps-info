@@ -39,7 +39,7 @@ function parsePositiveInteger(
   max: number | undefined,
 ): { ok: true; value: number } | { ok: false; message: string } {
   const parsed = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
-  if (!Number.isInteger(parsed) || parsed < min || (max !== undefined && parsed > max)) {
+  if (!Number.isSafeInteger(parsed) || parsed < min || (max !== undefined && parsed > max)) {
     const rangeText = max === undefined ? `${min} 이상` : `${min}~${max} 사이`;
     return { ok: false, message: `${field}는 ${rangeText}의 정수여야 합니다.` };
   }
@@ -59,15 +59,17 @@ function parseFeedIds(raw: unknown, declaredFeedIds: readonly string[]): { ok: t
 
 /** `GET /api/entries` 쿼리 파라미터를 검증하고 `EntryRangeQuery`로 변환한다. */
 export function parseEntryRangeQuery(query: Record<string, unknown>, declaredFeedIds: readonly string[]): EntryRangeParseResult {
-  const fromResult = parseIsoDate(query.from, 'from');
+  const missing = query.contentStatus === 'missing';
+  if (query.contentStatus !== undefined && !missing) return { ok: false, message: 'contentStatus는 missing만 지원합니다.' };
+  const fromResult = parseIsoDate(missing && query.from === undefined ? '1970-01-01T00:00:00Z' : query.from, 'from');
   if (!fromResult.ok) return fromResult;
-  const toResult = parseIsoDate(query.to, 'to');
+  const toResult = parseIsoDate(missing && query.to === undefined ? new Date().toISOString() : query.to, 'to');
   if (!toResult.ok) return toResult;
 
   if (fromResult.value >= toResult.value) {
     return { ok: false, message: 'from은 to보다 이전 시각이어야 합니다.' };
   }
-  if (toResult.value.getTime() - fromResult.value.getTime() > MAX_ENTRY_RANGE_MS) {
+  if (!missing && toResult.value.getTime() - fromResult.value.getTime() > MAX_ENTRY_RANGE_MS) {
     return { ok: false, message: `조회 기간은 최대 ${MAX_ENTRY_RANGE_DAYS}일까지 지정할 수 있습니다.` };
   }
 

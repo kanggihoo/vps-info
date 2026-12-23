@@ -1,8 +1,8 @@
 /**
  * Entry 단위 API가 쓰는 DB 조회·변경. 라우트(`entry-routes.ts`)는 입력 검증과 HTTP 응답만 맡는다(ADR-0011, ADR-0019).
  */
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
-import type { BookmarkedEntryView, EntryContentStatus, EntryRangePage, FeedTitledEntryView, ReaderView, TranslationView } from '@trendboda/api-types';
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import type { BookmarkedEntryView, EntryContentStatus, EntryRangePage, MissingPage, FeedTitledEntryView, ReaderView, TranslationView } from '@trendboda/api-types';
 import { database } from '../../db/database-client.ts';
 import { entry, entryContent, entryTranslation } from '../../db/schema.ts';
 import { findFeedDefinition } from '../../feed-definitions.ts';
@@ -210,4 +210,16 @@ export async function saveTranslation(entryId: number, { translatedTitle, transl
       .onConflictDoUpdate({ target: entryTranslation.entryId, set: { title: translatedTitle, summary: translatedSummary, translatedAt: sql`now()` } });
     return true;
   });
+}
+
+/** 최신 누락분부터 한 페이지씩 조회한다. 직전 페이지가 저장되어도 id 경계 아래의 후보는 빠지지 않는다. */
+export async function queryMissingEntries(query: EntryRangeQuery): Promise<MissingPage> {
+  const rows = await database.select({ id: entry.id, feedId: entry.feedId, url: entry.url, summary: entry.summary })
+    .from(entry).leftJoin(entryContent, contentJoin)
+    .where(and(inArray(entry.feedId, query.feedIds), gte(entry.firstSeenAt, query.from), lt(entry.firstSeenAt, query.to),
+      query.afterId ? lt(entry.id, query.afterId) : undefined,
+      or(isNull(entryContent.entryId), ne(entryContent.status, 'ready'))))
+    .orderBy(desc(entry.id)).limit(query.limit + 1);
+  const entries = rows.slice(0, query.limit);
+  return { contentStatus: 'missing', entries, nextAfterId: rows.length > query.limit ? entries.at(-1)!.id : null };
 }

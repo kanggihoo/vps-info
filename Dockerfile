@@ -7,6 +7,8 @@
 FROM node:22-slim AS workspace-manifests
 WORKDIR /app
 COPY package.json package-lock.json ./
+COPY packages/reader/package.json packages/reader/
+COPY apps/content-worker/package.json apps/content-worker/
 COPY apps/backend/package.json apps/backend/
 COPY apps/web/package.json apps/web/
 COPY apps/llm/package.json apps/llm/
@@ -17,6 +19,7 @@ FROM workspace-manifests AS base
 ENV NODE_ENV=production
 RUN npm ci --omit=dev -w @trendboda/backend
 COPY packages/api-types ./packages/api-types
+COPY packages/reader/src ./packages/reader/src
 COPY apps/backend/drizzle ./apps/backend/drizzle
 COPY apps/backend/src ./apps/backend/src
 WORKDIR /app/apps/backend

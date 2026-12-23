@@ -15,7 +15,7 @@ import { registerFeedRoutes } from './feed/feed-routes.ts';
 import { registerFeedNavigationRoutes } from './feed/feed-navigation-routes.ts';
 import { registerIngestRoutes } from './ingest/ingest-routes.ts';
 import type { IngestStore } from './ingest/ingest-store.ts';
-import { fetchOriginalPage, type OriginalPageFetcher } from './entry/original-page.ts';
+import { fetchOriginalPage, type OriginalPageFetcher } from '@trendboda/reader/original-page';
 import { registerAdminRoutes, type AdminRouteOptions } from './admin/admin-routes.ts';
 import { sendApiError } from './error-reply.ts';
 import { handleRouteError } from './route-error-handler.ts';

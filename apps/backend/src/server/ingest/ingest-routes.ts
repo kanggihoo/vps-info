@@ -10,8 +10,8 @@ import { sendApiError } from '../error-reply.ts';
 import { isConfiguredIngestToken, verifyIngestToken } from './ingest-auth.ts';
 import { createDrizzleIngestStore, type IngestStore } from './ingest-store.ts';
 import { isBriefingKind, parseIngestRequest } from './ingest-validation.ts';
+import { INGEST_BODY_LIMIT_BYTES } from '@trendboda/reader/content-policy';
 
-const INGEST_BODY_LIMIT_BYTES = 2 * 1024 * 1024;
 const DEFAULT_BRIEFING_LIMIT = 20;
 const MAX_BRIEFING_LIMIT = 100;
 

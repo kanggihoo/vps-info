@@ -4,7 +4,7 @@ import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 import { connectionPool, database } from '../../src/db/database-client.ts';
 import { contentDomainCircuit as circuit, entry, entryContent, feed } from '../../src/db/schema.ts';
 import { resetDatabase } from '../../src/test-support/reset-database.ts';
-import type { OriginalPageFetcher } from '../../src/server/entry/original-page.ts';
+import type { OriginalPageFetcher } from '@trendboda/reader/original-page';
 import { runContentPrefetchTurn } from '../../src/collector/content-prefetch.ts';
 
 const start = new Date('2026-12-14T01:00:00Z');

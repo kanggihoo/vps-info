@@ -4,8 +4,8 @@ import { and, desc, eq, gte, inArray, isNull, lt, lte, notInArray, sql, type SQL
 import { database } from '../db/database-client.ts';
 import { collectionError, contentDomainCircuit as circuit, entry, entryContent, feed } from '../db/schema.ts';
 import { feedDefinitions, supportsContentPrefetch } from '../feed-definitions.ts';
-import { fetchOriginalBytes, fetchOriginalPage, ReaderFailure, type OriginalPageFetcher } from '../server/entry/original-page.ts';
-import { readOriginal } from '../server/entry/readable-content.ts';
+import { fetchOriginalBytes, fetchOriginalPage, ReaderFailure, type OriginalPageFetcher } from '@trendboda/reader/original-page';
+import { readOriginal } from '@trendboda/reader/readable-content';
 import { beginProbe, isSiteFailure, computeSiteFailureState, parseRetryAfter } from './content-circuit.ts';
 
 const supportedFeedIds = feedDefinitions.filter(supportsContentPrefetch).map(({ id }) => id);

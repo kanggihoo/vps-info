@@ -22,3 +22,7 @@ it('본문에서 인라인 이미지 데이터만 빼고 설명과 외부 이미
 it('이미지 데이터만 있던 원문은 저장 가능한 본문으로 판정하지 않는다', async () => {
   await expect(read(`<img src="${embedded}">`)).rejects.toMatchObject({ reason: 'empty' });
 });
+
+it('HTTP 200인 차단 안내도 본문으로 취급하지 않는다', async () => {
+  await expect(read('<p>example.org</p><p>Verify you are human</p>')).rejects.toMatchObject({ reason: 'empty' });
+});

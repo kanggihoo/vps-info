@@ -7,6 +7,7 @@
 import { Defuddle } from 'defuddle/node';
 import { parseHTML } from 'linkedom';
 import type { ReaderView } from '@trendboda/api-types';
+import { isChallenge } from './content-policy.ts';
 import { stripEmbeddedImages } from './embedded-images.ts';
 import { isHiggsfieldBlogUrl, readHiggsfieldBlog } from './higgsfield-blog-page.ts';
 import { fetchOriginalBytes, type OriginalBytesFetcher, type OriginalPage, type OriginalPageFetcher, ReaderFailure } from './original-page.ts';
@@ -33,6 +34,7 @@ export async function readOriginal(
 
   const view = await extractContent(page, fetchBytes);
   const markdown = stripEmbeddedImages(view.markdown);
+  if (isChallenge(view.title, markdown)) throw new ReaderFailure('empty', '원문 대신 차단 안내를 받았습니다');
   if (!markdown) throw new ReaderFailure('empty', '원문에서 본문을 찾지 못했습니다');
   return { ...view, markdown };
 }
@@ -46,6 +48,6 @@ async function extractContent(page: OriginalPage, fetchBytes: OriginalBytesFetch
   const { document } = parseHTML(page.html);
   // useAsync: false — X·YouTube 같은 사이트에서 제3자 API를 부르지 않는다.
   const result = await Defuddle(document as unknown as Parameters<typeof Defuddle>[0], page.finalUrl, { markdown: true, useAsync: false });
-  const markdown = result.content?.trim() ?? '';
+  const markdown = result.content?.trimEnd() ?? '';
   return { title: emptyToNull(result.title), markdown, siteName: emptyToNull(result.site), byline: emptyToNull(result.author) };
 }

@@ -9,6 +9,8 @@ npm workspaces 모노레포다(ADR-0008). 루트 package.json은 워크스페이
 | 워크스페이스 | 이름 | 내용 |
 |---|---|---|
 | `apps/backend` | `@trendboda/backend` | 서버(`src/server`)와 수집기(`src/collector`), 둘이 함께 쓰는 Fetch Attempt 코어(`src/shared`), DB 스키마·마이그레이션 |
+| `apps/content-worker` | `@trendboda/content-worker` | Mac·Mini PC에서 명시적으로 실행하는 CLI와 로컬 전송 대기열 |
+| `packages/reader` | `@trendboda/reader` | 서버, 수집기, 로컬 CLI가 공유하는 원문 요청·추출과 본문 검증 |
 | `apps/web` | `@trendboda/web` | React 화면, DESIGN.md, 토큰 생성·컴포넌트 추가 스크립트 |
 | `apps/llm` | `@trendboda/llm` | Entry 대화 서비스(ADR-0018). pi-ai와 provider SDK는 이 워크스페이스에만 넣는다 |
 | `packages/api-types` | `@trendboda/api-types` | 서버·화면·`llm`이 함께 쓰는 API 타입(타입만) |

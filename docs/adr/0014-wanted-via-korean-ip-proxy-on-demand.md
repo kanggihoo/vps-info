@@ -19,7 +19,7 @@ Jenkins 배포는 성공했고 collector도 떠 있었다. 원인은 코드가 �
 
 ## 결정
 
-1. **원티드 요청만 프록시로 보낸다**: `WANTED_PROXY_URL`이 있으면 undici `ProxyAgent`를 만들어, 호스트가 정확히 `www.wanted.co.kr`인 요청의 `dispatcher`로 넘긴다(`apps/backend/src/wanted-proxy.ts`).
+1. **원티드 요청만 프록시로 보낸다**: `WANTED_PROXY_URL`이 있으면 undici `ProxyAgent`를 만들어, 호스트가 정확히 `www.wanted.co.kr`인 요청의 `dispatcher`로 넘긴다(`packages/reader/src/wanted-proxy.ts`).
    수집 Handler와 원문 읽기가 같은 설정을 쓴다. 다른 사이트 요청과 ADR-0011의 내부망 차단은 그대로다. 비우면 프록시 없이 나간다.
 2. **출구는 맥의 작은 CONNECT 프록시다**: `scripts/wanted-proxy/connect-proxy.py`가 Tailscale 주소에서만 받고 `www.wanted.co.kr:443`만 중계한다.
    VPS와 맥은 이미 같은 Tailscale 계정에 있어서, 공유기 포트 개방이나 SSH 역방향 터널, VPS의 `sshd` 설정 변경이 필요 없다.

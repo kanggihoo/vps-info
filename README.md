@@ -37,6 +37,7 @@ docker compose -f compose.yml -f compose.local.yml up --build
 
 - 화면: `http://localhost:8000` (app 컨테이너가 빌드된 화면을 서빙)
 - 상태 확인: `curl localhost:8000/api/health`
+- Mac·Mini PC에서 누락된 원문 수집은 [로컬 CLI 사용법](docs/guides/content-worker.md)을 따른다.
 - Feed 하나를 지금 수집: `docker compose -f compose.yml -f compose.local.yml run --rm collector node src/collector/main.ts --once hn-best`
 - `apps/backend/src/`를 고치면 app과 collector가 자동으로 재시작한다
 

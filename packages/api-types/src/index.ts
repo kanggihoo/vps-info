@@ -133,6 +133,12 @@ export type EntryRangePage = {
   nextAfterId: number | null;
 };
 
+/** 로컬 작업자에게 전달할 미저장 원문 한 건. */
+export type MissingEntry = Pick<EntryView, 'id' | 'feedId' | 'url' | 'summary'>;
+
+/** 미저장 원문은 최신 id부터 읽고 이전 페이지의 마지막 id를 afterId로 보낸다. */
+export type MissingPage = { contentStatus: 'missing'; entries: MissingEntry[]; nextAfterId: number | null };
+
 /** `GET /api/entries/:entryId/reader`의 성공 응답. 저장본 또는 새로 추출한 원문 본문이다(ADR-0023). */
 export type ReaderView = {
   /** 원문 페이지의 제목. 페이지에서 찾지 못하면 `null`. */
