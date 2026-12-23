@@ -172,6 +172,7 @@ it('관리 개요는 Feed별 본문 설정과 차단·복구 확인·실패 누�
   const byId = new Map(overview.feeds.map((item) => [item.id, item]));
   expect(byId.get('geeknews')).toMatchObject({ prefetchContent: true, prefetchContentSupported: true });
   expect(byId.get('claude-dev-blog')).toMatchObject({ prefetchContent: true, prefetchContentSupported: true });
+  expect(byId.get('claude-articles')).toMatchObject({ prefetchContent: true, prefetchContentSupported: true });
   expect(byId.get('producthunt-weekly')).toMatchObject({ prefetchContent: false, prefetchContentSupported: true });
   for (const id of ['wanted-backend', 'openrouter-models', 'saramin-backend', 'jumpit-backend', 'dacon-competitions']) {
     expect(byId.get(id)).toMatchObject({ prefetchContent: false, prefetchContentSupported: false });

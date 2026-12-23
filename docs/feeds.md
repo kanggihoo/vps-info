@@ -6,7 +6,7 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - **종류**: Standard은 새 Entry를 쌓아 시간순으로 읽고, Ranked는 수집할 때마다 순위표(Rank Snapshot)를 남겨 직전 수집과 비교한 순위 변동으로 본다(ADR-0009).
 - **주기**와 Ranked Feed의 **순위 수**는 처음 등록할 때의 값이다. 운영 중에 DB에서 바꿨다면 DB 값이 우선한다
   ([지침서 7장](./guides/adding-a-feed.md) 참고).
-- **본문 미리 수집**은 처음 등록할 때 GeekNews, OpenAI News, Claude 변경 로그, claude.dev 블로그, Higgsfield 블로그와
+- **본문 미리 수집**은 처음 등록할 때 GeekNews, OpenAI News, Claude 변경 로그, claude.dev 블로그, Claude Articles, Higgsfield 블로그와
   원문 추출이 확인된 기술 블로그 8곳(토스 테크·라인·카카오페이·AWS 코리아·Cloudflare·Meta Engineering·Vercel·Stripe)에서만 켜 둔다.
   관리 화면에서 설정을 바꾸면 DB 값이 우선한다. 일시정지 중에는 수집하지 않으며 원티드와 원문 읽기 미지원 Feed는 켤 수 없다.
   최근 글과 재시도를 우선하고 과거 미수집 글은 한 턴에 최대 한 건씩 가져온다. 수집 대상과 저장본 응답 기준은 [ADR-0023](./adr/0023-prefetch-entry-content.md)을 따른다.
@@ -37,6 +37,7 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 | HelloGitHub 연간 (전체·Python·JavaScript·Rust) | 올해 소개된 저장소를 HelloGitHub 순서대로 40개까지 | Ranked | 공개 API | 3일 | – |
 | Claude 변경 로그 | Claude Code·Claude Platform의 새 기능과 지원 중단 (한국어) | Standard | HTML 파싱 | 6시간 | – |
 | claude.dev 블로그 | Anthropic 개발자가 쓰는 Claude 활용·개발 글 | Standard | 공식 RSS | 12시간 | – |
+| Claude Articles | Claude 제품 소식·활용법·도입 사례 | Standard | 공식 RSS | 12시간 | – |
 | Higgsfield 블로그 | Higgsfield 커뮤니티 인기 급상승 AI 영상 제작 블로그 | Standard | HTML 안의 TanStack Router 데이터 | 6시간 | – |
 | Google DeepMind 블로그 | Google DeepMind 신규 모델·프론티어 AI 연구 발표 | Standard | 공식 RSS | 6시간 | – |
 | Google AI 블로그 | Google 공식 블로그의 AI 제품·기능·개발자 도구 발표 | Standard | 공식 RSS | 6시간 | – |
@@ -160,6 +161,11 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - 출처: [claude.dev](https://claude.dev/)
 - 가져오기: 공식 RSS `https://claude.dev/rss.xml`. 2026-12-14 확인 시 2026년 4월 글부터 23개다.
 - 새 Entry: 새 글. 한 달에 몇 건 정도이고 영어다.
+
+**Claude Articles** (`claude-articles`)
+- [기사 목록](https://claude.com/ko/resources/articles)에서 [공식 RSS](https://claude.com/resources/articles/rss.xml)에 실린 영어 기사를 수집한다.
+  목록에서 바로 연결하는 claude.dev 블로그와 Anthropic 연구 글은 이 RSS에 포함되지 않는다.
+- 게시일이 2026-12-01(UTC)인 글부터 새 Entry로 저장하고 원문 본문을 자동으로 수집한다.
 
 **Higgsfield 블로그** (`higgsfield-blogs`)
 - 출처: [higgsfield.ai/ko/community/blogs](https://higgsfield.ai/ko/community/blogs)
