@@ -11,6 +11,15 @@ function stubFetch(response: Response) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('apiClient', () => {
+  it('완전 삭제에는 확인한 Feed ID와 Entry·Bookmark 수만 보낸다', async () => {
+    const fetchMock = stubFetch(new Response(null, { status: 204 }));
+    const scope = { id: 'a/b', entryCount: 2, bookmarkCount: 1 };
+    await apiClient.deleteAdminFeed(scope);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/admin/feeds/a%2Fb');
+    expect(init).toMatchObject({ method: 'DELETE', body: JSON.stringify(scope) });
+  });
+
   it('Entry 조회는 Feed id를 인코딩하고 after·limit을 붙인다', async () => {
     const fetchMock = stubFetch(Response.json([]));
     await apiClient.listEntriesAfter('a/b', 10, 50);
@@ -100,4 +109,10 @@ it('관리 기록은 세 건씩 조회하고 읽은 오류 id만 해당 Feed로 
   const read = stubFetch(new Response(null, { status: 204 }));
   await apiClient.readAdminErrors('a/b', [19, 16]);
   expect(read.mock.calls[0]).toMatchObject(['/api/admin/feeds/a%2Fb/errors/read', { method: 'POST', body: '{"ids":[19,16]}' }]);
+});
+
+it('본문 재수집은 지정한 Feed에만 POST하고 예약된 건수를 반환한다', async () => {
+  const fetchMock = stubFetch(Response.json({ queued: 5 }, { status: 202 }));
+  await expect(apiClient.retryContentExtraction('a/b')).resolves.toEqual({ queued: 5 });
+  expect(fetchMock).toHaveBeenCalledWith('/api/admin/feeds/a%2Fb/retry-extraction', expect.objectContaining({ method: 'POST' }));
 });

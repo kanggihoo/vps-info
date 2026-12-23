@@ -7,7 +7,7 @@
 import { and, asc, desc, eq, exists, inArray, lt, sql } from 'drizzle-orm';
 import type { DroppedEntryView, RankedEntryView, RankMovement, RankSnapshotView } from '@trendboda/api-types';
 import { database } from '../../db/database-client.ts';
-import { entry, entryContent, entryTranslation, fetchAttempt, rankSnapshot, rankView } from '../../db/schema.ts';
+import { entry, entryContent, entryTranslation, feed, fetchAttempt, rankSnapshot, rankView } from '../../db/schema.ts';
 import { contentJoin, entryViewColumns, toEntryView, translationJoin } from '../entry-view.ts';
 
 /** Snapshot 하나. `id`는 그것을 만든 Fetch Attempt의 id다. */
@@ -73,26 +73,30 @@ async function findBaseline(feedId: string, latest: Snapshot): Promise<Baseline 
  * @returns 그 Feed의 Snapshot이 아니면 `false`
  */
 export async function recordRankView(feedId: string, snapshotId: number): Promise<boolean> {
-  const [snapshot] = await database
-    .select({ id: fetchAttempt.id })
-    .from(fetchAttempt)
-    .where(and(eq(fetchAttempt.id, snapshotId), eq(fetchAttempt.feedId, feedId), hasSnapshot()));
-  if (!snapshot) return false;
-  const isNewer = sql`${rankView.viewedAttemptId} < excluded.viewed_attempt_id`;
-  await database
-    .insert(rankView)
-    .values({ feedId, viewedAttemptId: snapshotId, viewedAt: new Date() })
-    .onConflictDoUpdate({
-      target: rankView.feedId,
-      set: {
-        viewedAttemptId: sql`excluded.viewed_attempt_id`,
-        viewedAt: sql`excluded.viewed_at`,
-        baselineAttemptId: sql`case when ${isNewer} then ${rankView.viewedAttemptId} else ${rankView.baselineAttemptId} end`,
-        baselineViewedAt: sql`case when ${isNewer} then ${rankView.viewedAt} else ${rankView.baselineViewedAt} end`,
-      },
-      setWhere: sql`${rankView.viewedAttemptId} <= excluded.viewed_attempt_id`,
-    });
-  return true;
+  // 완전 삭제가 Feed를 먼저 잠그므로 같은 행을 기록이 끝날 때까지 유지한다(ADR-0017).
+  return database.transaction(async (transaction) => {
+    const [snapshot] = await transaction
+      .select({ id: fetchAttempt.id })
+      .from(fetchAttempt).innerJoin(feed, eq(feed.id, fetchAttempt.feedId))
+      .where(and(eq(fetchAttempt.id, snapshotId), eq(fetchAttempt.feedId, feedId), hasSnapshot()))
+      .for('key share', { of: feed });
+    if (!snapshot) return false;
+    const isNewer = sql`${rankView.viewedAttemptId} < excluded.viewed_attempt_id`;
+    await transaction
+      .insert(rankView)
+      .values({ feedId, viewedAttemptId: snapshotId, viewedAt: new Date() })
+      .onConflictDoUpdate({
+        target: rankView.feedId,
+        set: {
+          viewedAttemptId: sql`excluded.viewed_attempt_id`,
+          viewedAt: sql`excluded.viewed_at`,
+          baselineAttemptId: sql`case when ${isNewer} then ${rankView.viewedAttemptId} else ${rankView.baselineAttemptId} end`,
+          baselineViewedAt: sql`case when ${isNewer} then ${rankView.viewedAt} else ${rankView.baselineViewedAt} end`,
+        },
+        setWhere: sql`${rankView.viewedAttemptId} <= excluded.viewed_attempt_id`,
+      });
+    return true;
+  });
 }
 
 /** Feed의 최신 Rank Snapshot을 기준 Snapshot과 비교해 돌려준다. 본 기록은 바꾸지 않는다. */

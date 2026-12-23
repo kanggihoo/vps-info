@@ -79,13 +79,18 @@ describe('Feed 목록과 탐색 순서', () => {
 
   it('순위표를 찾지 못하면 404, 기록하면 본문 없는 204를 돌려준다', async () => {
     const url = '/api/feeds/hn-best/rank-view';
-    returnRows();
+    returnRows(); // BEGIN
+    returnRows(); // 사라진 Snapshot
+    returnRows(); // COMMIT
     expect((await server.inject({ method: 'PUT', url, payload: { snapshotId: 5 } })).statusCode).toBe(404);
-    returnRows([6]);
-    returnRows();
+    returnRows(); // BEGIN
+    returnRows([6]); // Feed 잠금 및 Snapshot 확인
+    returnRows(); // rank_view 기록
+    returnRows(); // COMMIT
     const saved = await server.inject({ method: 'PUT', url, payload: { snapshotId: 6 } });
     expect(saved.statusCode).toBe(204);
     expect(saved.body).toBe('');
+    expect(query.mock.calls[4][0].text).toContain('for key share of');
   });
 });
 
@@ -120,12 +125,16 @@ describe('Entry 조회와 변경', () => {
     expect(translateTexts).not.toHaveBeenCalled();
 
     returnRows(['Title', null, null, null]);
-    returnRows();
+    returnRows(); // BEGIN
+    returnRows([42]); // 번역이 끝난 시점에도 Entry가 남아 있다.
+    returnRows(); // entry_translation 기록
+    returnRows(); // COMMIT
     translateTexts.mockResolvedValueOnce(['제목']);
     const translated = await server.inject({ method: 'POST', url });
     expect(translateTexts).toHaveBeenCalledWith(['Title']);
     expect(translated.json()).toEqual({ translatedTitle: '제목', translatedSummary: null });
-    expect(query).toHaveBeenCalledTimes(3);
+    expect(query).toHaveBeenCalledTimes(6);
+    expect(query.mock.calls[3][0].text).toContain('for key share');
   });
 
   it('하위 라우트의 번역 오류는 전역 처리기가 502로 응답하고 실패한 번역을 저장하지 않는다', async () => {

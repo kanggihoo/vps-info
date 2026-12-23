@@ -1,5 +1,5 @@
 /** CI에서도 같은 마이그레이션과 SQL로 수집기와 Reader API 사이의 저장 경쟁을 확인한다(ADR-0023). */
-import { eq } from 'drizzle-orm';
+import { eq, lt } from 'drizzle-orm';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -8,6 +8,7 @@ import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 import type { AdminErrorPage, AdminAttemptPage, AdminOverview, EntryView } from '@trendboda/api-types';
 import { connectionPool, database } from '../db/database-client.ts';
 import { collectionError, contentDomainCircuit as circuit, entry, entryContent, feed, fetchAttempt } from '../db/schema.ts';
+import { createDrizzleIngestStore } from '../server/ingest/ingest-store.ts';
 import { buildServer } from '../server/build-server.ts';
 import { resetDatabase } from '../test-support/reset-database.ts';
 import { markInterruptedAttemptsFailed, runFetchAttempt } from '../shared/fetch-attempt.ts';
@@ -170,7 +171,13 @@ it('두 출발지가 하나의 복구 확인 호스트로 모이면 한 건만 �
   expect(seen).toEqual(['half_open', 'closed']);
 });
 
+// 4번의 재시도 경로를 검증할 때 나머지는 재시도보다 우선순위가 낮은 과거 미수집 글로 둔다.
+async function prepareRetry() {
+  await database.update(entry).set({ firstSeenAt: new Date(0) }).where(lt(entry.id, 4));
+}
+
 it.each(['redirect', 'binary'])('%s 목적지 차단 중에는 전송 없이 보류하고 재시도 예산을 보존한다', async (kind) => {
+  await prepareRetry();
   const time = Date.now();
   const until = new Date(time + 60_000);
   const destination = 'https://cdn.example/demo.bin';
@@ -192,6 +199,7 @@ it.each(['redirect', 'binary'])('%s 목적지 차단 중에는 전송 없이 보
 });
 
 it.each(['defer', 'fail', 'success'])('보류 글의 자동 처리(%s) 도중 사용자가 먼저 읽은 본문을 보호한다', async (outcome) => {
+  await prepareRetry();
   const now = new Date();
   await database.insert(entryContent).values({ entryId: 4, status: 'deferred', attemptCount: 2, nextRetryAt: now });
   await database.insert(circuit).values({ domain: 'cdn.example', state: 'open', openedUntil: new Date(now.getTime() + 90_000) });
@@ -276,6 +284,7 @@ it('수집 실패와 재시작 중단을 시도마다 한 번 기록하고 다�
 });
 
 it('원문을 재시도해 성공해도 최초 오류와 실제 실패한 호스트를 보존한다', async () => {
+  await prepareRetry();
   const now = Date.now();
   vi.mocked(request).mockResolvedValueOnce(respond(302, { location: 'https://other.example/post' }))
     .mockResolvedValueOnce(respond(503));
@@ -324,4 +333,115 @@ it('오류 20건 뒤에는 커서로 나머지를 조회한다', async () => {
   const last = (await server.inject(url + '?before=' + first.nextBefore)).json<AdminErrorPage>();
   expect(last.errors.map((item) => item.id)).toEqual([1]);
   expect(last.nextBefore).toBeNull();
+});
+
+it('과거 미수집분을 처리하는 동안 Feed를 지우면 늦은 응답과 재시작 모두 삭제를 되돌리지 않는다', async () => {
+  await database.update(entry).set({ firstSeenAt: new Date(0) });
+  const url = '/api/admin/feeds/geeknews';
+  const remove = (entryCount: number) => server.inject({ method: 'DELETE', url, payload: { id: 'geeknews', entryCount, bookmarkCount: 0 } });
+  expect((await remove(3)).statusCode).toBe(409);
+  const fetchOriginalPage = vi.fn(async (address: string) => {
+    expect((await remove(4)).statusCode).toBe(204);
+    return makeArticle(address);
+  });
+  await runContentPrefetchTurn({ now: () => new Date(), fetchOriginalPage });
+  expect(fetchOriginalPage).toHaveBeenCalledTimes(1);
+  const fetchEntries = vi.fn(async () => []);
+  await runCollector(['--once', 'geeknews'], { fetchEntries });
+  expect(fetchEntries).not.toHaveBeenCalled();
+  expect((await readOverview()).feeds.map(({ id }) => id)).not.toContain('geeknews');
+  expect(await database.$count(entryContent)).toBe(0);
+  expect(await database.$count(entry)).toBe(0);
+  expect((await remove(0)).statusCode).toBe(404);
+  expect(await createDrizzleIngestStore().ingestFeedEntries('geeknews', [])).toBe('not-found');
+});
+
+it.each(['reader', 'translation'])('외부 요청(%s) 중 Feed를 지우면 늦은 저장을 건너뛰고 404를 반환한다', async (operation) => {
+  async function removeFeed() {
+    const response = await server.inject({ method: 'DELETE', url: '/api/admin/feeds/geeknews',
+      payload: { id: 'geeknews', entryCount: 4, bookmarkCount: 0 } });
+    expect(response.statusCode).toBe(204);
+  }
+  const app = await buildServer({
+    logger: false,
+    fetchOriginalPage: async (url) => { await removeFeed(); return makeArticle(url); },
+    translateTexts: async () => { await removeFeed(); return ['번역']; },
+  });
+  try {
+    const result = await app.inject({ method: operation === 'reader' ? 'GET' : 'POST', url: '/api/entries/4/' + operation });
+    expect(result.statusCode).toBe(404);
+    expect(await database.$count(entry)).toBe(0);
+    expect(await database.$count(entryContent)).toBe(0);
+  } finally {
+    await app.close();
+  }
+});
+
+it('차단된 호스트가 한 페이지를 채워도 남은 같은 호스트를 매번 다시 조회하지 않는다', async () => {
+  const time = new Date();
+  await database.update(entry).set({ firstSeenAt: new Date(0) });
+  await database.insert(entry).values(Array.from({ length: 450 }, (_, index) => ({
+    feedId: 'geeknews', title: '대기', dedupKey: 'blocked-' + index,
+    firstSeenAt: new Date(1000), raw: {}, url: 'https://BUSY.org:8443/' + index,
+  })));
+  await database.insert(circuit).values({ domain: 'busy.org', state: 'open', openedUntil: new Date(time.getTime() + 60000) });
+  const read = vi.fn(async (url: string) => makeArticle(url));
+  const selects = vi.spyOn(database, 'select');
+  try {
+    await runContentPrefetchTurn({ now: () => time, fetchOriginalPage: read });
+    expect(read.mock.calls.map(([url]) => url)).toEqual(['https://example.org/4']);
+    // 최근 글과 재시도 각 1회, 과거 글 두 페이지와 각 페이지의 호스트 검사, 저장 직전 확인.
+    expect(selects.mock.calls.length).toBeLessThanOrEqual(7);
+  } finally {
+    selects.mockRestore();
+  }
+});
+
+it('추출 실패만 다시 예약하고 복구 후에도 오류 기록과 읽음 상태를 보존한다', async () => {
+  const url = '/api/admin/feeds/geeknews/retry-extraction';
+  const retry = () => server.inject({ method: 'POST', url });
+  await database.insert(entryContent).values([
+    { entryId: 4, status: 'failed', errorReason: 'empty', attemptCount: 3 },
+    { entryId: 3, status: 'failed', errorReason: 'encoding', attemptCount: 1 },
+    { entryId: 2, status: 'failed', errorReason: 'upstream-status', errorMessage: '원문이 404로 응답했습니다' },
+    { entryId: 1, status: 'ready', markdown: '기존 원문' },
+  ]);
+  await database.insert(collectionError).values({ feedId: 'geeknews', entryId: 4, message: '본문 없음' });
+  const count = async () => (await readOverview()).feeds.find((item) => item.id === 'geeknews')?.extractionFailureCount;
+  expect(await count()).toBe(2);
+  expect((await server.inject({ method: 'POST', url, headers: { 'sec-fetch-site': 'cross-site' } })).statusCode).toBe(403);
+  await database.update(feed).set({ paused: true });
+  expect((await retry()).statusCode).toBe(409);
+  await database.update(feed).set({ paused: false, prefetchContent: false });
+  expect((await retry()).statusCode).toBe(409);
+  await database.update(feed).set({ prefetchContent: true });
+  expect((await retry()).json()).toEqual({ queued: 2 });
+  expect((await retry()).json()).toEqual({ queued: 0 });
+  expect(await count()).toBe(0);
+  const time = Date.now() + 1000;
+  for (const offset of [0, 6000]) {
+    await runContentPrefetchTurn({ now: () => new Date(time + offset), fetchOriginalPage: async (address) => makeArticle(address) });
+  }
+  expect(await database.select().from(entryContent).orderBy(entryContent.entryId)).toMatchObject([
+    { status: 'ready', markdown: '기존 원문' }, { status: 'failed', errorReason: 'upstream-status' },
+    { status: 'ready', attemptCount: 1, errorReason: null }, { status: 'ready', attemptCount: 1, errorReason: null },
+  ]);
+  expect(await database.select().from(collectionError)).toMatchObject([{ message: '본문 없음', readAt: null }]);
+  expect((await database.select().from(entry)).every((row) => !row.readerFetchedAt && !row.openedAt)).toBe(true);
+});
+
+it('오류 발생 시점의 과거 글을 HTTP 상태별로 집계하고 이전 기록에도 글 제목과 URL을 제공한다', async () => {
+  await database.update(entry).set({ firstSeenAt: new Date(0) }).where(lt(entry.id, 4));
+  await database.insert(collectionError).values([404, 404, 451, 410, 404].map((code, index) => ({
+    entryId: [1, 2, 3, 3, 4][index], feedId: 'geeknews', message: '원문이 ' + code + '로 응답했습니다',
+  })));
+  expect((await readOverview()).unreadErrors).toMatchObject([
+    { count: 1, original: { past: false, unavailableStatus: 404 } },
+    { count: 1, original: { past: true, unavailableStatus: 410 } },
+    { count: 1, original: { past: true, unavailableStatus: 451 } },
+    { count: 2, id: 2, original: { past: true, unavailableStatus: 404 } },
+  ]);
+  const page = (await server.inject('/api/admin/feeds/geeknews/errors')).json<AdminErrorPage>();
+  expect(page.errors).toHaveLength(5);
+  expect(page.errors.at(-1)?.original).toEqual({ title: '글', url: 'https://example.org/1', past: true, unavailableStatus: 404 });
 });

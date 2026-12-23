@@ -163,3 +163,33 @@ describe('useFeedNavigationOrder 저장', () => {
     expect(result.current.order).toEqual(reorderedOrder);
   });
 });
+
+it('Feed 삭제 후 다시 조회하면 직전에 실패한 순서를 재전송하지 않는다', async () => {
+  const current = { ...serverOrder, standard: serverOrder.standard.slice(1) };
+  const load = vi.spyOn(apiClient, 'getFeedNavigationOrder')
+    .mockResolvedValueOnce(serverOrder).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(current);
+  const save = vi.spyOn(apiClient, 'saveFeedNavigationOrder').mockRejectedValue(new Error('offline'));
+  const { result } = renderHook(() => useFeedNavigationOrder());
+  await waitFor(() => expect(result.current.order).toEqual(serverOrder));
+  await act(async () => result.current.save(reorderedOrder));
+  await act(async () => result.current.reload());
+  await act(async () => result.current.retry());
+  expect(load).toHaveBeenCalledTimes(3);
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(result.current.order).toEqual(current);
+  expect(result.current.failed).toBe(false);
+});
+
+it('Feed 삭제 전의 늦은 저장 응답은 최신 순서를 덮지 않는다', async () => {
+  const current = { ...serverOrder, standard: serverOrder.standard.slice(1) };
+  const pending = makeDeferred<FeedNavigationOrder>();
+  vi.spyOn(apiClient, 'getFeedNavigationOrder').mockResolvedValueOnce(serverOrder).mockResolvedValueOnce(current);
+  vi.spyOn(apiClient, 'saveFeedNavigationOrder').mockReturnValue(pending.promise);
+  const { result } = renderHook(() => useFeedNavigationOrder());
+  await waitFor(() => expect(result.current.order).toEqual(serverOrder));
+  act(() => { void result.current.save(reorderedOrder); });
+  await act(async () => result.current.reload());
+  await act(async () => pending.resolve(reorderedOrder));
+  expect(result.current.saving).toBe(false);
+  expect(result.current.order).toEqual(current);
+});

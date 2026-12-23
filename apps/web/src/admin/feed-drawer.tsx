@@ -75,7 +75,8 @@ export function FeedDrawer({ feed, feeds, tab, unread, onSelect, onClose, restor
             </div>)}
           </dl>
           <AdminHistory feedId={feed.id} title={feed.title} latestAttempt={feed.latestAttempt} onRead={refresh} />
-        </> : tab === 'errors' ? <AdminErrors feedId={feed.id} onRead={refresh} /> : undefined}
+        </> : tab === 'errors' ? <AdminErrors feedId={feed.id} onRead={refresh}
+          extractionFailures={feed.extractionFailureCount} enabled={feed.prefetchContent && !feed.paused && feed.prefetchContentSupported} /> : undefined}
       </AdminFeedControl>
     </DialogContent>
   </Dialog>;

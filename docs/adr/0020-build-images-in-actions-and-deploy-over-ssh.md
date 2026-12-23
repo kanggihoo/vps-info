@@ -2,7 +2,7 @@
 
 - 상태: 수용
 - 결정일: 2026-11-20
-- 수정일: 2026-12-20 (ntfy로 PR 검사와 최종 배포 결과 발행)
+- 수정일: 2026-12-22 (배포용 SSH를 Tailscale로 연결)
 - 관련: ADR-0001(결정 3을 대체), vps-infra ADR 0018·0019
 
 ## 배경
@@ -18,7 +18,9 @@ ADR-0001 결정 3("이미지는 그 이미지가 실행될 대상 위에서 빌�
 
 1. **빌드 위치**: `main` 커밋의 이미지는 GitHub Actions(`.github/workflows/ci.yml`의 `image` job)가 `docker buildx bake -f compose.yml`로 빌드해
    `ghcr.io/kanggihoo/vps-info:<커밋 SHA>-<서비스>`로 push한다. 패키지는 하나이고 public이다. ADR-0001 결정 3을 대체한다.
-2. **배포 경로**: `deploy` job이 SSH로 `kkh@VPS`에 `<sha> [erd]`만 보낸다. VPS `authorized_keys`의 이 key는
+2. **배포 경로**: `deploy`와 `deploy_retry`는 GitHub OIDC로 임시 Tailscale 기기를 등록한다. `tag:vps-info-deploy` 기기는 VPS의 Tailscale IPv4 TCP 2222에만 접근한다.
+   `scripts/deploy-ssh/send.sh`가 기존 OpenSSH host key를 검증하고 SSH로 `kkh@VPS`에 `<sha> [erd]`만 보낸다.
+   VPS의 Tailscale SSH가 22번을 사용하므로, 사용자 systemd socket이 Tailscale 주소의 2222번에서 받아 `127.0.0.1:22`로 전달한다. VPS `authorized_keys`의 이 key는
    `command="/home/kkh/app/vps-info/scripts/deploy.sh",restrict`로 묶여 그 스크립트 말고는 실행할 수 없다.
 3. **배포 내용**: `scripts/deploy.sh`가 `~/app/vps-info` checkout을 그 SHA로 맞추고(main 이력만 허용), 커밋된 SOPS 파일로 `.env`를 만들고(sops 공식 이미지, key는 `~/.config/sops/age/keys.txt`),
    `IMAGE_TAG=<sha>`로 `docker compose pull` → `up -d --no-build --wait`를 실행한다. 마이그레이션이 바뀌었거나 `erd`를 받으면 `scripts/erd.sh`로 ERD를 만든다.
@@ -59,8 +61,21 @@ GitHub-hosted runner는 VPS와 같은 amd64라 이 비용이 없다. 배포는 �
 PR·main 검사·빌드·배포 로그가 모두 Actions 한 곳에 모인다. 롤백은 이전 main SHA로 `deploy.sh`를 다시 실행하면 된다.
 
 [2026-12-18 배포](https://github.com/kanggihoo/vps-info/actions/runs/50196302192)는 TCP 연결을 135초 기다리다 실패했고,
-다른 runner에서 같은 SHA를 배포해 성공했다. 새 job은 연결 경로를 바꿀 기회를 주지만 다른 IP나 리전을 보장하지 않는다.
+다른 runner에서 같은 SHA를 배포해 성공했다. [12월 22일 첫 시도](https://github.com/kanggihoo/vps-info/actions/runs/50978541385/attempts/1)에는 두 runner 모두 연결하지 못했다.
+[같은 runner에서 두 경로를 비교](https://github.com/kanggihoo/vps-info/actions/runs/50986147070)했을 때 공인 IP는 7/10, Tailscale은 10/10에서 SSH 배너를 받았다. 공인 IP 연결이 실패한 3대는 모두 Tailscale 중계 경로를 사용했다. 이 검사는 로그인과 배포를 포함하지 않는다.
+
+배포는 Tailscale 경로만 사용한다. 직접 연결이 어려울 때 Tailscale이 중계할 수 있다.
+Tailscale SSH의 사용자 인증으로 배포하면 기존 `authorized_keys`의 강제 명령 제약을 잃는다. 그래서 기존 서버와 동일한 OpenSSH host key를 고정하고 Tailscale SSH 설정과 배포 키는 유지한다.
+VPS의 OpenSSH에서는 프록시가 연결한 주소가 보인다. runner 출처는 GitHub Actions 실행과 Tailscale 기기 기록으로 대조한다.
 원격 명령 전송 뒤에 연결이 끊기면 배포가 이미 시작됐을 수 있으므로 종료 코드 255만으로 다시 실행하지 않는다.
+
+## 배포 경로 설정과 검증
+
+1. VPS 배포 계정으로 `scripts/deploy-ssh/install.sh`를 실행한다. 사용자 systemd와 linger가 필요하다. `ss -lnt 'sport = :2222'`에서 Tailscale IPv4 한 주소만 수신하는지 확인한다. 기존 Tailscale SSH(22)와 공인 IP의 관리자 접속 설정은 유지한다.
+2. Tailscale 정책에서 `tag:vps-info-deploy`를 관리자 소유로 정의한다. 태그에 VPS 한 대의 `tcp:2222`만 허용한다. 전체 허용 규칙에 태그가 포함되지 않도록 기존 기기 권한을 확인한다. 정책 테스트에 배포 포트 허용과 TCP 22·443 거부를 넣는다.
+3. [Tailscale OIDC](https://tailscale.com/docs/integrations/github/github-action)의 issuer는 `https://token.actions.githubusercontent.com`이다. GitHub API `repos/kanggihoo/vps-info/actions/oidc/customization/sub`의 `sub_claim_prefix`에 `:ref:refs/heads/main`을 붙여 subject를 고정한다. `workflow_ref`는 `kanggihoo/vps-info/.github/workflows/ci.yml@refs/heads/main`으로 제한한다. `auth_keys` scope와 위 태그만 부여한다.
+4. GitHub Actions Secrets에 `TS_CLIENT_ID`, `TS_AUDIENCE`, `TS_VPS_IPV4`를 넣는다. Tailscale 관리용 API 토큰은 저장하지 않는다. VPS IP를 바꾸면 socket 설정, 정책과 IP secret을 함께 갱신한다.
+5. PR은 `scripts/deploy-ssh/test-send.sh`로 배포 인자와 재시도 조건을 검증한다. 운영 검증은 main의 CI에서 Tailscale 연결, SSH 인증, `[deploy] done <sha>`를 확인한다. 배포 연결을 되돌릴 때는 먼저 이전 workflow를 복원하고 `systemctl --user disable --now vps-info-ssh.socket`으로 수신을 중단한 뒤 전용 OIDC와 태그, GitHub의 TS 설정을 정리한다.
 
 ## 결과
 

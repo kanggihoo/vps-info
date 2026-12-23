@@ -4,7 +4,7 @@ import type { AdminErrorPage } from '@trendboda/api-types';
 import { apiClient } from '@/api-client';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { formatAdminDate } from './admin-display.ts';
+import { describeIssue, formatAdminDate } from './admin-display.ts';
 
 type ErrorProps = { feedId: string; onRead: () => Promise<void> };
 
@@ -98,8 +98,38 @@ export function VisibleErrors({ feedId, onRead, children, onConfirmed }: ErrorPr
   </div>;
 }
 
+function RetryExtraction({ feedId, count, enabled, refresh }: {
+  feedId: string; count: number; enabled: boolean; refresh: () => Promise<void>;
+}) {
+  const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [failure, setFailure] = useState('');
+  function submit() {
+    setPending(true);
+    setFailure('');
+    setNotice('');
+    apiClient.retryContentExtraction(feedId).then(({ queued }) => {
+      setNotice(queued ? `원문 ${queued}건을 다시 수집하도록 예약했습니다.` : '다시 수집할 원문이 없습니다.');
+      return refresh();
+    }).catch((error: unknown) => {
+      setFailure(error instanceof Error ? error.message : '재수집을 예약하지 못했습니다.');
+    }).finally(() => setPending(false));
+  }
+  return <>
+    {count > 0 && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-body-sm">
+      <span>본문 추출 실패 {count}건</span>
+      {enabled ? <Button size="sm" variant="outline" disabled={pending} onClick={submit}>{pending ? '예약 중…' : '본문 다시 수집'}</Button>
+        : <span className="text-caption text-muted-foreground">자동 수집과 원문 자동 저장을 켜면 다시 수집할 수 있습니다.</span>}
+    </div>}
+    {failure && <p role="alert" className="mb-3 text-caption text-destructive">{failure}</p>}
+    {notice && <output className="mb-3 block text-body-sm">{notice}</output>}
+  </>;
+}
+
 /** 읽은 오류를 포함해 발생 순서대로 더 불러온다. */
-export function AdminErrors({ feedId, onRead }: ErrorProps) {
+export function AdminErrors({ feedId, onRead, extractionFailures = 0, enabled = false }: ErrorProps & {
+  extractionFailures?: number; enabled?: boolean;
+}) {
   const [page, setPage] = useState<AdminErrorPage>();
   const [before, setBefore] = useState<number>();
   const [error, setError] = useState(false);
@@ -118,16 +148,22 @@ export function AdminErrors({ feedId, onRead }: ErrorProps) {
       errors: current.errors.map((issue) => ids.includes(issue.id) ? { ...issue, readAt } : issue) }));
   }
   return <>
+    <RetryExtraction feedId={feedId} count={extractionFailures} enabled={enabled} refresh={onRead} />
     <p className="text-caption text-muted-foreground">확인한 오류는 알림에서 사라집니다. 기록은 여기에 남습니다.</p>
     {page && <VisibleErrors feedId={feedId} onRead={onRead} onConfirmed={confirm}>
       {!page.errors.length && <p className="py-6 text-body-sm">아직 발생한 오류가 없습니다.</p>}
       <ul className="divide-y">
         {page.errors.map((issue) => <li key={issue.id} data-error-id={issue.readAt ? undefined : issue.id} className="space-y-2 py-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <strong className={issue.readAt ? 'text-body-sm-medium' : 'text-body-sm-medium text-warn-ink'}>{issue.entryId ? '원문 저장 실패' : '수집 실패'}</strong>
+            <strong className={issue.readAt ? 'text-body-sm-medium' : 'text-body-sm-medium text-warn-ink'}>{issue.original?.past && '과거 글 · '}{issue.original?.unavailableStatus ? '원문 접근 불가' : issue.entryId ? '원문 저장 실패' : '수집 실패'}</strong>
             <time className="font-mono text-caption text-muted-foreground tabular-nums">{formatAdminDate(issue.occurredAt)}</time>
           </div>
-          <p className="text-body-sm wrap-anywhere">{issue.message}</p>
+          {issue.original && <div className="min-w-0">
+            <p className="line-clamp-2 text-body-sm-medium wrap-anywhere">{issue.original.title}</p>
+            {/^https?:\/\//i.test(issue.original.url) && <a className="block truncate text-caption text-muted-foreground underline underline-offset-2"
+              href={issue.original.url} title={issue.original.url} target="_blank" rel="noopener noreferrer">{issue.original.url}</a>}
+          </div>}
+          <p className="text-body-sm wrap-anywhere">{describeIssue(issue)}</p>
           <p className="flex justify-between text-caption text-muted-foreground"><span>{issue.domain}</span>{issue.readAt ? '읽음' : '안 읽음'}</p>
         </li>)}
       </ul>

@@ -72,6 +72,29 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it('Dev Event가 행사 일정만 주면 대회 기간과 미정인 접수 마감을 구분한다', () => {
+  const extra = { eventStartDate: '2027-01-29', eventEndDate: '2027-01-31' };
+  renderPanel({ withSelection: true, selection: { entry: { ...entry, feedId: 'devevent-contests', extra } } });
+  expect(screen.getByText('2027.01.29 ~ 2027.01.31')).toBeTruthy();
+  expect(screen.getByText('마감').nextElementSibling?.textContent).toBe('마감일 미정');
+  expect(screen.queryByText('접수 시작')).toBeNull();
+});
+
+it('AI Factory의 접수 마감은 대회 종료보다 먼저 올 수 있다', () => {
+  const extra = { startDate: '2026-12-11', deadline: '2027-01-07', eventStartDate: '2026-12-11', eventEndDate: '2027-02-22' };
+  renderPanel({ withSelection: true, selection: { entry: { ...entry, feedId: 'aifactory-contests', extra } } });
+  expect(screen.getByText('2026.12.11 ~ 2027.02.22')).toBeTruthy();
+  expect(screen.getByText('2027년 1월 7일')).toBeTruthy();
+});
+
+it('DACON 상세에는 접수 시작과 마감 대신 대회 기간을 한 줄로 표시한다', () => {
+  const competition = { ...entry, feedId: 'dacon-competitions', extra: { startDate: '2026-05-04', deadline: '2026-06-01' } };
+  renderPanel({ withSelection: true, selection: { entry: competition } });
+  expect(screen.getByText('대회 기간')).toBeTruthy();
+  expect(screen.getByText('2026.05.04 ~ 2026.06.01')).toBeTruthy();
+  expect(screen.queryByText('접수 시작')).toBeNull();
+});
+
 describe('서재에 저장된 글', () => {
   it('저장본은 원문 재요청 없이 표시하고 외부 이미지와 HTML은 자동 로드하지 않는다', async () => {
     const original = vi.spyOn(apiClient, 'readOriginal');

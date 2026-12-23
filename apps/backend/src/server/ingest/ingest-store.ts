@@ -8,7 +8,7 @@ import type { BriefingKind, BriefingPayload, BriefingView, IngestSource } from '
 import { runFetchAttempt, type FetchAttemptResult } from '../../shared/fetch-attempt.ts';
 import type { EntryDraft } from '../../shared/entry-draft.ts';
 import { database } from '../../db/database-client.ts';
-import { briefing } from '../../db/schema.ts';
+import { briefing, feed } from '../../db/schema.ts';
 import { findFeedDefinition } from '../../feed-definitions.ts';
 
 /** 브리핑 저장 입력. */
@@ -112,7 +112,12 @@ export function createDrizzleIngestStore(): IngestStore {
     async ingestFeedEntries(feedId, drafts) {
       const definition = findFeedDefinition(feedId);
       if (!definition) return 'not-found';
-      return runFetchAttempt(definition, async () => drafts);
+      const result = await runFetchAttempt(definition, async () => drafts);
+      if (result.status === 'skipped') {
+        const [registered] = await database.select({ id: feed.id }).from(feed).where(eq(feed.id, feedId));
+        if (!registered) return 'not-found';
+      }
+      return result;
     },
   };
 }

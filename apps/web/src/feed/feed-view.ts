@@ -34,11 +34,11 @@ export function rowFeedView(row: SidebarRow): FeedView {
 }
 
 /**
- * 한 Feed View의 줄만 새 순서로 바꾼 전체 배열을 만든다. 다른 Feed View의 줄은 자리를 지킨다.
+ * 한 Feed View 또는 읽을거리 한 구역의 줄만 새 순서로 바꾼 전체 배열을 만든다. 다른 Feed View의 줄은 자리를 지킨다.
  * 읽을거리와 모집이 같은 `standard` 배열에 저장되기 때문이다(ADR-0016, ADR-0021).
  *
  * @param rows - 지금 순서의 같은 종류(Standard 또는 Ranked) 줄 전부
- * @param movedRows - 순서를 바꾼 한 Feed View의 줄 전부
+ * @param movedRows - 순서를 바꾼 구역의 줄 전부
  */
 export function mergeViewOrder(rows: SidebarRow[], movedRows: SidebarRow[]): FeedNavigationItem[] {
   const movedKeys = new Set(movedRows.map(sidebarRowKey));

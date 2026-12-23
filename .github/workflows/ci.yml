@@ -26,9 +26,8 @@ concurrency:
 
 env:
   # 배포 대상. host key를 고정해 다른 서버에 접속하지 않는다(키가 바뀌면 배포가 실패한다).
-  VPS_HOST: 187.77.114.68
   VPS_USER: kkh
-  VPS_HOST_KEY: 187.77.114.68 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAkuL3u1JaTmO9cAZIcgiYyLJLIdDENedbywa+/YOsfo
+  VPS_HOST_KEY: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAkuL3u1JaTmO9cAZIcgiYyLJLIdDENedbywa+/YOsfo
 
 jobs:
   check:
@@ -48,6 +47,9 @@ jobs:
 
       - name: Test ntfy notifications
         run: ./scripts/test-notify-ntfy.sh
+
+      - name: Test deployment SSH
+        run: ./scripts/deploy-ssh/test-send.sh
 
       - name: Build test image
         run: docker build --target test -t vps-info-test .
@@ -105,75 +107,37 @@ jobs:
     needs: image
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions: &deploy_permissions
+      contents: read
+      id-token: write
     outputs:
       retry: ${{ steps.ssh.outputs.retry }}
 
     steps: &deploy_steps
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/deploy-ssh
+
+      # OIDC 신뢰 범위는 이 저장소의 main과 이 workflow로 한정한다(ADR-0020).
+      - name: Connect to the VPS tailnet
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:vps-info-deploy
+          args: --accept-dns=false --shields-up
+          ping: ${{ secrets.TS_VPS_IPV4 }}
+          use-cache: 'false'
+          log-mode: quiet
+
       - name: Deploy over SSH
         id: ssh
         env:
+          VPS_HOST: ${{ secrets.TS_VPS_IPV4 }}
           DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
           MODE: ${{ inputs.erd && 'erd' || '' }}
-        run: |
-          install -d -m 700 ~/.ssh
-          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          printf '%s\n' "$VPS_HOST_KEY" > ~/.ssh/known_hosts
-          # VPS 방화벽 로그와 대조할 참고값이다. HTTPS와 SSH의 출구 IP는 다를 수 있다.
-          if ! runner_ip=$(curl -4fsS --max-time 3 https://checkip.amazonaws.com) ||
-             [[ ! "$runner_ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
-            runner_ip=unknown
-          fi
-
-          # 실제 배포 연결만 관찰한다. 원격 출력은 그대로 흘리고 SSH 디버그 로그는 로컬에서만 읽는다.
-          ssh_log=$(mktemp)
-          trap 'rm -f "$ssh_log"' EXIT
-          started=$(TZ=Asia/Seoul date '+%F %T %Z')
-          echo "[deploy] start=$started runner_ipv4=$runner_ip target=$VPS_HOST:22 sha=$GITHUB_SHA"
-          start_seconds=$SECONDS
-          status=0
-          LC_ALL=C ssh -v -E "$ssh_log" -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes \
-            -o ConnectTimeout=15 -o ConnectionAttempts=1 -o ServerAliveInterval=30 \
-            "$VPS_USER@$VPS_HOST" "$GITHUB_SHA $MODE" || status=$?
-          elapsed=$((SECONDS - start_seconds))
-
-          # -E로 분리한 SSH 오류는 다시 표시한다. 디버그 메시지는 단계 판별에만 쓴다.
-          sed '/^debug[123]:/d' "$ssh_log" >&2
-          retry=false
-          if (( status == 0 )); then
-            stage="배포 완료"
-          elif grep -q '^ssh: connect to host .*: Connection refused' "$ssh_log"; then
-            stage="TCP 연결 거부"
-          elif grep -q '^Host key verification failed' "$ssh_log"; then
-            stage="VPS host key 검증 실패"
-          elif grep -q 'Permission denied (publickey' "$ssh_log"; then
-            stage="SSH 공개키 인증 거부"
-          elif grep -q '^debug1: Sending command:' "$ssh_log"; then
-            stage="원격 명령 전송 시도"
-          elif grep -q 'Authenticated to ' "$ssh_log"; then
-            stage="SSH 인증 성공"
-          elif grep -q '^debug1: Connection established' "$ssh_log"; then
-            stage="TCP 연결 성공"
-          # SSH가 연결된 뒤에도 255가 나올 수 있다. TCP 연결 전 timeout만 한 번 넘긴다(ADR-0020).
-          elif (( status == 255 )) && grep -Eq '^ssh: connect to host [^ ]+ port 22: (Connection|Operation) timed out[[:space:]]*$' "$ssh_log"; then
-            stage="TCP 연결 시간 초과"
-            if [[ "$GITHUB_JOB" == deploy ]]; then retry=true; fi
-          else
-            stage="TCP 연결 성공 기록 없음"
-          fi
-          result="마지막 확인 단계=$stage | exit=$status | elapsed=${elapsed}s"
-          echo "[deploy] $result"
-          echo "### $GITHUB_JOB · $result" >> "$GITHUB_STEP_SUMMARY"
-          echo "$started · runner IPv4 $runner_ip · $VPS_HOST:22" >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$retry" == true ]]; then
-            echo "::warning title=SSH 연결 시간 초과::새 runner에서 한 번 더 연결합니다."
-            echo "retry=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if (( status != 0 )); then
-            echo "::error title=SSH 배포 실패::$result"
-          fi
-          exit "$status"
+        run: ./scripts/deploy-ssh/send.sh
 
   # 별도 job으로 새 runner를 받는다. 이미지와 SHA, 수동 ERD 옵션은 그대로 쓴다.
   deploy_retry:
@@ -181,6 +145,7 @@ jobs:
     if: needs.deploy.outputs.retry == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions: *deploy_permissions
     steps: *deploy_steps
 
   # PR 검사와 main 배포의 최종 결과를 ntfy로 알린다(ADR-0020). secret이 없으면 건너뛴다.

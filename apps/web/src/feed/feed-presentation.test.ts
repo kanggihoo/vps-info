@@ -3,6 +3,10 @@ import { getFeedPresentation, PRESENTATION_RULE_IDS } from './feed-presentation.
 import { feedDefinitions, feedGroupDefinitions, supportsContentPrefetch } from '@trendboda/backend/feed-definitions';
 
 describe('getFeedPresentation cardKind', () => {
+  it.each(['devevent-contests', 'aifactory-contests', 'allforyoung-contests'])('%s는 원문을 읽을 수 있는 모집 공고다', id => {
+    expect(getFeedPresentation(id)).toMatchObject({ cardKind: 'job', readerAvailable: true, showTags: true });
+  });
+
   it('Feed id, Feed Group id 순서로 찾고 없으면 글 카드다', () => {
     expect(getFeedPresentation('openrouter-models').cardKind).toBe('model');
     expect(getFeedPresentation('trendshift-weekly-python', { id: 'trendshift' }).cardKind).toBe('repository');

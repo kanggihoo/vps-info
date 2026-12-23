@@ -155,9 +155,10 @@ export type ReaderView = {
  * - `too-large`: 5MB를 넘었다
  * - `not-html`: HTML이 아니다(PDF 등)
  * - `unreachable`: 연결하지 못했다(주소 오류, 내부망 주소 등)
+ * - `encoding`: HTTP 압축을 해제할 수 없다
  * - `empty`: 받았지만 뽑은 본문이 비었다
  */
-export type ReaderFailureReason = 'upstream-status' | 'timeout' | 'too-large' | 'not-html' | 'unreachable' | 'empty';
+export type ReaderFailureReason = 'upstream-status' | 'timeout' | 'too-large' | 'not-html' | 'unreachable' | 'encoding' | 'empty';
 
 /** `POST /api/entries/:entryId/translation`의 성공 응답. */
 export type TranslationView = {
@@ -264,7 +265,7 @@ export type AdminFetchAttempt = {
   errorMessage: string | null;
 };
 
-/** 운영 값과 최근 수집 상태. 외부가 수집을 깨우는 Feed(`scheduledExternally`)는 조회·수동 요청만 지원한다(ADR-0014, ADR-0017). */
+/** 운영 값과 최근 수집 상태. 외부가 수집을 깨우는 Feed(`scheduledExternally`)는 주기 변경과 일시정지를 지원하지 않는다(ADR-0014, ADR-0017). */
 export type AdminFeed = {
   id: string;
   title: string;
@@ -275,6 +276,12 @@ export type AdminFeed = {
   prefetchContent: boolean;
   /** 원티드와 원문 읽기 미지원 Feed는 false다. */
   prefetchContentSupported: boolean;
+  /** 저장 현황과 삭제 전 확인에 쓰는 해당 Feed의 건수. */
+  entryCount: number;
+  storedCount: number;
+  /** 현재 본문 추출 또는 압축 해제 실패로 다시 예약할 수 있는 원문 수. */
+  extractionFailureCount: number;
+  bookmarkCount: number;
   intervalMinutes: number;
   nextRunAt: string;
   paused: boolean;
@@ -283,6 +290,9 @@ export type AdminFeed = {
   lastSuccessAt: string | null;
   latestAttempt: AdminFetchAttempt | null;
 };
+
+/** 삭제 직전에 사용자가 확인한 Feed와 삭제 범위. */
+export type DeleteFeedRequest = Pick<AdminFeed, 'id' | 'entryCount' | 'bookmarkCount'>;
 
 /** 수집기 응답과 현재 실행 상태. stale은 프로세스 종료를 확정하지 않는다. */
 export type CollectorStatus = {
@@ -304,6 +314,8 @@ export type AdminContentDomainCircuit = {
 
 /** 수집 시도 또는 원문 저장에서 발생한 오류 한 건. */
 export type AdminCollectionError = {
+  /** 원문 저장 오류일 때만 제공한다. */
+  original?: { title: string; url: string; past: boolean; unavailableStatus: 404 | 410 | 451 | null };
   id: number;
   feedId: string;
   attemptId: number | null;

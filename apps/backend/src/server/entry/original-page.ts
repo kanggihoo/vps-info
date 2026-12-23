@@ -8,6 +8,8 @@
 import { lookup as lookupDns } from 'node:dns';
 import { BlockList, isIP, type LookupFunction } from 'node:net';
 import type { Readable } from 'node:stream';
+import { promisify } from 'node:util';
+import { brotliDecompress, gunzip, inflate } from 'node:zlib';
 import { Agent, request } from 'undici';
 import type { ReaderFailureReason } from '@trendboda/api-types';
 import { isWantedUrl, wantedProxyAgent } from '../../wanted-proxy.ts';
@@ -139,6 +141,32 @@ async function readLimitedBody(body: ResponseBody, contentLength: number): Promi
   return Buffer.concat(chunks);
 }
 
+const decompressors = new Map([
+  ['gzip', promisify(gunzip)], ['x-gzip', promisify(gunzip)],
+  ['br', promisify(brotliDecompress)], ['deflate', promisify(inflate)],
+]);
+
+/** undici.request는 전송된 바이트를 그대로 준다. 문자셋 변환 전 각 압축 단계를 역순으로 풀고 중간 크기도 제한한다. */
+async function decodeContent(bytes: Buffer, header: string | string[] | undefined): Promise<Buffer> {
+  if (!header) return bytes;
+  const encodings = String(header).toLowerCase().split(',').map((value) => value.trim());
+  if (encodings.length > 3) throw new ReaderFailure('encoding', '원문의 압축 단계가 너무 많습니다');
+  for (const encoding of encodings.reverse()) {
+    if (encoding === 'identity') continue;
+    const decompress = decompressors.get(encoding);
+    if (!decompress) throw new ReaderFailure('encoding', '지원하지 않는 원문 압축 형식입니다');
+    try {
+      bytes = await decompress(bytes, { maxOutputLength: MAX_BODY_BYTES });
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ERR_BUFFER_TOO_LARGE') {
+        throw new ReaderFailure('too-large', '압축을 푼 원문이 5MB를 넘습니다');
+      }
+      throw new ReaderFailure('encoding', '원문의 압축을 풀지 못했습니다');
+    }
+  }
+  return bytes;
+}
+
 /** 리다이렉트와 내부망 차단을 거쳐 응답 상태·헤더·원본 바이트를 받는다. */
 async function fetchOriginalResponse(url: string, beforeRedirect?: BeforeRedirect): Promise<{ status: number; retryAfter?: string; contentType: string; bytes: Buffer; finalUrl: string }> {
   const signal = AbortSignal.timeout(TIMEOUT_MILLISECONDS);
@@ -168,7 +196,8 @@ async function fetchOriginalResponse(url: string, beforeRedirect?: BeforeRedirec
         return { status: response.statusCode, contentType, bytes: Buffer.alloc(0), finalUrl: currentUrl.href,
           retryAfter: typeof retryAfter === 'string' ? retryAfter : undefined };
       }
-      const bytes = await readLimitedBody(response.body, Number(response.headers['content-length'] ?? 0));
+      const transferred = await readLimitedBody(response.body, Number(response.headers['content-length'] ?? 0));
+      const bytes = await decodeContent(transferred, response.headers['content-encoding']);
       return { status: response.statusCode, contentType, bytes, finalUrl: currentUrl.href,
         retryAfter: typeof retryAfter === 'string' ? retryAfter : undefined };
     } catch (error) {

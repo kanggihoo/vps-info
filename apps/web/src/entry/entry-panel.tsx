@@ -42,6 +42,7 @@ const READER_FAILURE_MESSAGES: Record<ReaderFailureReason, string> = {
   'too-large': '원문 페이지가 너무 큽니다.',
   'not-html': '원문이 웹 페이지가 아닙니다(PDF 등).',
   unreachable: '원문 사이트에 연결하지 못했습니다.',
+  encoding: '원문 페이지의 압축을 풀지 못했습니다.',
   empty: '원문에서 본문을 찾지 못했습니다.',
 };
 
