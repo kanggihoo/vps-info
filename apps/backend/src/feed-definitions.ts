@@ -329,6 +329,14 @@ export const feedDefinitions: FeedDefinition[] = [
   ...makeHelloGithubRankingFeedDefinitions(),
   { id: 'claude-changelog', title: 'Claude 변경 로그', handler: 'claude-changelog', params: {}, intervalMinutes: 360 },
   { id: 'claude-dev-blog', title: 'claude.dev 블로그', handler: 'rss', params: { url: 'https://claude.dev/rss.xml' }, intervalMinutes: 720 },
+  {
+    id: 'claude-articles',
+    title: 'Claude Articles',
+    handler: 'rss',
+    params: { url: 'https://claude.com/resources/articles/rss.xml' },
+    intervalMinutes: 720,
+    publishedSince: '2026-12-01',
+  },
   { id: 'higgsfield-blogs', title: 'Higgsfield 블로그', handler: 'higgsfield-blogs', params: {}, intervalMinutes: 360 },
   {
     id: 'google-deepmind-blog',
@@ -428,7 +436,7 @@ export function feedKind(definition: FeedDefinition): FeedKind {
 
 /** 최초 등록할 때만 본문 미리 수집을 켜는 Feed. 이후 설정은 DB가 소유한다(ADR-0023). */
 export const initialContentPrefetchFeeds: ReadonlySet<string> = new Set([
-  'geeknews', 'openai-news', 'claude-changelog', 'claude-dev-blog', 'higgsfield-blogs',
+  'geeknews', 'openai-news', 'claude-changelog', 'claude-dev-blog', 'claude-articles', 'higgsfield-blogs',
   'toss-tech', 'line-engineering', 'kakaopay-tech', 'aws-korea-tech',
   'cloudflare-blog', 'meta-engineering', 'vercel-blog', 'stripe-blog',
 ]);
