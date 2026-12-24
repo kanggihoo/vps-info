@@ -1,6 +1,6 @@
 /** 단일 상주 수집기가 Entry와 원문 저장 상태를 대기열로 사용한다(ADR-0023). */
 import { setTimeout as sleep } from 'node:timers/promises';
-import { SpanStatusCode, type Span } from '@opentelemetry/api';
+import { SpanStatusCode } from '@opentelemetry/api';
 import { traceWork } from '../shared/tracing.ts';
 import { logger } from '../shared/logger.ts';
 import { and, desc, eq, gte, inArray, isNull, lt, lte, notInArray, sql, type SQL } from 'drizzle-orm';
@@ -122,14 +122,25 @@ const automaticUpdate = { target: entryContent.entryId, setWhere: eq(entryConten
 
 async function prefetch(candidate: Candidate, owners: Map<string, number>, fetchPage: OriginalPageFetcher, now: () => Date) {
   return traceWork('entry.prefetch', { attributes: { 'feed.id': candidate.feedId, 'entry.id': candidate.id } },
-    (span) => storeCandidate(candidate, owners, fetchPage, now, span));
+    async (span) => {
+      const start = performance.now();
+      const result = await storeCandidate(candidate, owners, fetchPage, now);
+      if (!result) return;
+      const fields = { event: 'entry.prefetch', feedId: candidate.feedId, entryId: candidate.id, durationMs: performance.now() - start };
+      if (result.error) {
+        span.setStatus({ code: SpanStatusCode.ERROR });
+        logger.error({ ...fields, outcome: 'failed', reason: result.error.reason }, '원문 수집 실패');
+      } else {
+        logger.info({ ...fields, outcome: 'success' }, '원문 수집 완료');
+      }
+    });
 }
 
-async function storeCandidate(candidate: Candidate, owners: Map<string, number>, fetchPage: OriginalPageFetcher, now: () => Date, span: Span) {
+async function storeCandidate(candidate: Candidate, owners: Map<string, number>, fetchPage: OriginalPageFetcher, now: () => Date) {
   const attemptCount = (candidate.attemptCount ?? 0) + 1;
   const { domain, view, error, limit } = await fetchCandidate(candidate, owners, fetchPage, now);
   // 네트워크 요청 중 Feed가 삭제되면 늦은 응답을 버린다. 저장 중에는 삭제가 기다린다.
-  await database.transaction(async (transaction) => {
+  return database.transaction(async (transaction) => {
     const [current] = await transaction.select({ id: feed.id }).from(feed).where(eq(feed.id, candidate.feedId)).for('key share');
     if (!current) return;
     if (error instanceof HostUnavailable) {
@@ -140,8 +151,6 @@ async function storeCandidate(candidate: Candidate, owners: Map<string, number>,
     }
     const updatedAt = now();
     if (error) {
-      span.setStatus({ code: SpanStatusCode.ERROR });
-      logger.error({ feedId: candidate.feedId, entryId: candidate.id, reason: error.reason }, '원문 수집 실패');
       await transaction.insert(collectionError).values({
         feedId: candidate.feedId, entryId: candidate.id, domain: domain || null,
         message: error.message, occurredAt: updatedAt,
@@ -161,7 +170,7 @@ async function storeCandidate(candidate: Candidate, owners: Map<string, number>,
         nextRetryAt: retry ? new Date(updatedAt.getTime() + (attemptCount === 1 ? 5 : 15) * 60_000) : null };
       await transaction.insert(entryContent).values({ entryId: candidate.id, ...failure })
         .onConflictDoUpdate({ ...automaticUpdate, set: failure });
-      return;
+      return { error };
     }
     const { title, markdown, siteName, byline } = view;
     const reset = makeRecoveredCircuit(updatedAt);
@@ -171,6 +180,7 @@ async function storeCandidate(candidate: Candidate, owners: Map<string, number>,
       .onConflictDoUpdate({ ...automaticUpdate, set: content });
     await transaction.insert(circuit).values({ domain, ...reset })
       .onConflictDoUpdate({ target: circuit.domain, set: reset });
+    return { error: undefined };
   });
 }
 

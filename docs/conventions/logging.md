@@ -44,3 +44,9 @@ URL의 쿼리 문자열과 예외 메시지·stack에도 비밀값이 들어갈 
 - 외부에서 받은 요청은 nginx의 `traceparent`를 이어받는다. 내부 `llm` 호출에만 헤더를 전파한다.
 - 새로운 수집 작업은 `traceWork`로 감싼다. 공용 HTTP 클라이언트와 PostgreSQL은 그 작업의 자식 span을 만든다.
 - span 이름은 API 경로 템플릿이나 고정된 작업 이름을 쓴다. Feed·Entry ID는 속성으로 넣고 SQL, 바인딩 값, URL 경로·쿼리 원문, 요청·응답 본문, 예외 메시지는 넣지 않는다.
+
+## Grafana 집계
+
+- `api.request`는 API 응답이 끝날 때 `event`에 기록한다. `method`, 경로 템플릿 `route`, `statusCode`, `durationMs`를 함께 남긴다. 정상 healthcheck와 probe는 제외한다.
+- `feed.fetch`와 `entry.prefetch`는 수집 결과를 DB에 반영한 뒤 `event`에 기록한다. `feedId`, `durationMs`, `outcome`(`success` 또는 `failed`)을 남긴다. 실제 요청 없이 건너뛴 작업은 세지 않는다.
+- Feed 성공은 새 Entry 수 `inserted`, 원문 수집은 `entryId`를 포함한다. 원문 실패 후 재시도에 성공하면 두 시도가 각각 집계된다.

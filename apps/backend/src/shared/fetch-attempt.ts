@@ -38,19 +38,20 @@ export async function runFetchAttempt(
   options: FetchAttemptOptions = {},
 ): Promise<FetchAttemptResult> {
   return traceWork('feed.fetch', { attributes: { 'feed.id': definition.id } }, async (span) => {
-    const result = await executeAttempt(definition, fetchEntries, options);
+    const start = performance.now();
+    const result = await executeAttempt(definition, fetchEntries, options, start);
     span.setAttribute('fetch.status', result.status);
     if (result.status === 'failed') span.setStatus({ code: SpanStatusCode.ERROR });
     if (result.status === 'success') {
       span.setAttribute('fetch.inserted', result.inserted);
-      logger.info({ feedId: definition.id, inserted: result.inserted }, 'Feed 수집 완료');
+      logger.info({ event: 'feed.fetch', outcome: 'success', feedId: definition.id, inserted: result.inserted, durationMs: performance.now() - start }, 'Feed 수집 완료');
     }
     return result;
   });
 }
 
 async function executeAttempt(
-  definition: FeedDefinition, fetchEntries: EntryFetcher, { onlyWhenDue = false }: FetchAttemptOptions,
+  definition: FeedDefinition, fetchEntries: EntryFetcher, { onlyWhenDue = false }: FetchAttemptOptions, start: number,
 ): Promise<FetchAttemptResult> {
   // API의 수동 요청과 같은 Feed 행을 잠근다. 요청 소비와 running 기록 사이에 중복 요청이 들어올 틈을 없앤다.
   const started = await database.transaction(async (transaction) => {
@@ -123,7 +124,9 @@ async function executeAttempt(
         .where(eq(feed.id, definition.id));
       return true;
     });
-    if (recorded) logger.error({ feedId: definition.id, consecutiveFailures, err: error }, '수집 실패');
+    if (recorded) logger.error({
+      event: 'feed.fetch', outcome: 'failed', feedId: definition.id, consecutiveFailures, durationMs: performance.now() - start, err: error,
+    }, '수집 실패');
     return { status: 'failed' };
   }
 }

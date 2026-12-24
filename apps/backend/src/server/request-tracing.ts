@@ -34,7 +34,16 @@ export class RequestTracing extends LogController {
 
   override requestCompleted(error: Error | null | undefined, request: FastifyRequest, reply: FastifyReply) {
     if (request.routeOptions.url === '/api/health' && !error && reply.statusCode < 400) return;
-    context.with(this.requests.get(request) ?? ROOT_CONTEXT, () => super.requestCompleted(error, request, reply));
+    const active = this.requests.get(request);
+    if (!active) return super.requestCompleted(error, request, reply);
+    context.with(active, () => {
+      const fields = {
+        event: 'api.request', method: request.method, route: request.routeOptions.url,
+        statusCode: reply.statusCode, durationMs: reply.elapsedTime,
+      };
+      if (error) reply.log.error({ ...fields, err: error }, 'request errored');
+      else reply.log.info(fields, 'request completed');
+    });
   }
 
   /** 요청 본문이 다른 비동기 작업에서 도착해도 handler가 올바른 span 아래에서 실행되게 한다. */

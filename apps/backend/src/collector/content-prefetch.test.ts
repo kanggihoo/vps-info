@@ -13,6 +13,7 @@ import { buildServer } from '../server/build-server.ts';
 import { resetDatabase } from '../test-support/reset-database.ts';
 import { markInterruptedAttemptsFailed, runFetchAttempt } from '../shared/fetch-attempt.ts';
 import { findFeedDefinition } from '../feed-definitions.ts';
+import { logger } from '../shared/logger.ts';
 import { runCollector } from './collector-runner.ts';
 import { runContentPrefetchTurn } from './content-prefetch.ts';
 
@@ -57,6 +58,25 @@ beforeEach(async () => {
 afterAll(async () => {
   await server.close();
   await connectionPool.end();
+});
+
+it('Feed와 원문 수집을 구분하고 완료된 작업에 결과와 소요 시간을 기록한다', async () => {
+  const info = vi.spyOn(logger, 'info');
+  const error = vi.spyOn(logger, 'error');
+  try {
+    await runCollector(['--once', 'geeknews'], { fetchEntries: async () => [{ title: '글', url: 'https://example.org/1', raw: {} }] });
+    await runContentPrefetchTurn({ now: () => new Date(), fetchOriginalPage: async (url) => makeArticle(url) });
+    await runContentPrefetchTurn({ now: () => new Date(Date.now() + 60_000), fetchOriginalPage: async (url) => makeArticle(url, 503) });
+    const success = { feedId: 'geeknews', durationMs: expect.any(Number), outcome: 'success' };
+    expect(info).toHaveBeenCalledWith(expect.objectContaining({ ...success, event: 'feed.fetch', inserted: 0 }), 'Feed 수집 완료');
+    expect(info).toHaveBeenCalledWith(expect.objectContaining({ ...success, event: 'entry.prefetch', entryId: 4 }), '원문 수집 완료');
+    expect(error).toHaveBeenCalledWith(expect.objectContaining({
+      event: 'entry.prefetch', outcome: 'failed', entryId: 3, reason: 'upstream-status',
+    }), '원문 수집 실패');
+  } finally {
+    info.mockRestore();
+    error.mockRestore();
+  }
 });
 
 it('한국어 Markdown이 없으면 같은 호스트에서 5초 뒤 영어판을 받아 저장한다', async () => {

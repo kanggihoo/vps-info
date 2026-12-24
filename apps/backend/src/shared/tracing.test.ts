@@ -106,6 +106,12 @@ it('nginx와 요청·로그를 연결하고 내부 호출만 전파한다. 수�
     const matching = logs.filter((record) => record.trace_id === request.traceId && record.span_id === request.spanId);
     expect(matching.map((record) => record.msg)).toEqual(['incoming request', 'handler', 'request completed']);
   }
+  const completed = logs.filter((record) => record.event === 'api.request');
+  expect(completed).toHaveLength(3);
+  expect(completed.find((record) => record.trace_id === second)).toMatchObject({
+    method: 'POST', route: '/api/items/:id', statusCode: 502, durationMs: expect.any(Number),
+  });
+  expect(JSON.stringify(completed)).not.toContain('private-test');
   const app = requests.find((span) => span.traceId === first)!;
   expect(app.status.code ?? 0).toBe(0);
   const internal = spans.find((span) => span.parentSpanId === app.spanId)!;
