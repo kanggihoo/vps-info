@@ -5,7 +5,7 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 
 - **종류**: Standard은 새 Entry를 쌓아 시간순으로 읽고, Ranked는 수집할 때마다 순위표(Rank Snapshot)를 남겨 직전 수집과 비교한 순위 변동으로 본다(ADR-0009).
 - **주기**와 Ranked Feed의 **순위 수**는 처음 등록할 때의 값이다. 운영 중에 DB에서 바꿨다면 DB 값이 우선한다
-  ([지침서 7장](./guides/adding-a-feed.md) 참고).
+  ([Feed 선언과 초기값](./guides/adding-a-feed.md#1-feed-선언과-초기값) 참고).
 - **본문 미리 수집**은 처음 등록할 때 GeekNews, OpenAI News, OpenAI 개발자 블로그, Claude 변경 로그, claude.dev 블로그, Claude Articles, Higgsfield 블로그와
   원문 추출이 확인된 기술 블로그 8곳(토스 테크·라인·카카오페이·AWS 코리아·Cloudflare·Meta Engineering·Vercel·Stripe)에서만 켜 둔다.
   관리 화면에서 설정을 바꾸면 DB 값이 우선한다. 일시정지 중에는 수집하지 않으며 원티드와 원문 읽기 미지원 Feed는 켤 수 없다.

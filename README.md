@@ -1,7 +1,7 @@
 # Trendboda
 
 여러 정보원(RSS, 공식 API, HTML 스크래핑)에서 링크와 메타데이터를 주기적으로 수집하고,
-Feed별로 시간순으로 읽는 개인용 리더입니다. 용어는 [CONTEXT.md](./CONTEXT.md)를 따릅니다.
+Feed별로 시간순으로 읽는 개인용 리더입니다. 용어는 [GLOSSARY.md](./GLOSSARY.md)를 따릅니다.
 
 > 수집기, API, 화면이 동작합니다.
 
@@ -12,6 +12,8 @@ npm workspaces 모노레포입니다(ADR-0008).
 | 워크스페이스 | 내용 |
 | --- | --- |
 | `apps/backend` | 서버(Fastify API)와 수집기, DB 스키마·마이그레이션 |
+| `apps/content-worker` | Mac·Mini PC에서 누락된 원문을 보완하는 CLI |
+| `packages/reader` | 서버·수집기·CLI가 공유하는 원문 요청과 본문 추출 |
 | `apps/web` | React 화면과 디자인 토큰(`DESIGN.md`) |
 | `apps/llm` | Entry 대화 서비스. pi-ai로 Claude·OpenAI·OpenRouter를 도구 없이 부릅니다 (ADR-0018) |
 | `packages/api-types` | 서버와 화면이 함께 쓰는 API 응답 타입 |
@@ -38,7 +40,7 @@ docker compose -f compose.yml -f compose.local.yml up --build
 - 화면: `http://localhost:8000` (app 컨테이너가 빌드된 화면을 서빙)
 - 상태 확인: `curl localhost:8000/api/health`
 - Mac·Mini PC에서 누락된 원문 수집은 [로컬 CLI 사용법](docs/guides/content-worker.md)을 따른다.
-- Feed 하나를 지금 수집: `docker compose -f compose.yml -f compose.local.yml run --rm collector node src/collector/main.ts --once hn-best`
+- 상주 중인 collector에 수집을 요청하려면 관리 화면을 사용합니다. [단발 실행과 본문 검증](./docs/guides/feed-workflow.md#5-변경-검증)은 따로 설명합니다.
 - `apps/backend/src/`를 고치면 app과 collector가 자동으로 재시작한다
 
 ## 배포
@@ -100,7 +102,7 @@ npm run design:lint    # apps/web/DESIGN.md 토큰 참조·대비 검사
 ## 결정 기록
 
 - 등록된 Feed 목록: [docs/feeds.md](./docs/feeds.md)
-- 새 Feed 추가: [docs/guides/adding-a-feed.md](./docs/guides/adding-a-feed.md)
+- [Feed 조사·추가·수정·중단·삭제](./docs/guides/feed-workflow.md) · [Feed와 Handler 구현](./docs/guides/adding-a-feed.md)
 - 구조도: [docs/diagrams/](./docs/diagrams/) (아키텍처, 수집 수명주기, Fetch Attempt 시퀀스)
 - 아키텍처 결정: [docs/adr/](./docs/adr/)
 - 미결 항목: [docs/adr/decisions-later.md](./docs/adr/decisions-later.md)
