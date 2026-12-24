@@ -19,7 +19,17 @@ services:
     # DB 환경 변수에 더해 번역 버튼용 DeepL 키를 받는다(ADR-0011). 비어 있으면 번역만 꺼진다.
     # LLM_URL은 Entry 대화를 넘길 llm 서비스 주소다(ADR-0015). 비우면 대화만 꺼진다.
     # INGEST_TOKEN은 외부 워커 ingest용 Bearer 토큰(`tbi_...`)이다. 비우면 `POST /api/ingest`가 비활성화된다.
-    environment: [POSTGRES_HOST, POSTGRES_PORT, POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD, DEEPL_API_KEY, INGEST_TOKEN, "WANTED_PROXY_URL=${WANTED_PROXY_URL-http://100.66.95.61:18888}", "LLM_URL=${LLM_URL-http://llm:8100}"]
+    environment:
+      - POSTGRES_HOST
+      - POSTGRES_PORT
+      - POSTGRES_DB
+      - POSTGRES_USER
+      - POSTGRES_PASSWORD
+      - DEEPL_API_KEY
+      - INGEST_TOKEN
+      - "WANTED_PROXY_URL=${WANTED_PROXY_URL-http://100.66.95.61:18888}"
+      - "LLM_URL=${LLM_URL-http://llm:8100}"
+      - "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT-http://alloy:4318/v1/traces}"
     # 기본 바인딩은 127.0.0.1(0.0.0.0 노출 금지)이며, 운영에서는 INGEST_BIND_HOST에 VPS Tailscale IP(100.77.180.17)를 넣는다.
     ports: ["${INGEST_BIND_HOST:-127.0.0.1}:${APP_PORT:-8000}:8000"]
     restart: unless-stopped
@@ -43,11 +53,21 @@ services:
     build: { context: ., target: collector }
     image: ghcr.io/kanggihoo/vps-info:${COLLECTOR_IMAGE_TAG:-${IMAGE_TAG:-local}}-collector
     # 원티드는 VPS IP를 막아서 한국 IP의 프록시를 거친다(docs/sources/wanted.md). 비우면 직접 나간다.
-    environment: [POSTGRES_HOST, POSTGRES_PORT, POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD, PRODUCT_HUNT_CLIENT_ID, PRODUCT_HUNT_CLIENT_SECRET, "WANTED_PROXY_URL=${WANTED_PROXY_URL-http://100.66.95.61:18888}"]
+    environment:
+      - POSTGRES_HOST
+      - POSTGRES_PORT
+      - POSTGRES_DB
+      - POSTGRES_USER
+      - POSTGRES_PASSWORD
+      - PRODUCT_HUNT_CLIENT_ID
+      - PRODUCT_HUNT_CLIENT_SECRET
+      - "WANTED_PROXY_URL=${WANTED_PROXY_URL-http://100.66.95.61:18888}"
+      - "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT-http://alloy:4318/v1/traces}"
     restart: unless-stopped
     depends_on:
       migrate: { condition: service_completed_successfully }
-    networks: [vps_data]
+    # Alloy의 내부 OTLP HTTP 주소에만 전송한다. 호스트 포트는 열지 않는다.
+    networks: [vps_data, vps_proxy]
 
   # Entry 대화 서비스(ADR-0015, ADR-0018). pi-ai로 Claude·OpenAI·OpenRouter를 HTTP로 부르고, 도구는 넘기지 않는다.
   # DB 네트워크에 붙지 않고, LLM 인증 정보 말고는 비밀값이 없다. 루트 파일시스템은 읽기 전용이고, 쓰기는 인증 볼륨에만 한다.

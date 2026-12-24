@@ -1,10 +1,14 @@
 /** 단일 상주 수집기가 Entry와 원문 저장 상태를 대기열로 사용한다(ADR-0023). */
 import { setTimeout as sleep } from 'node:timers/promises';
+import { SpanStatusCode } from '@opentelemetry/api';
+import { traceWork } from '../shared/tracing.ts';
+import { logger } from '../shared/logger.ts';
 import { and, desc, eq, gte, inArray, isNull, lt, lte, notInArray, sql, type SQL } from 'drizzle-orm';
 import { database } from '../db/database-client.ts';
 import { collectionError, contentDomainCircuit as circuit, entry, entryContent, feed } from '../db/schema.ts';
 import { feedDefinitions, supportsContentPrefetch } from '../feed-definitions.ts';
-import { fetchOriginalBytes, fetchOriginalPage, ReaderFailure, type OriginalPageFetcher } from '@trendboda/reader/original-page';
+import { fetchBytesWithTrace, fetchPageWithTrace } from '../shared/original-fetch.ts';
+import { ReaderFailure, type OriginalPageFetcher } from '@trendboda/reader/original-page';
 import { readOriginal } from '@trendboda/reader/readable-content';
 import { beginProbe, isSiteFailure, computeSiteFailureState, parseRetryAfter } from './content-circuit.ts';
 
@@ -96,7 +100,7 @@ async function fetchCandidate(candidate: Candidate, owners: Map<string, number>,
       return page;
     }, async (url) => {
       await reserveDestination(new URL(url));
-      return fetchOriginalBytes(url, reserveDestination);
+      return fetchBytesWithTrace(url, reserveDestination);
     });
     return { domain, view };
   } catch (error) {
@@ -117,10 +121,26 @@ async function fetchCandidate(candidate: Candidate, owners: Map<string, number>,
 const automaticUpdate = { target: entryContent.entryId, setWhere: eq(entryContent.status, 'deferred') };
 
 async function prefetch(candidate: Candidate, owners: Map<string, number>, fetchPage: OriginalPageFetcher, now: () => Date) {
+  return traceWork('entry.prefetch', { attributes: { 'feed.id': candidate.feedId, 'entry.id': candidate.id } },
+    async (span) => {
+      const start = performance.now();
+      const result = await storeCandidate(candidate, owners, fetchPage, now);
+      if (!result) return;
+      const fields = { event: 'entry.prefetch', feedId: candidate.feedId, entryId: candidate.id, durationMs: performance.now() - start };
+      if (result.error) {
+        span.setStatus({ code: SpanStatusCode.ERROR });
+        logger.error({ ...fields, outcome: 'failed', reason: result.error.reason }, '원문 수집 실패');
+      } else {
+        logger.info({ ...fields, outcome: 'success' }, '원문 수집 완료');
+      }
+    });
+}
+
+async function storeCandidate(candidate: Candidate, owners: Map<string, number>, fetchPage: OriginalPageFetcher, now: () => Date) {
   const attemptCount = (candidate.attemptCount ?? 0) + 1;
   const { domain, view, error, limit } = await fetchCandidate(candidate, owners, fetchPage, now);
   // 네트워크 요청 중 Feed가 삭제되면 늦은 응답을 버린다. 저장 중에는 삭제가 기다린다.
-  await database.transaction(async (transaction) => {
+  return database.transaction(async (transaction) => {
     const [current] = await transaction.select({ id: feed.id }).from(feed).where(eq(feed.id, candidate.feedId)).for('key share');
     if (!current) return;
     if (error instanceof HostUnavailable) {
@@ -150,7 +170,7 @@ async function prefetch(candidate: Candidate, owners: Map<string, number>, fetch
         nextRetryAt: retry ? new Date(updatedAt.getTime() + (attemptCount === 1 ? 5 : 15) * 60_000) : null };
       await transaction.insert(entryContent).values({ entryId: candidate.id, ...failure })
         .onConflictDoUpdate({ ...automaticUpdate, set: failure });
-      return;
+      return { error };
     }
     const { title, markdown, siteName, byline } = view;
     const reset = makeRecoveredCircuit(updatedAt);
@@ -160,6 +180,7 @@ async function prefetch(candidate: Candidate, owners: Map<string, number>, fetch
       .onConflictDoUpdate({ ...automaticUpdate, set: content });
     await transaction.insert(circuit).values({ domain, ...reset })
       .onConflictDoUpdate({ target: circuit.domain, set: reset });
+    return { error: undefined };
   });
 }
 
@@ -202,7 +223,7 @@ async function selectCandidates(time: Date) {
 }
 
 /** 최근 미수집 글, 재시도, 과거 미수집 글 순으로 최대 세 호스트에서 가져온다(ADR-0023). */
-export async function runContentPrefetchTurn({ fetchOriginalPage: fetchPage = fetchOriginalPage, now }: {
+export async function runContentPrefetchTurn({ fetchOriginalPage: fetchPage = fetchPageWithTrace, now }: {
   fetchOriginalPage?: OriginalPageFetcher;
   now: () => Date;
 }) {

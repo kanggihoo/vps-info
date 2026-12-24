@@ -15,10 +15,12 @@ import { registerFeedRoutes } from './feed/feed-routes.ts';
 import { registerFeedNavigationRoutes } from './feed/feed-navigation-routes.ts';
 import { registerIngestRoutes } from './ingest/ingest-routes.ts';
 import type { IngestStore } from './ingest/ingest-store.ts';
-import { fetchOriginalPage, type OriginalPageFetcher } from '@trendboda/reader/original-page';
+import { fetchPageWithTrace } from '../shared/original-fetch.ts';
+import type { OriginalPageFetcher } from '@trendboda/reader/original-page';
 import { registerAdminRoutes, type AdminRouteOptions } from './admin/admin-routes.ts';
 import { sendApiError } from './error-reply.ts';
 import { handleRouteError } from './route-error-handler.ts';
+import { RequestTracing } from './request-tracing.ts';
 import { PINO_LOGGER_OPTIONS } from '../shared/logger.ts';
 
 /** 화면 빌드 결과(`apps/web/dist`) 위치. 운영 이미지에는 Dockerfile이 같은 경로에 넣어 두고, 로컬에서는 Vite 개발 서버를 쓰므로 없을 수 있다. */
@@ -50,11 +52,12 @@ function makeDefaultTranslator(): TextTranslator | undefined {
 
 /** 서버를 만든다. */
 export async function buildServer(options: BuildServerOptions): Promise<FastifyInstance> {
+  const tracing = new RequestTracing();
   const server = Fastify({
     logger: options.logger ? PINO_LOGGER_OPTIONS : false,
-    // 정상적인 healthcheck 요청은 로그를 남기지 않는다(docs/conventions/logging.md).
-    disableRequestLogging: (request) => request.url === '/api/health',
+    logController: tracing,
   });
+  tracing.register(server);
   // 라우트 plugin은 등록될 때 오류 처리기를 물려받으므로 등록보다 먼저 건다.
   server.setErrorHandler(handleRouteError);
 
@@ -69,7 +72,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   await server.register(registerFeedNavigationRoutes, { prefix: '/api' });
   await server.register(registerEntryRoutes, {
     prefix: '/api',
-    fetchOriginalPage: options.fetchOriginalPage ?? fetchOriginalPage,
+    fetchOriginalPage: options.fetchOriginalPage ?? fetchPageWithTrace,
     translateTexts: options.translateTexts === undefined ? makeDefaultTranslator() : (options.translateTexts ?? undefined),
     listEntriesByRange: options.listEntriesByRange,
   });

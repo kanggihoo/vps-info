@@ -26,6 +26,7 @@ import {
 import { type EntryRangeQuery, parseEntryRangeQuery } from './entry-range-query.ts';
 import type { OriginalPageFetcher } from '@trendboda/reader/original-page';
 import { isWantedJobUrl } from '@trendboda/reader/wanted-job-page';
+import { fetchBytesWithTrace } from '../../shared/original-fetch.ts';
 import { readOriginal } from '@trendboda/reader/readable-content';
 
 const entryIdParamsSchema = {
@@ -117,7 +118,7 @@ export async function registerEntryRoutes(server: FastifyInstance, options: Entr
           return { title: source.title, markdown: source.markdown, siteName: source.siteName, byline: source.byline };
         }
         // 받지 못하면 `ReaderFailure`가 전역 오류 처리기(`route-error-handler.ts`)에서 502가 된다.
-        const view = await readOriginal(source.url, options.fetchOriginalPage);
+        const view = await readOriginal(source.url, options.fetchOriginalPage, fetchBytesWithTrace);
         if (!await saveReaderView(entryId, view)) return sendEntryNotFound(reply);
         return view;
       },

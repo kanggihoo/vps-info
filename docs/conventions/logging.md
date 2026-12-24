@@ -38,8 +38,15 @@ URL의 쿼리 문자열과 예외 메시지·stack에도 비밀값이 들어갈 
 
 ## Trace 연동
 
-OpenTelemetry를 도입할 때는 vps-infra ADR 0017을 따른다(아직 앱의 OpenTelemetry 계측은 미도입 상태다).
+[ADR-0025](../adr/0025-opentelemetry-traces.md)에 따라 `app`과 `collector`가 OpenTelemetry를 사용한다.
 
-- 외부 요청은 nginx가 전달한 `traceparent`를 이어받는다. 앱이 다른 서비스로 요청을 보낼 때도 같은 trace를 이어간다.
-- 활성 span이 있으면 로거가 해당 span의 `trace_id`와 `span_id`를 자동으로 붙인다. 활성 span이 없으면 두 필드를 생략한다.
-- 주기 수집처럼 nginx를 거치지 않는 작업은 단계별 시간이 필요할 때 자체 root span을 시작한다.
+- 활성 span이 있으면 Pino가 `trace_id`와 `span_id`를 자동으로 붙인다. 작업 결과를 기록할 때는 span을 닫기 전에 로거를 호출한다.
+- 외부에서 받은 요청은 nginx의 `traceparent`를 이어받는다. 내부 `llm` 호출에만 헤더를 전파한다.
+- 새로운 수집 작업은 `traceWork`로 감싼다. 공용 HTTP 클라이언트와 PostgreSQL은 그 작업의 자식 span을 만든다.
+- span 이름은 API 경로 템플릿이나 고정된 작업 이름을 쓴다. Feed·Entry ID는 속성으로 넣고 SQL, 바인딩 값, URL 경로·쿼리 원문, 요청·응답 본문, 예외 메시지는 넣지 않는다.
+
+## Grafana 집계
+
+- `api.request`는 API 응답이 끝날 때 `event`에 기록한다. `method`, 경로 템플릿 `route`, `statusCode`, `durationMs`를 함께 남긴다. 정상 healthcheck와 probe는 제외한다.
+- `feed.fetch`와 `entry.prefetch`는 수집 결과를 DB에 반영한 뒤 `event`에 기록한다. `feedId`, `durationMs`, `outcome`(`success` 또는 `failed`)을 남긴다. 실제 요청 없이 건너뛴 작업은 세지 않는다.
+- Feed 성공은 새 Entry 수 `inserted`, 원문 수집은 `entryId`를 포함한다. 원문 실패 후 재시도에 성공하면 두 시도가 각각 집계된다.

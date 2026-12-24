@@ -167,8 +167,11 @@ async function decodeContent(bytes: Buffer, header: string | string[] | undefine
   return bytes;
 }
 
+// 서버는 각 요청의 응답 시간만 측정한다. 로컬 CLI는 계측 없이 같은 요청을 보낸다.
+type ObserveRequest = <T extends { statusCode: number }>(url: URL, method: 'GET', send: () => Promise<T>) => Promise<T>;
+
 /** 리다이렉트와 내부망 차단을 거쳐 응답 상태·헤더·원본 바이트를 받는다. */
-async function fetchOriginalResponse(url: string, beforeRedirect?: BeforeRedirect): Promise<{ status: number; retryAfter?: string; contentType: string; bytes: Buffer; finalUrl: string }> {
+async function fetchOriginalResponse(url: string, beforeRedirect?: BeforeRedirect, observe: ObserveRequest = (_, __, send) => send()): Promise<{ status: number; retryAfter?: string; contentType: string; bytes: Buffer; finalUrl: string }> {
   let remaining = TIMEOUT_MILLISECONDS;
   let currentUrl = new URL(url);
   for (let redirectCount = 0; ; redirectCount += 1) {
@@ -180,11 +183,11 @@ async function fetchOriginalResponse(url: string, beforeRedirect?: BeforeRedirec
     const signal = AbortSignal.timeout(Math.ceil(remaining));
     try {
       assertFetchableUrl(currentUrl);
-      const response = await request(currentUrl, {
+      const response = await observe(currentUrl, 'GET', () => request(currentUrl, {
         dispatcher: (isWantedUrl(currentUrl) && wantedProxyAgent) || dispatcher,
         headers: BROWSER_HEADERS,
         signal,
-      });
+      }));
       const location = response.headers.location;
       if (response.statusCode >= 300 && response.statusCode < 400 && typeof location === 'string') {
         discardBody(response.body);
@@ -218,18 +221,18 @@ async function fetchOriginalResponse(url: string, beforeRedirect?: BeforeRedirec
  *
  * @throws {ReaderFailure} 타임아웃(`timeout`), 5MB 초과(`too-large`), 연결 실패·내부망 주소(`unreachable`)
  */
-export const fetchOriginalPage: OriginalPageFetcher = async (url, beforeRedirect) => {
-  const response = await fetchOriginalResponse(url, beforeRedirect);
+export async function fetchOriginalPage(url: string, beforeRedirect?: BeforeRedirect, observe?: ObserveRequest): Promise<OriginalPage> {
+  const response = await fetchOriginalResponse(url, beforeRedirect, observe);
   return { status: response.status, retryAfter: response.retryAfter, contentType: response.contentType, html: decodeBody(response.bytes, response.contentType), finalUrl: response.finalUrl };
-};
+}
 
 /**
  * 원문 페이지가 참조하는 바이너리 리소스를 가져온다. 2xx가 아니면 `upstream-status`로 실패한다.
  *
  * @throws {ReaderFailure} 2xx가 아니거나(`upstream-status`) 타임아웃·용량 초과·연결 실패일 때
  */
-export const fetchOriginalBytes: OriginalBytesFetcher = async (url, beforeRedirect) => {
-  const response = await fetchOriginalResponse(url, beforeRedirect);
+export async function fetchOriginalBytes(url: string, beforeRedirect?: BeforeRedirect, observe?: ObserveRequest): Promise<Uint8Array> {
+  const response = await fetchOriginalResponse(url, beforeRedirect, observe);
   if (response.status < 200 || response.status >= 300) throw new ReaderFailure('upstream-status', `원문이 ${response.status}로 응답했습니다`, response.status, response.retryAfter);
   return new Uint8Array(response.bytes);
-};
+}

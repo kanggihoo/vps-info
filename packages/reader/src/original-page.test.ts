@@ -88,6 +88,21 @@ async function serveResponse(send: (response: ServerResponse) => void) {
 }
 
 describe('fetchOriginalPage 응답', () => {
+  it('리다이렉트마다 실제 요청을 한 번씩 측정하고 바이너리 요청에도 적용한다', async () => {
+    respondOnce(302, { location: 'https://other.example/article' });
+    respondOnce(200, {}, [Buffer.from('body')]);
+    respondOnce(200, {}, [Buffer.from('bytes')]);
+    const hosts: string[] = [];
+    function observe<T>(url: URL, method: string, send: () => Promise<T>) {
+      hosts.push(method + ' ' + url.hostname);
+      return send();
+    }
+    await fetchOriginalPage('https://example.org/start', undefined, observe);
+    await fetchOriginalBytes('https://cdn.example/content', undefined, observe);
+    expect(hosts).toEqual(['GET example.org', 'GET other.example', 'GET cdn.example']);
+    expect(undici.request).toHaveBeenCalledTimes(3);
+  });
+
   it('실제 302 응답의 본문을 버리고 다음 페이지를 읽는다', async () => {
     await serveResponse((response) => response.writeHead(302, { location: '/article' }).end('Redirecting'));
     await serveResponse((response) => response.end('본문'));
