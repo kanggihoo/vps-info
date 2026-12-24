@@ -3,7 +3,7 @@
  * 로그 형식은 docs/conventions/logging.md를 따른다.
  */
 import pino from 'pino';
-import { traceFields } from './tracing.ts';
+import { getTraceFields } from './tracing.ts';
 
 /**
  * Pino 공통 설정.
@@ -14,7 +14,7 @@ import { traceFields } from './tracing.ts';
  */
 export const PINO_LOGGER_OPTIONS = {
   base: null,
-  mixin: traceFields,
+  mixin: getTraceFields,
   formatters: {
     level: (label: string) => ({ level: label }),
   },

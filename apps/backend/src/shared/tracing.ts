@@ -2,7 +2,7 @@
 import { isSpanContextValid, SpanKind, SpanStatusCode, trace, type Span, type SpanOptions } from '@opentelemetry/api';
 
 /** Pino는 mixin이 돌려준 객체를 수정하므로 호출마다 새 객체를 만든다. */
-export function traceFields() {
+export function getTraceFields() {
   const span = trace.getActiveSpan()?.spanContext();
   return span && isSpanContextValid(span) ? { trace_id: span.traceId, span_id: span.spanId } : {};
 }
@@ -26,8 +26,9 @@ export function traceHttp<T extends { status: number } | { statusCode: number }>
   url: URL, method: string, send: () => Promise<T>,
 ): Promise<T> {
   if (!trace.getActiveSpan()) return send();
-  return traceWork(`${method} ${url.hostname}`, {
-    kind: SpanKind.CLIENT, attributes: { 'server.address': url.hostname, 'http.request.method': method },
+  const verb = method.toUpperCase();
+  return traceWork(`${verb} ${url.hostname}`, {
+    kind: SpanKind.CLIENT, attributes: { 'server.address': url.hostname, 'http.request.method': verb },
   }, async (span) => {
     const response = await send();
     const status = 'statusCode' in response ? response.statusCode : response.status;
