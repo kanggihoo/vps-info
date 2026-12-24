@@ -1,7 +1,7 @@
 # 원티드 데이터 가져오기
 
 원티드([wanted.co.kr](https://www.wanted.co.kr))에서 공고를 어떻게 가져오고, 응답의 숫자가 무엇을 뜻하는지 정리한 문서다.
-Feed 목록은 [등록된 Feed](../feeds.md), Handler 작성 절차는 [새 Feed 추가하기](../guides/adding-a-feed.md)를 본다.
+Feed 목록은 [등록된 Feed](../feeds.md), Handler 변경은 [Feed와 Handler 구현](../guides/adding-a-feed.md)을 본다.
 
 **공식 API가 아니다.** 아래 주소는 원티드 웹이 자기 화면에서 쓰는 것이라, 예고 없이 바뀔 수 있다. 확인 시점은 **2026-09-30**이고, 값이 어긋나면 6장 방법으로 다시 확인한다.
 
