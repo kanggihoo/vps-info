@@ -30,7 +30,9 @@ else
   elif [[ "$DEPLOY" != success ]]; then
     stage=deploy
   fi
-  summary="${COMMIT_MESSAGE%%$'\n'*}"
+  summary="${COMMIT_MESSAGE:-}"
+  summary="${summary%%$'\n'*}"
+  summary="${summary%$'\r'}"
   summary="${summary:-수동 재배포}"
   details="${GITHUB_SHA::7} · $ACTOR · main"
   if [[ -n "${TARGETS:-}" ]]; then details+=$'\n'"대상 · $TARGETS"; fi
@@ -53,6 +55,6 @@ jq -cn --arg topic "$topic" --arg title "$job $result · vps-info" --arg click "
   --argjson priority "$priority" --arg summary "$summary" --arg details "$details" --arg link "$link" \
   '{topic:$topic, title:$title, click:$click, priority:$priority,
     message:"\($summary[:600])\n\($details[:300])\n\($link)"}' |
-  curl -fsS --max-time 10 -H "Authorization: Bearer $NTFY_TOKEN" \
+  curl -fsS --max-time 10 -H @<(printf 'Authorization: Bearer %s\n' "$NTFY_TOKEN") \
     -H 'Content-Type: application/json' --data-binary @- "${NTFY_URL%/}/" >/dev/null ||
   echo '[notify] 알림 전송 실패(결과에는 영향 없음)'
