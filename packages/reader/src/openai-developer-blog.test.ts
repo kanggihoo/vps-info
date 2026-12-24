@@ -27,6 +27,34 @@ ${code}
   });
 });
 
+it('공식 Markdown 속 HTML 그림과 참조 링크의 경로를 원본 문법을 유지하며 보완한다', async () => {
+  const example = '```html\n<img src="/example">\n```';
+  const body = `<figure>
+  <img
+    src="/images/blog/cover.webp"
+    alt="예시 src='/unchanged'" />
+  <a href='/blog/post'>글</a>
+  <a href="https://example.org/?return=/keep">외부</a>
+  <video poster=/poster><source src="//cdn.example/video"></video>
+</figure>
+
+[링크](</docs?a=1&amp;b=2>) ![그림][cover]
+[![작은 그림](/thumb)](/large "보기")
+
+[cover]: /cover.jpg "표지"
+
+${example}`;
+  const view = await readOriginal(url, async () => response('# 제목\n\n' + body));
+  expect(view.markdown).toBe(body
+    .replace('/images/blog/', 'https://developers.openai.com/images/blog/')
+    .replace('/blog/post', 'https://developers.openai.com/blog/post')
+    .replace('/poster', 'https://developers.openai.com/poster')
+    .replace('/docs?', 'https://developers.openai.com/docs?')
+    .replace('/thumb', 'https://developers.openai.com/thumb')
+    .replace('/large', 'https://developers.openai.com/large')
+    .replace('/cover.jpg', 'https://developers.openai.com/cover.jpg'));
+});
+
 it('한국어판이 404이면 같은 slug의 영어 Markdown으로 읽는다', async () => {
   const fetchPage = vi.fn(async (address: string) => address.includes('ko-KR')
     ? { ...response(''), status: 404 } : response('# English\n\nFull text', address));

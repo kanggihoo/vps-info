@@ -1,4 +1,5 @@
 /** OpenAI 개발자 블로그는 HTML에서 일부 섹션이 빠지므로 공식 Markdown을 읽는다. */
+import { load } from 'cheerio';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import type { ReaderView } from '@trendboda/api-types';
 import { type OriginalPage, type OriginalPageFetcher, ReaderFailure } from './original-page.ts';
@@ -16,22 +17,49 @@ export async function fetchOpenaiBlogMarkdown(slug: string, fetchPage: OriginalP
   return page.status === 404 ? fetchPage(`${ORIGIN}/blog/${slug}.md`) : page;
 }
 
-// 원문의 코드 예시나 링크 문구는 그대로 두고 실제 링크와 이미지의 루트 상대 경로만 보완한다.
+// 공식 Markdown에는 여러 줄짜리 <figure>와 <img>도 있다. alt나 코드에 적힌 예시를 바꾸지 않도록 속성 위치를 쓴다.
+function htmlLinkOffsets(source: string, start: number) {
+  const document = load(source, { sourceCodeLocationInfo: true }, false);
+  const offsets: number[] = [];
+  for (const element of document('a, img, video, source')) {
+    const location = element.sourceCodeLocation as { attrs?: Record<string, { startOffset: number; endOffset: number }> } | undefined;
+    for (const name of ['href', 'src', 'poster']) {
+      const attribute = location?.attrs?.[name];
+      if (!attribute) continue;
+      const value = source.slice(attribute.startOffset, attribute.endOffset);
+      const prefix = /^[^=]+=\s*["']?\s*(?=\/(?!\/))/.exec(value);
+      if (prefix) offsets.push(start + attribute.startOffset + prefix[0].length);
+    }
+  }
+  return offsets;
+}
+
+// 원문을 다시 직렬화하지 않고 루트 상대 경로 앞에만 사이트 주소를 넣는다.
 function resolveLinks(markdown: string): string {
   const nodes = [...fromMarkdown(markdown).children];
   const offsets: number[] = [];
   for (const node of nodes) {
-    if ('children' in node) nodes.push(...node.children);
-    if ((node.type !== 'link' && node.type !== 'image') || !node.position || !/^\/(?!\/)/.test(node.url)) continue;
-    const { start, end } = node.position;
-    const source = markdown.slice(start.offset, end.offset);
-    const destination = source.lastIndexOf('](' + node.url);
-    if (destination >= 0) offsets.push(start.offset! + destination + 2);
+    if ('children' in node) for (const child of node.children) nodes.push(child);
+    const start = node.position?.start.offset;
+    const end = node.position?.end.offset;
+    if (start === undefined || end === undefined) continue;
+    if (node.type === 'html') {
+      offsets.push(...htmlLinkOffsets(markdown.slice(start, end), start));
+    } else if ((node.type === 'link' || node.type === 'image' || node.type === 'definition') && /^\/(?!\/)/.test(node.url)) {
+      // 링크 문구에 이미지가 들어갈 수 있고 URL의 엔티티는 파서가 이미 디코딩했다.
+      const labelEnd = node.type === 'link' ? node.children.at(-1)?.position?.end.offset ?? start : start;
+      const marker = node.type === 'definition' ? /\]:\s*<?\/(?!\/)/ : /\]\(\s*<?\/(?!\/)/;
+      const match = marker.exec(markdown.slice(labelEnd, end));
+      if (match) offsets.push(labelEnd + match.index + match[0].length - 1);
+    }
   }
-  for (const offset of offsets.sort((a, b) => b - a)) {
-    markdown = markdown.slice(0, offset) + ORIGIN + markdown.slice(offset);
+  let cursor = 0;
+  const parts = [];
+  for (const offset of offsets.sort((a, b) => a - b)) {
+    parts.push(markdown.slice(cursor, offset), ORIGIN);
+    cursor = offset;
   }
-  return markdown;
+  return parts.join('') + markdown.slice(cursor);
 }
 
 /** 문서 색인 안내와 중복 제목을 본문에서 빼고, Markdown 응답만 허용한다. */
