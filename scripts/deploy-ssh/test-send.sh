@@ -48,8 +48,10 @@ check() {
 }
 check '' 0 0 ''
 MODE=erd check '' 0 0 '' ' erd'
+PARTIAL_BASE=$GITHUB_SHA check '' 0 0 '' " base=$GITHUB_SHA"
 timeout='ssh: connect to host 100.64.0.1 port 2222: Connection timed out'
 check "$timeout" 255 0 'retry=true'
+GITHUB_JOB=deploy_retry PARTIAL_BASE=$GITHUB_SHA check '' 0 0 '' " base=$GITHUB_SHA"
 GITHUB_JOB=deploy_retry check "$timeout" 255 255 ''
 check 'Host key verification failed.' 255 255 ''
 check 'Permission denied (publickey).' 255 255 ''

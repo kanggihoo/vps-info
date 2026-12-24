@@ -34,17 +34,29 @@ deployment_targets() {
     rm -f "$changes"
     return 1
   fi
-  local targets=''
+  local targets='' app='' collector='' migrate='' llm='' full=''
   while IFS= read -r -d '' path; do
     case "$path" in
       docs/*|README.md|AGENTS.md|CLAUDE.md|GLOSSARY.md|CONSTRAINTS.md|.github/pull_request_template.md) continue ;;
       apps/backend/tests/*|apps/backend/src/test-support/*|apps/content-worker/src/*|apps/content-worker/bin/*|scripts/install-cli.mjs) continue ;;
       apps/*/src/*.test.ts|apps/web/src/*.test.tsx|packages/reader/src/*.test.ts|scripts/*.test.mjs) continue ;;
-      *) targets=$all_targets; break ;;
+      scripts/test-*.sh|scripts/deploy-ssh/test-send.sh|apps/*/vitest.config.ts|packages/reader/vitest.config.ts) continue ;;
+      apps/web/package.json) full=1; break ;;
+      apps/web/*|apps/backend/src/server/*) app=1 ;;
+      apps/backend/src/collector/*) collector=1 ;;
+      apps/llm/src/*) llm=1 ;;
+      # run-migrations.ts도 DB 모듈과 공통 로거를 사용한다.
+      apps/backend/drizzle/*|apps/backend/src/db/*|apps/backend/src/shared/logger.ts)
+        migrate=1; app=1; collector=1 ;;
+      apps/backend/src/feed-definitions.ts|apps/backend/src/shared/*|packages/reader/src/*)
+        app=1; collector=1 ;;
+      *) full=1; break ;;
     esac
   done < "$changes"
   rm -f "$changes"
-  echo "$targets"
+  if [[ -n "$full" ]]; then echo "$all_targets"; return 0; fi
+  targets="${migrate:+migrate }${app:+app }${collector:+collector }${llm:+llm }"
+  echo "${targets% }"
 }
 
 plan_deployment() {
@@ -56,6 +68,9 @@ plan_deployment() {
     fi
   fi
   echo "targets=$targets" >> "$GITHUB_OUTPUT"
+  if [[ -n "$targets" && "$targets" != "$all_targets" ]]; then
+    echo "partial_base=$base" >> "$GITHUB_OUTPUT"
+  fi
   echo "배포 대상 · ${targets:-없음}" >> "$GITHUB_STEP_SUMMARY"
 }
 

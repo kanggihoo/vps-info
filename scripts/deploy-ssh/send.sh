@@ -2,6 +2,10 @@
 # main의 배포 job에서만 실행한다. Tailscale SSH(22)와 기존 OpenSSH(2222)를 구분한다.
 set -euo pipefail
 : "${DEPLOY_KEY:?}" "${VPS_HOST_KEY:?}" "${VPS_USER:?}" "${VPS_HOST:?}" "${GITHUB_SHA:?}"
+if [[ -n "${PARTIAL_BASE:-}" ]]; then
+  [[ "$PARTIAL_BASE" =~ ^[0-9a-f]{40}$ && -z "${MODE:-}" ]] || exit 2
+  MODE="base=$PARTIAL_BASE"
+fi
 if ! [[ "$VPS_HOST" =~ ^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
   echo '배포 대상은 Tailscale IPv4 주소여야 합니다.' >&2
   exit 1

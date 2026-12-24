@@ -38,6 +38,7 @@ jobs:
       actions: read
     outputs:
       targets: ${{ steps.plan.outputs.targets }}
+      partial_base: ${{ steps.plan.outputs.partial_base }}
       started: ${{ steps.clock.outputs.started }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -61,6 +62,9 @@ jobs:
 
       - name: Test deployment plan
         run: ./scripts/test-deploy-plan.sh
+
+      - name: Test service tags, partial rollout and rollback
+        run: ./scripts/test-deploy.sh
 
       - name: Build test image
         run: docker build --target test -t vps-info-test .
@@ -108,21 +112,17 @@ jobs:
 
       - uses: docker/setup-buildx-action@v4
 
-      # 네 target이 Dockerfile 하나의 stage를 공유하므로 bake로 한 번에 빌드한다.
-      # source label은 패키지를 이 레포에 연결한다. 빌드 캐시는 아직 두지 않는다(느려지면 type=gha를 붙인다).
       - name: Build and push
         env:
           IMAGE_TAG: ${{ github.sha }}
-        run: >-
-          docker buildx bake -f compose.yml --push
-          --set "*.labels.org.opencontainers.image.source=https://github.com/${{ github.repository }}"
-          migrate app collector llm
+          TARGETS: ${{ needs.check.outputs.targets }}
+        run: ./scripts/build-images.sh --push
 
   # VPS에서 scripts/deploy.sh를 실행한다. 이 key는 VPS authorized_keys의 forced command로 묶여 있어
-  # "<sha> [erd]" 말고는 아무것도 실행할 수 없다. 배포 내용(checkout, .env 복호화, pull, up --wait, ERD)은 그 스크립트에 있다.
+  # SHA와 선택적 기준 SHA 또는 erd만 받는다. 서비스 목록은 VPS에서도 같은 규칙으로 계산한다.
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: image
+    needs: [check, image]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions: &deploy_permissions
@@ -155,11 +155,12 @@ jobs:
           VPS_HOST: ${{ secrets.TS_VPS_IPV4 }}
           DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
           MODE: ${{ inputs.erd && 'erd' || '' }}
+          PARTIAL_BASE: ${{ needs.check.outputs.partial_base }}
         run: ./scripts/deploy-ssh/send.sh
 
   # 별도 job으로 새 runner를 받는다. 이미지와 SHA, 수동 ERD 옵션은 그대로 쓴다.
   deploy_retry:
-    needs: deploy
+    needs: [check, deploy]
     if: needs.deploy.outputs.retry == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20

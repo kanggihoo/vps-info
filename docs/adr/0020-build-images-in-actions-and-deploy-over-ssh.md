@@ -2,7 +2,7 @@
 
 - 상태: 수용
 - 결정일: 2026-11-20
-- 수정일: 2026-12-24 (운영 변경 판정과 알림)
+- 수정일: 2026-12-24 (서비스별 빌드·배포와 알림)
 - 관련: ADR-0001(결정 3을 대체), vps-infra ADR 0018·0019
 
 ## 배경
@@ -19,23 +19,28 @@ ADR-0001 결정 3("이미지는 그 이미지가 실행될 대상 위에서 빌�
 1. **빌드 위치**: `main` 커밋의 이미지는 GitHub Actions(`.github/workflows/ci.yml`의 `image` job)가 `docker buildx bake -f compose.yml`로 빌드해
    `ghcr.io/kanggihoo/vps-info:<커밋 SHA>-<서비스>`로 push한다. 패키지는 하나이고 public이다. ADR-0001 결정 3을 대체한다.
 2. **배포 경로**: `deploy`와 `deploy_retry`는 GitHub OIDC로 임시 Tailscale 기기를 등록한다. `tag:vps-info-deploy` 기기는 VPS의 Tailscale IPv4 TCP 2222에만 접근한다.
-   `scripts/deploy-ssh/send.sh`가 기존 OpenSSH host key를 검증하고 SSH로 `kkh@VPS`에 `<sha> [erd]`만 보낸다.
+   `scripts/deploy-ssh/send.sh`가 기존 OpenSSH host key를 검증한다. SSH 명령은 전체 배포 시 `<sha> [erd]`, 부분 배포 시 `<sha> base=<마지막 배포 SHA>`다.
    VPS의 Tailscale SSH가 22번을 사용하므로, 사용자 systemd socket이 Tailscale 주소의 2222번에서 받아 `127.0.0.1:22`로 전달한다. VPS `authorized_keys`의 이 key는
    `command="/home/kkh/app/vps-info/scripts/deploy.sh",restrict`로 묶여 그 스크립트 말고는 실행할 수 없다.
-3. **배포 내용**: `scripts/deploy.sh`가 `~/app/vps-info` checkout을 그 SHA로 맞추고(main 이력만 허용), 커밋된 SOPS 파일로 `.env`를 만들고(sops 공식 이미지, key는 `~/.config/sops/age/keys.txt`),
-   `IMAGE_TAG=<sha>`로 `docker compose pull` → `up -d --no-build --wait`를 실행한다. 마이그레이션이 바뀌었거나 `erd`를 받으면 `scripts/erd.sh`로 ERD를 만든다.
+3. **배포 내용**: `scripts/deploy.sh`가 main 이력만 허용하고 `~/app/vps-info` checkout을 맞춘다. SOPS 복호화 결과에 서비스별 태그를 더한 임시 환경 파일로 대상 서비스만 pull한 뒤 `up -d --no-build --wait`를 실행한다. 성공 후 `.env`를 교체한다. 마이그레이션이 바뀌었거나 `erd`를 받으면 ERD를 만든다.
 4. **직렬화**: `deploy.sh`는 `/tmp/vps-deploy.lock`을 `flock`으로 잡는다. 다른 프로젝트의 배포 스크립트도 같은 lock을 쓴다.
 5. **검사**: `main`에서도 `check:task`가 먼저 돌고, 통과해야 `image`와 `deploy`로 넘어간다. 수동 재배포는 `workflow_dispatch`(main 선택, `erd` 옵션)로 한다.
 6. **Jenkins 제거**: `Jenkinsfile`을 삭제한다. Jenkins 전용이던 vitest JUnit 출력 설정도 지운다.
 7. **SSH 연결 재시도**: 각 runner는 `ConnectTimeout=15`, `ConnectionAttempts=1`로 한 번만 연결한다.
    첫 `deploy`에서 OpenSSH가 종료 코드 255와 TCP 연결 시간 초과를 보고하고 연결 성공 기록이 없을 때만
-   `deploy_retry`가 새 GitHub-hosted runner에서 동일한 SHA와 ERD 옵션으로 한 번 더 시도한다.
+   `deploy_retry`가 새 GitHub-hosted runner에서 동일한 SHA와 기준 SHA 또는 ERD 옵션으로 한 번 더 시도한다.
    첫 job은 경고와 `retry=true`를 남기고 재시도 job이 최종 배포 결과를 결정한다. ntfy에는 최종 결과만 보낸다.
    SSH handshake, host key 검증, 인증, 원격 명령 실행 중의 실패와 원인 불명 오류는 재시도하지 않는다.
 8. **알림**은 같은 저장소의 PR 검사 실패를 `vps-info-ci`로, main의 검사·빌드·배포 실패와 실제 배포 성공을 `vps-info-deploy`로 보낸다. 정상 생략, fork PR, 취소된 실행은 제외한다. 배포 알림에는 대상과 경과 시간을 표시한다. 실패는 우선순위 5로 보내고 알림 전송 실패는 배포 결과를 바꾸지 않는다.
 9. **변경 범위**는 [배포 판정 스크립트](../../scripts/deploy-plan.sh)가 Actions API에서 찾은 마지막 main 배포 성공 SHA와 비교한다. 직전 push만 보면 대기 중 취소되거나 배포하지 못한 변경을 놓친다.
    정상적으로 배포를 생략한 실행은 거슬러 올라간다. 최근 이력에서 기준을 찾지 못하거나 실패·취소·이력 불일치가 있으면 전체를 배포한다. 수동 실행과 재실행도 전체 배포다.
    일반 문서, 테스트, 로컬 CLI 소스만 변경되면 필수 검사를 마치고 종료한다. 빌드 입력인 `apps/web/DESIGN.md`와 워크스페이스의 `package.json`은 제외 대상에 넣지 않는다.
+10. **서비스 선택**은 Actions와 VPS가 같은 Git diff 규칙을 사용한다. 예를 들어 화면 변경은 app, Feed 선언 변경은 app과 collector, DB 변경은 migrate와 app과 collector를 함께 배포한다.
+    의존 서비스가 추가되면 [경로 규칙](../../scripts/deploy-plan.sh)과 [판정 테스트](../../scripts/test-deploy-plan.sh)를 같이 바꾼다. 규칙 자체의 변경과 미분류 경로는 전체 배포한다.
+    migrate가 대상이면 Compose의 마이그레이션 성공 조건을 유지한다. 그 외에는 `--no-deps`로 migrate 재실행을 막는다.
+11. **부분 배포의 전제**는 VPS의 HEAD, 마지막 성공한 `.env`의 SHA, Actions가 보낸 기준 SHA가 일치하고 미완료 표시가 없는 것이다.
+    서비스 조합 기록은 VPS의 `.git/vps-info-releases/<sha>`에 migrate, app, collector, llm 순서로 SHA만 남긴다. 도입 직전 전체 배포에는 공통 태그를 사용한다.
+    기준이나 기록이 다르면 중단한다. 컨테이너 전환 도중 실패하면 일부만 바뀌었을 수 있으므로 `pending`을 남긴다. main 수동 전체 배포나 성공한 버전으로 복구해야 한다.
 
 ## 검토한 대안들
 
@@ -61,7 +66,7 @@ ADR-0001 결정 3("이미지는 그 이미지가 실행될 대상 위에서 빌�
 
 ADR-0001이 결정 3을 택한 이유는 macOS(arm64)에서 amd64 이미지를 만들면 QEMU 에뮬레이션으로 느리다는 것이었다.
 GitHub-hosted runner는 VPS와 같은 amd64라 이 비용이 없다. 배포는 이미지 pull과 재시작만 남아 VPS 부하가 작고,
-PR·main 검사·빌드·배포 로그가 모두 Actions 한 곳에 모인다. 롤백은 이전 main SHA로 `deploy.sh`를 다시 실행하면 된다.
+PR·main 검사·빌드·배포 로그가 모두 Actions 한 곳에 모인다. VPS에서 이전 배포 SHA로 `deploy.sh`를 실행하면 기록된 서비스 조합을 다시 띄운다. DB 변경은 별도로 복구한다.
 
 [2026-12-18 배포](https://github.com/kanggihoo/vps-info/actions/runs/50196302192)는 TCP 연결을 135초 기다리다 실패했고,
 다른 runner에서 같은 SHA를 배포해 성공했다. [12월 22일 첫 시도](https://github.com/kanggihoo/vps-info/actions/runs/50978541385/attempts/1)에는 두 runner 모두 연결하지 못했다.
@@ -83,10 +88,10 @@ VPS의 OpenSSH에서는 프록시가 연결한 주소가 보인다. runner 출�
 ## 결과
 
 - VPS에 `~/app/vps-info` checkout이 생긴다. 운영 compose 명령(`scripts/llm-login.sh` 등)을 그 디렉터리에서 실행한다.
-- 운영 `.env`에 `IMAGE_TAG`가 들어가므로, 손으로 `docker compose`를 실행해도 배포된 이미지를 가리킨다.
+- 운영 `.env`의 `IMAGE_TAG`는 릴리스 SHA다. 각 서비스는 `<서비스>_IMAGE_TAG`를 우선 사용하고 없을 때만 공통 태그를 사용한다.
 - 로컬과 배포가 같은 Dockerfile·compose를 쓴다는 ADR-0001의 나머지 결정은 그대로다. 로컬은 `local-*` 태그로 계속 빌드한다.
 - GitHub에 `VPS_DEPLOY_KEY` secret이 생긴다. 이 key로 할 수 있는 일은 main 이력의 커밋을 배포하는 것뿐이다.
 - 이미지가 GHCR에 쌓인다. VPS는 현재 태그 말고는 지우지만 GHCR 쪽은 정리하지 않는다.
 - VPS host key가 바뀌면 `ci.yml`의 `VPS_HOST_KEY`를 고칠 때까지 배포가 실패한다.
-- hosted runner에는 빌드 캐시가 없어 매번 처음부터 빌드한다. 느려지면 buildx `type=gha` 캐시를 붙인다.
+- [빌드 스크립트](../../scripts/build-images.sh)는 GHCR의 `buildcache-<서비스>`에 BuildKit 캐시를 분리한다. 캐시 저장 실패는 이미지 배포를 막지 않는다.
 - vps-infra에서 두 토픽과 전용 발행 계정 `info-ci`를 먼저 배포한다(vps-infra ADR 0023). 이 저장소의 Actions variable `NTFY_URL`은 `https://ntfy.kkh-hub.tech`, secret `NTFY_TOKEN`은 vps-infra 운영 SOPS의 `NTFY_INFO_TOKEN`을 사용한다. 앱 컨테이너에 토큰을 전달하지 않는다.

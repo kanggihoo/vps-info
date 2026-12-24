@@ -1,68 +1,115 @@
 #!/usr/bin/env bash
-# 운영 VPS 배포. GitHub Actions가 GHCR에 이미지를 올린 뒤 SSH로 부른다(vps-infra ADR 0019).
-#
-#   SSH  authorized_keys: command="/home/kkh/app/vps-info/scripts/deploy.sh",restrict ssh-ed25519 ... vps-info-deploy
-#        Actions는 `ssh kkh@<VPS> "<sha> [erd]"`를 보내고, 그 문자열은 SSH_ORIGINAL_COMMAND로 들어온다.
-#   수동 ~/app/vps-info/scripts/deploy.sh <sha> [erd]     # 롤백은 이전 main 커밋 SHA를 넘긴다
-#
-# <sha>  배포할 main 커밋(40자). 이 커밋을 checkout하고 같은 SHA 태그의 이미지를 pull한다.
-# erd    마이그레이션 변경이 없어도 ERD를 다시 만든다(처음 채우거나 실패 뒤 다시 만들 때).
-#
-# 전체를 { }로 감싼 이유: 아래 git checkout이 실행 중인 이 파일을 바꿔도 bash는 이미 다 읽은 내용으로 끝까지 실행한다.
+# VPS의 SSH forced command. 전체 배포는 <sha> [erd], 부분 배포는 <sha> base=<직전 배포 sha>.
+# 로컬에서 scripts/deploy.sh <배포했던 sha>를 실행하면 해당 서비스 조합으로 롤백한다.
+# checkout으로 이 파일이 바뀌어도 시작할 때 읽은 버전으로 끝까지 실행한다.
 {
 set -euo pipefail
-
-# SSH로 온 문자열은 외부 입력이다. 셸로 해석하지 않고 형식만 허용한다.
-read -r sha mode extra <<<"${SSH_ORIGINAL_COMMAND-$*}" || true
-if ! [[ "${sha:-}" =~ ^[0-9a-f]{40}$ ]] || ! [[ -z "${mode:-}" || "$mode" == erd ]] || [[ -n "${extra:-}" ]]; then
-    echo "usage: deploy.sh <40자 commit sha> [erd]" >&2
+cd "$(dirname "$0")/.."
+umask 077
+command_line=${SSH_ORIGINAL_COMMAND-$*}
+if [[ ! "$command_line" =~ ^([0-9a-f]{40})(\ (erd|base=([0-9a-f]{40})))?$ ]]; then
+    echo 'usage: deploy.sh <40자 commit sha> [erd|base=<40자 sha>]' >&2
     exit 2
 fi
+sha=${BASH_REMATCH[1]}
+mode=${BASH_REMATCH[3]:-}
+base=${BASH_REMATCH[4]:-}
 
-cd "$(dirname "$0")/.."
-
-# vps-infra 배포와 같은 lock을 잡아 VPS에서 배포가 한 번에 하나만 돈다(재시작·pull 경합 방지).
+# vps-infra와 같은 lock으로 checkout, pull, 컨테이너 전환과 성공 기록을 직렬화한다.
 exec 9>/tmp/vps-deploy.lock
 flock -w 900 9 || { echo "[deploy] 다른 배포가 15분 넘게 끝나지 않는다" >&2; exit 1; }
-
-# main 이력의 커밋만 배포한다. 배포 key가 새도 main에 없는 코드는 올릴 수 없다.
-previous="$(git rev-parse HEAD)"
+previous=$(git rev-parse HEAD)
+last_success=$previous
+if [[ -f .env ]]; then
+    recorded=$(sed -nE 's/^IMAGE_TAG=([0-9a-f]{40})$/\1/p' .env)
+    if [[ "$recorded" =~ ^[0-9a-f]{40}$ ]]; then last_success=$recorded; fi
+fi
 git fetch --quiet origin main
 if ! git merge-base --is-ancestor "$sha" origin/main; then
     echo "[deploy] $sha 는 origin/main 이력에 없다" >&2
     exit 1
 fi
-# reset --hard가 아니라 checkout이다. 운영 checkout에 손으로 고친 tracked 파일이 있으면 덮어쓰지 않고 멈춘다.
-git checkout --quiet --detach "$sha"
-echo "[deploy] $(git log -1 --format='%h %s')"
 
-# 운영 .env는 커밋된 SOPS 파일에서 매번 다시 만든다. VPS에서 .env를 직접 고치면 다음 배포에서 덮어써진다.
-# sops는 호스트에 설치하지 않고 공식 이미지로 실행한다. key는 ~/.config/sops/age/keys.txt(vps-infra와 공용)다.
-umask 077
-tmp="$(mktemp .env.XXXXXX)"
+# 서비스 순서대로 네 SHA만 보존한다. .env의 비밀값은 배포 이력에 복사하지 않는다.
+releases=$(git rev-parse --git-path vps-info-releases)
+mkdir -p "$releases"
+services=(migrate app collector llm)
+keys=(MIGRATE_IMAGE_TAG APP_IMAGE_TAG COLLECTOR_IMAGE_TAG LLM_IMAGE_TAG)
+targets="${services[*]}"
+tags=("$sha" "$sha" "$sha" "$sha")
+read_release() {
+    local release=$1 tag
+    if [[ -f "$releases/$release" ]]; then
+        read -r -a tags < "$releases/$release"
+        [[ ${#tags[@]} == 4 ]] || exit 1
+        for tag in "${tags[@]}"; do [[ "$tag" =~ ^[0-9a-f]{40}$ ]] || exit 1; done
+    else
+        # 서비스별 배포 도입 전에는 모든 서비스가 같은 태그를 사용했다.
+        tags=("$release" "$release" "$release" "$release")
+    fi
+}
+if [[ -n "$base" ]]; then
+    # Actions와 VPS 모두 같은 이력에서 서비스를 계산한다. 임의의 서비스명이나 태그 목록을 받지 않는다.
+    if [[ "$previous" != "$base" || "${recorded:-}" != "$base" || -e "$releases/pending" ]]; then
+        echo '[deploy] VPS 배포 기준이 다릅니다. main 전체 재배포가 필요합니다.' >&2
+        exit 1
+    fi
+    source ./scripts/deploy-plan.sh
+    targets=$(deployment_targets "$base" "$sha")
+    [[ -n "$targets" && "$targets" != "$all_targets" ]] || exit 2
+    read_release "$base"
+    if [[ -f "$releases/$base" ]] || grep -Eq '^(APP|COLLECTOR|LLM|MIGRATE)_IMAGE_TAG=' .env; then
+        for i in "${!services[@]}"; do
+            if ! grep -Fxq "${keys[i]}=${tags[i]}" .env; then
+                echo '[deploy] 서비스 태그 기록 불일치. main 전체 재배포가 필요합니다.' >&2
+                exit 1
+            fi
+        done
+    fi
+    for i in "${!services[@]}"; do
+        if [[ " $targets " == *" ${services[i]} "* ]]; then tags[i]=$sha; fi
+    done
+elif [[ -z "${SSH_ORIGINAL_COMMAND+x}" ]]; then
+    read_release "$sha"
+fi
+read -r -a selected <<< "$targets"
+echo "[deploy] $sha · $targets"
+
+# 실패 시 직전 .env를 유지한다. 다음 부분 배포는 전체 복구가 성공할 때까지 차단한다.
+tmp=$(mktemp .env.XXXXXX)
 trap 'rm -f "$tmp"' EXIT
+git checkout --quiet --detach "$sha"
 docker run --rm --network none \
     -v "$HOME/.config/sops/age/keys.txt:/age/keys.txt:ro" -e SOPS_AGE_KEY_FILE=/age/keys.txt \
     -v "$PWD/secrets:/secrets:ro" \
     ghcr.io/getsops/sops:v3.13.3-alpine decrypt /secrets/env.prod.sops.env > "$tmp"
-# compose가 .env에서 IMAGE_TAG를 읽으므로, 배포 뒤 손으로 docker compose를 실행해도 같은 이미지를 가리킨다.
-printf 'IMAGE_TAG=%s\n' "$sha" >> "$tmp"
+unset IMAGE_TAG MIGRATE_IMAGE_TAG APP_IMAGE_TAG COLLECTOR_IMAGE_TAG LLM_IMAGE_TAG
+printf '\nIMAGE_TAG=%s\n' "$sha" >> "$tmp"
+for i in "${!keys[@]}"; do printf '%s=%s\n' "${keys[i]}" "${tags[i]}" >> "$tmp"; done
+
+docker compose --env-file "$tmp" pull --quiet "${selected[@]}"
+touch "$releases/pending"
+# DB 변경은 compose의 service_completed_successfully 조건을 유지한다.
+# 다른 배포는 app이나 collector를 올릴 때 기존 migrate를 다시 시작하지 않는다.
+if [[ " $targets " == *' migrate '* ]]; then
+    docker compose --env-file "$tmp" up -d --no-build --wait --wait-timeout 180 "${selected[@]}"
+else
+    docker compose --env-file "$tmp" up -d --no-deps --no-build --wait --wait-timeout 180 "${selected[@]}"
+fi
+docker compose --env-file "$tmp" ps -a
+printf '%s\n' "${tags[*]}" > "$releases/$sha.tmp"
+mv "$releases/$sha.tmp" "$releases/$sha"
 mv "$tmp" .env
 
-# migrate가 성공한 뒤 app과 collector가 뜨고, --wait가 healthcheck까지 기다린다.
-docker compose pull --quiet
-docker compose up -d --no-build --wait --wait-timeout 180
-docker compose ps -a
-
-# 지금 쓰는 태그 말고는 지운다. 롤백은 GHCR에서 다시 pull한다. 실행 중인 이미지는 docker가 지우지 않는다.
+# 태그가 서로 달라도 현재 릴리스의 이미지는 모두 보존한다.
 docker images ghcr.io/kanggihoo/vps-info --format '{{.Repository}}:{{.Tag}}' \
-    | grep -v ":$sha-" | xargs -r docker rmi >/dev/null 2>&1 || true
+    | grep -Ev ":(${tags[0]}-migrate|${tags[1]}-app|${tags[2]}-collector|${tags[3]}-llm)$" \
+    | xargs -r docker rmi >/dev/null 2>&1 || true
 
-# ponytail: ERD 판정 기준은 직전 checkout이다. 앞선 배포가 checkout 뒤에 실패했다면 그 변경을 놓칠 수 있어 `erd`로 다시 만든다.
-if [[ "${mode:-}" == erd ]] || ! git diff --quiet "$previous" "$sha" -- apps/backend/drizzle; then
-    # ERD는 부가 기능이라 실패해도 배포는 성공으로 둔다. ::warning::은 Actions 화면에 경고로 보인다.
+if [[ "$mode" == erd ]] || ! git diff --quiet "$last_success" "$sha" -- apps/backend/drizzle; then
     ./scripts/erd.sh || echo "::warning title=ERD::ERD를 만들지 못했다(배포는 성공). deploy.sh <sha> erd 로 다시 만든다."
 fi
+rm -f "$releases/pending"
 echo "[deploy] done $sha"
 exit 0
 }

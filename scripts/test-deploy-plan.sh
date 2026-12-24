@@ -19,7 +19,7 @@ touch apps/backend/src/server/main.ts
 commit
 base_sha=$GITHUB_SHA
 export GITHUB_RUN_ID=100 GITHUB_REPOSITORY=example/project GITHUB_EVENT_NAME=push GITHUB_RUN_ATTEMPT=1
-export GITHUB_OUTPUT="$work/out" GITHUB_STEP_SUMMARY="$work/summary"
+export GITHUB_OUTPUT="$work/.git/out" GITHUB_STEP_SUMMARY="$work/.git/summary"
 
 gh() {
   case "$2" in
@@ -37,6 +37,11 @@ expect_plan() {
   : > "$GITHUB_OUTPUT"
   plan_deployment
   grep -Fxq "targets=$1" "$GITHUB_OUTPUT" || { cat "$GITHUB_OUTPUT"; exit 1; }
+  if [[ -n "$1" && "$1" != "$all_targets" ]]; then
+    grep -Fxq "partial_base=$base_sha" "$GITHUB_OUTPUT"
+  else
+    [[ $(wc -l < "$GITHUB_OUTPUT") -eq 1 ]]
+  fi
 }
 touch README.md docs/guide.md apps/backend/src/server/main.test.ts apps/content-worker/src/cli.ts
 commit
@@ -48,7 +53,28 @@ GITHUB_EVENT_NAME=workflow_dispatch expect_plan "$all_targets"
 GITHUB_RUN_ATTEMPT=2 expect_plan "$all_targets"
 git mv apps/backend/src/server/main.ts docs/old.md
 commit
-expect_plan "$all_targets"
+expect_plan app
+change() {
+  base_sha=$GITHUB_SHA
+  local expected=$1
+  shift
+  for path in "$@"; do mkdir -p "$(dirname "$path")"; echo change >> "$path"; done
+  commit
+  expect_plan "$expected"
+}
+change app apps/web/DESIGN.md
+change collector apps/backend/src/collector/handlers/rss-handler.ts
+change llm apps/llm/src/main.ts
+change 'app collector' apps/backend/src/feed-definitions.ts
+change 'app collector' packages/reader/src/readable-content.ts
+change 'app collector llm' apps/backend/src/shared/calendar-day.ts apps/llm/src/main.ts
+change 'migrate app collector' apps/backend/drizzle/0001.sql
+change 'migrate app collector' apps/backend/src/db/schema.ts
+change 'migrate app collector' apps/backend/src/shared/logger.ts
+change 'app llm' apps/web/src/index.css apps/llm/src/main.ts docs/guide.md
+for path in apps/web/package.json apps/content-worker/package.json package-lock.json Dockerfile compose.yml packages/api-types/src/index.ts; do
+  change "$all_targets" "$path"
+done
 base_sha=$GITHUB_SHA
 touch "$work/docs/"$'odd\nname.md' unknown
 commit
