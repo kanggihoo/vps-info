@@ -66,7 +66,7 @@ async function fetchCandidate(candidate: Candidate, owners: Map<string, number>,
   const reserveDestination = async (destination: URL) => {
     const target = destination.hostname;
     if (target === downloadedPageHost) {
-      // HTML과 바이너리가 같은 호스트면 다음 턴에 HTML부터 다시 받는 대신 여기서 간격을 둔다.
+      // 같은 호스트에서 다른 언어의 원문이나 바이너리를 이어 받으면 여기서 간격을 둔다.
       await sleep(COOLDOWN_MILLISECONDS);
       downloadedPageHost = undefined;
     }
@@ -89,8 +89,12 @@ async function fetchCandidate(candidate: Candidate, owners: Map<string, number>,
   };
 
   try {
-    const view = await readOriginal(candidate.url, (url) => fetchPage(url, reserveDestination), async (url) => {
+    const view = await readOriginal(candidate.url, async (url) => {
+      if (downloadedPageHost) await reserveDestination(new URL(url));
+      const page = await fetchPage(url, reserveDestination);
       downloadedPageHost = domain;
+      return page;
+    }, async (url) => {
       await reserveDestination(new URL(url));
       return fetchOriginalBytes(url, reserveDestination);
     });

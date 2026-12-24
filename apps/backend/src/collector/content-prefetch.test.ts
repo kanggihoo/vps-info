@@ -59,6 +59,22 @@ afterAll(async () => {
   await connectionPool.end();
 });
 
+it('한국어 Markdown이 없으면 같은 호스트에서 5초 뒤 영어판을 받아 저장한다', async () => {
+  const url = 'https://developers.openai.com/ko-KR/blog/example';
+  await database.update(entry).set({ feedId: 'openai-developer-blog', url }).where(eq(entry.id, 4));
+  let time = Date.now();
+  const sent: number[] = [];
+  vi.mocked(sleep).mockImplementationOnce(async (delay) => { time += delay ?? 0; });
+  const fetchOriginalPage = async (address: string) => {
+    if (address === 'https://example.org/3') return makeArticle(address);
+    sent.push(time);
+    return { status: address === url + '.md' ? 404 : 200, finalUrl: address, contentType: 'text/markdown', html: '# Example\n\nBody' };
+  };
+  await runContentPrefetchTurn({ now: () => new Date(time), fetchOriginalPage });
+  expect(sent[1] - sent[0]).toBe(5000);
+  expect((await server.inject('/api/entries/4/reader')).json()).toMatchObject({ title: 'Example', markdown: 'Body' });
+});
+
 it('수집 도중 사용자가 먼저 저장하면 뒤늦은 사이트 실패가 저장본을 덮지 않는다', async () => {
   const signals = new EventEmitter();
   const reader = '/api/entries/4/reader';

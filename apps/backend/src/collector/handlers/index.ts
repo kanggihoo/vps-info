@@ -17,6 +17,7 @@ import { indiehackersHandler } from './indiehackers-handler.ts';
 import { jumpitHandler } from './jumpit-handler.ts';
 import { linkareerContestHandler } from './linkareer-contest-handler.ts';
 import { linkareerHandler } from './linkareer-handler.ts';
+import { openaiDeveloperBlogHandler } from './openai-developer-blog-handler.ts';
 import { openrouterModelsHandler } from './openrouter-models-handler.ts';
 import { producthuntHandler } from './producthunt-handler.ts';
 import { rssHandler } from './rss-handler.ts';
@@ -29,6 +30,7 @@ import { wevityHandler } from './wevity-handler.ts';
 export const handlers = {
   rss: rssHandler,
   hackernews: hackernewsHandler,
+  'openai-developer-blog': openaiDeveloperBlogHandler,
   'openrouter-models': openrouterModelsHandler,
   'huggingface-papers': huggingfacePapersHandler,
   hellogithub: hellogithubHandler,
