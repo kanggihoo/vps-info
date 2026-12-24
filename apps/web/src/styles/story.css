@@ -55,6 +55,22 @@
   font: 400 var(--text-numeric-badge) var(--font-mono);
 }
 .library-shell nav [aria-current] [data-slot=badge] { color: inherit; }
+/* 읽을거리의 구역명 옆은 Feed 수, 접힌 구역 오른쪽은 안 읽음 합계다. */
+.reading-folders { margin-top: 16px; padding-top: 7px; border-top: 1px solid var(--fine-line); }
+.reading-folder + .reading-folder { margin-top: 4px; }
+.library-shell nav .reading-folder-toggle {
+  width: 100%; min-height: 36px; padding-inline: 9px 11px; justify-content: flex-start;
+  gap: 7px; background: transparent; color: var(--muted-foreground);
+  font-size: var(--text-body-sm); font-weight: 600; letter-spacing: -.015em;
+}
+.library-shell nav .reading-folder-toggle:hover { background: var(--accent); color: var(--foreground); }
+.reading-folder-toggle[aria-expanded=true] svg { transform: rotate(90deg); }
+.reading-folder-size { font: 400 var(--text-numeric-badge) var(--font-mono); color: var(--faint); }
+.library-shell nav .reading-folder a:not(.admin-shortcut) { padding-left: 20px; }
+@media (width < 48rem) {
+  .reading-folders { margin-top: 8px; }
+  .library-shell nav .reading-folder-toggle { min-height: 44px; }
+}
 .library-feeds li { position: relative; }
 .library-shell nav [data-sort-handle] {
   position: absolute; right: 0; width: 24px; z-index: 2;

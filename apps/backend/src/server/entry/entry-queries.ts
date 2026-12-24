@@ -1,8 +1,8 @@
 /**
  * Entry 단위 API가 쓰는 DB 조회·변경. 라우트(`entry-routes.ts`)는 입력 검증과 HTTP 응답만 맡는다(ADR-0011, ADR-0019).
  */
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
-import type { BookmarkedEntryView, EntryContentStatus, EntryRangePage, FeedTitledEntryView, ReaderView, TranslationView } from '@trendboda/api-types';
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import type { BookmarkedEntryView, EntryContentStatus, EntryRangePage, MissingPage, FeedTitledEntryView, ReaderView, TranslationView } from '@trendboda/api-types';
 import { database } from '../../db/database-client.ts';
 import { entry, entryContent, entryTranslation } from '../../db/schema.ts';
 import { findFeedDefinition } from '../../feed-definitions.ts';
@@ -157,21 +157,24 @@ export async function markStoredReaderFetched(entryId: number): Promise<void> {
  * 새로 읽은 원문을 저장한다. 채용 공고 마감일을 찾았으면 Entry의 `extra.deadline`에도 남긴다.
  * 처음 가져온 시각만 남기므로 여러 번 불러도 값이 바뀌지 않는다. 마감일은 목록 카드에도 보이도록 Entry에 남기고,
  * 마감이 연장될 수 있어 열 때마다 최신 값으로 덮어쓴다(ADR-0013).
+ * @returns 외부 요청 중 Entry가 삭제되면 false를 돌려준다.
  */
-export async function saveReaderView(entryId: number, view: ReaderView): Promise<void> {
-  await database.transaction(async (transaction) => {
-    await transaction
+export async function saveReaderView(entryId: number, view: ReaderView): Promise<boolean> {
+  return database.transaction(async (transaction) => {
+    const [updated] = await transaction
       .update(entry)
       .set({
         readerFetchedAt: sql`coalesce(${entry.readerFetchedAt}, now())`,
         ...(view.deadline && { extra: sql`coalesce(${entry.extra}, '{}'::jsonb) || ${JSON.stringify({ deadline: view.deadline })}::jsonb` }),
       })
-      .where(eq(entry.id, entryId));
+      .where(eq(entry.id, entryId)).returning({ id: entry.id });
+    if (!updated) return false;
     const { title, markdown, siteName, byline } = view;
     const content = { title, markdown, siteName, byline, status: 'ready' as const,
       errorReason: null, errorMessage: null, nextRetryAt: null, fetchedAt: sql`now()` };
     await transaction.insert(entryContent).values({ entryId, ...content })
       .onConflictDoUpdate({ target: entryContent.entryId, set: content });
+    return true;
   });
 }
 
@@ -197,10 +200,26 @@ export async function findTranslationSource(entryId: number): Promise<Translatio
   return row;
 }
 
-/** 번역을 저장한다. 두 요청이 겹쳐도 같은 Entry의 번역이라 나중에 쓴 쪽이 남으면 된다. */
-export async function saveTranslation(entryId: number, { translatedTitle, translatedSummary }: TranslationView): Promise<void> {
-  await database
-    .insert(entryTranslation)
-    .values({ entryId, title: translatedTitle, summary: translatedSummary })
-    .onConflictDoUpdate({ target: entryTranslation.entryId, set: { title: translatedTitle, summary: translatedSummary, translatedAt: sql`now()` } });
+/** 번역 응답을 받은 다음에만 Entry를 잠근다. 그사이 삭제되었으면 false를 돌려준다. */
+export async function saveTranslation(entryId: number, { translatedTitle, translatedSummary }: TranslationView): Promise<boolean> {
+  return database.transaction(async (transaction) => {
+    const [current] = await transaction.select({ id: entry.id }).from(entry).where(eq(entry.id, entryId)).for('key share');
+    if (!current) return false;
+    await transaction.insert(entryTranslation)
+      .values({ entryId, title: translatedTitle, summary: translatedSummary })
+      .onConflictDoUpdate({ target: entryTranslation.entryId, set: { title: translatedTitle, summary: translatedSummary, translatedAt: sql`now()` } });
+    return true;
+  });
+}
+
+/** 최신 누락분부터 한 페이지씩 조회한다. 직전 페이지가 저장되어도 id 경계 아래의 후보는 빠지지 않는다. */
+export async function queryMissingEntries(query: EntryRangeQuery): Promise<MissingPage> {
+  const rows = await database.select({ id: entry.id, feedId: entry.feedId, url: entry.url, summary: entry.summary })
+    .from(entry).leftJoin(entryContent, contentJoin)
+    .where(and(inArray(entry.feedId, query.feedIds), gte(entry.firstSeenAt, query.from), lt(entry.firstSeenAt, query.to),
+      query.afterId ? lt(entry.id, query.afterId) : undefined,
+      or(isNull(entryContent.entryId), ne(entryContent.status, 'ready'))))
+    .orderBy(desc(entry.id)).limit(query.limit + 1);
+  const entries = rows.slice(0, query.limit);
+  return { contentStatus: 'missing', entries, nextAfterId: rows.length > query.limit ? entries.at(-1)!.id : null };
 }

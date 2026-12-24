@@ -1,4 +1,5 @@
 /** 원문 가져오기가 내부망 주소로 연결하지 않고, 크기 제한을 지키는지 검사한다. 내부망 자리에는 이 테스트가 띄운 로컬 서버를 쓴다. */
+import { brotliCompressSync, deflateSync, gzipSync } from 'node:zlib';
 import * as dns from 'node:dns';
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -87,6 +88,21 @@ async function serveResponse(send: (response: ServerResponse) => void) {
 }
 
 describe('fetchOriginalPage 응답', () => {
+  it('리다이렉트마다 실제 요청을 한 번씩 측정하고 바이너리 요청에도 적용한다', async () => {
+    respondOnce(302, { location: 'https://other.example/article' });
+    respondOnce(200, {}, [Buffer.from('body')]);
+    respondOnce(200, {}, [Buffer.from('bytes')]);
+    const hosts: string[] = [];
+    function observe<T>(url: URL, method: string, send: () => Promise<T>) {
+      hosts.push(method + ' ' + url.hostname);
+      return send();
+    }
+    await fetchOriginalPage('https://example.org/start', undefined, observe);
+    await fetchOriginalBytes('https://cdn.example/content', undefined, observe);
+    expect(hosts).toEqual(['GET example.org', 'GET other.example', 'GET cdn.example']);
+    expect(undici.request).toHaveBeenCalledTimes(3);
+  });
+
   it('실제 302 응답의 본문을 버리고 다음 페이지를 읽는다', async () => {
     await serveResponse((response) => response.writeHead(302, { location: '/article' }).end('Redirecting'));
     await serveResponse((response) => response.end('본문'));
@@ -159,4 +175,38 @@ it('15초 제한이 지나면 timeout으로 분류한다', async () => {
   } finally {
     timeout.mockRestore();
   }
+});
+
+describe('원문 응답의 Content-Encoding', () => {
+  const url = 'https://example.org/compressed';
+  const html = '<html><body><p>과학 기사 본문</p></body></html>';
+
+  it.each([
+    ['GZip', gzipSync(html)], ['br', brotliCompressSync(html)], ['deflate', deflateSync(html)],
+    ['gzip, br', brotliCompressSync(gzipSync(html))], ['identity', Buffer.from(html)],
+  ] as const)('%s 응답을 문자셋 변환 전에 복원한다', async (encoding, bytes) => {
+    await serveResponse((response) => response.writeHead(200, { 'Content-Encoding': encoding }).end(bytes));
+    await expect(fetchOriginalPage(url)).resolves.toMatchObject({ html });
+  });
+
+  it('바이너리도 HTTP 압축만 해제한다', async () => {
+    const bytes = Buffer.from([0, 255, 62, 1]);
+    respondOnce(200, { 'content-encoding': 'gzip' }, [gzipSync(bytes)]);
+    expect(await fetchOriginalBytes(url)).toEqual(new Uint8Array(bytes));
+  });
+
+  it('압축 해제 후에만 5MB를 넘는 응답도 거절한다', async () => {
+    respondOnce(200, { 'content-encoding': 'gzip' }, [gzipSync(Buffer.alloc(5242881))]);
+    await expect(fetchOriginalPage(url)).rejects.toMatchObject({ reason: 'too-large' });
+  });
+
+  it.each(['gzip', 'br', 'unknown', 'gzip, gzip, gzip, gzip'])('잘못된 %s 응답을 빈 본문이나 연결 장애와 구별한다', async (encoding) => {
+    respondOnce(200, { 'content-encoding': encoding }, [Buffer.from('broken')]);
+    await expect(fetchOriginalPage(url)).rejects.toMatchObject({ reason: 'encoding' });
+  });
+
+  it('오류 응답은 압축을 풀지 않고 원본 HTTP 상태를 보존한다', async () => {
+    respondOnce(404, { 'content-encoding': 'gzip' });
+    await expect(fetchOriginalPage(url)).resolves.toMatchObject({ status: 404, html: '' });
+  });
 });

@@ -38,7 +38,7 @@ URL의 쿼리 문자열과 예외 메시지·stack에도 비밀값이 들어갈 
 
 ## Trace 연동
 
-[ADR-0024](../adr/0024-opentelemetry-traces.md)에 따라 `app`과 `collector`가 OpenTelemetry를 사용한다.
+[ADR-0025](../adr/0025-opentelemetry-traces.md)에 따라 `app`과 `collector`가 OpenTelemetry를 사용한다.
 
 - 활성 span이 있으면 Pino가 `trace_id`와 `span_id`를 자동으로 붙인다. 작업 결과를 기록할 때는 span을 닫기 전에 로거를 호출한다.
 - 외부에서 받은 요청은 nginx의 `traceparent`를 이어받는다. 내부 `llm` 호출에만 헤더를 전파한다.

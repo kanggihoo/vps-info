@@ -3,7 +3,7 @@
  */
 import { and, asc, eq, isNotNull, lte, or, sql } from 'drizzle-orm';
 import { database } from '../db/database-client.ts';
-import { feed } from '../db/schema.ts';
+import { deletedFeed, feed } from '../db/schema.ts';
 import { type FeedDefinition, initialContentPrefetchFeeds } from '../feed-definitions.ts';
 import { type EntryFetcher, type FetchAttemptResult, runFetchAttempt } from '../shared/fetch-attempt.ts';
 import { fetchEntriesWithRegisteredHandler } from './registered-handler-fetcher.ts';
@@ -14,21 +14,28 @@ import { fetchEntriesWithRegisteredHandler } from './registered-handler-fetcher.
  */
 export async function insertMissingFeeds(definitions: FeedDefinition[]): Promise<void> {
   if (definitions.length === 0) return;
-  await database
-    .insert(feed)
-    .values(
-      definitions.map((definition) => ({
-        id: definition.id,
-        intervalMinutes: definition.intervalMinutes,
-        prefetchContent: initialContentPrefetchFeeds.has(definition.id),
-        rankLimit: definition.kind === 'ranked' ? definition.rankLimit : null,
-      })),
-    )
-    .onConflictDoUpdate({
-      target: feed.id,
-      set: { rankLimit: sql`excluded.rank_limit` },
-      setWhere: sql`${feed.rankLimit} is null and excluded.rank_limit is not null`,
-    });
+  await database.transaction(async (transaction) => {
+    // 삭제와 등록 사이에 오래된 선언으로 Feed가 다시 생기지 않도록 삭제 목록을 먼저 잠근다.
+    await transaction.execute(sql`lock table ${deletedFeed} in share mode`);
+    const removed = await transaction.select({ id: deletedFeed.id }).from(deletedFeed);
+    const excluded = new Set(removed.map(({ id }) => id));
+    const active = definitions.filter(({ id }) => !excluded.has(id));
+    if (!active.length) return;
+    await transaction.insert(feed)
+      .values(
+        active.map((definition) => ({
+          id: definition.id,
+          intervalMinutes: definition.intervalMinutes,
+          prefetchContent: initialContentPrefetchFeeds.has(definition.id),
+          rankLimit: definition.kind === 'ranked' ? definition.rankLimit : null,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: feed.id,
+        set: { rankLimit: sql`excluded.rank_limit` },
+        setWhere: sql`${feed.rankLimit} is null and excluded.rank_limit is not null`,
+      });
+  });
 }
 
 /**

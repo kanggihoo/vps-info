@@ -70,7 +70,7 @@ export function AdminFeedControl({ feed, onChanged, children }: { children?: Rea
         <div className="flex items-start justify-between gap-3 pt-5">
           <div><h3 className="text-body-sm-medium">원문 자동 저장</h3>
             <p className="mt-1 text-caption text-muted-foreground">{!feed.prefetchContentSupported ? '이 Feed는 원문 자동 저장을 지원하지 않습니다.'
-              : feed.paused ? '자동 수집을 재개하면 적용됩니다.' : '최근 3일 안에 발견한 글의 원문을 미리 저장합니다.'}</p></div>
+              : feed.paused ? '자동 수집을 재개하면 적용됩니다.' : '새 글을 먼저 저장한 뒤 과거에 수집하지 않은 원문도 차례로 저장합니다.'}</p></div>
           <Button variant="ghost" size="sm" className="rounded-full text-caption max-md:min-h-11"
             aria-label={`${feed.title} 원문 자동 저장`} aria-pressed={feed.prefetchContent}
             disabled={!feed.prefetchContentSupported || pending}

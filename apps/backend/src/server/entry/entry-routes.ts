@@ -4,7 +4,7 @@
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { BookmarkedEntryView, EntryRangePage, FeedTitledEntryView, ReaderView, TranslationView } from '@trendboda/api-types';
-import { feedDefinitions } from '../../feed-definitions.ts';
+import { feedDefinitions, supportsContentPrefetch } from '../../feed-definitions.ts';
 import { sendApiError, sendEntryNotFound } from '../error-reply.ts';
 import type { TextTranslator } from './deepl-translator.ts';
 import {
@@ -16,6 +16,7 @@ import {
   listBookmarkedEntries,
   markStoredReaderFetched,
   queryEntriesByRange,
+  queryMissingEntries,
   type ReaderSource,
   recordEntryOpened,
   saveReaderView,
@@ -23,9 +24,10 @@ import {
   unbookmarkEntry,
 } from './entry-queries.ts';
 import { type EntryRangeQuery, parseEntryRangeQuery } from './entry-range-query.ts';
-import type { OriginalPageFetcher } from './original-page.ts';
-import { isWantedJobUrl } from './wanted-job-page.ts';
-import { readOriginal } from './readable-content.ts';
+import type { OriginalPageFetcher } from '@trendboda/reader/original-page';
+import { isWantedJobUrl } from '@trendboda/reader/wanted-job-page';
+import { fetchBytesWithTrace } from '../../shared/original-fetch.ts';
+import { readOriginal } from '@trendboda/reader/readable-content';
 
 const entryIdParamsSchema = {
   type: 'object',
@@ -57,6 +59,7 @@ function canServeStoredReader(source: ReaderSource, refresh: string | undefined)
 /** Entry 관련 라우트를 등록한다(`/api` prefix). */
 export async function registerEntryRoutes(server: FastifyInstance, options: EntryRouteOptions): Promise<void> {
   const listEntriesByRange = options.listEntriesByRange ?? queryEntriesByRange;
+  const supported = feedDefinitions.filter(supportsContentPrefetch).map((item) => item.id);
   const declaredFeedIds = feedDefinitions.map((definition) => definition.id);
   const entryIdSchema = { schema: { params: entryIdParamsSchema } };
 
@@ -66,9 +69,10 @@ export async function registerEntryRoutes(server: FastifyInstance, options: Entr
   await server.register(async (entries) => {
     /** 전체 또는 지정된 Feed의 Entry를 First Seen 기간(`[from, to)`)으로 한 번에 조회한다. */
     entries.get<{ Querystring: Record<string, unknown> }>('/', async (request, reply) => {
-      const parsed = parseEntryRangeQuery(request.query, declaredFeedIds);
+      const missing = request.query.contentStatus === 'missing';
+      const parsed = parseEntryRangeQuery(request.query, missing ? supported : declaredFeedIds);
       if (!parsed.ok) return sendApiError(reply, 400, parsed.message);
-      return listEntriesByRange(parsed.value);
+      return missing ? queryMissingEntries(parsed.value) : listEntriesByRange(parsed.value);
     });
 
     /** Entry 하나를 Feed 이름과 함께 돌려준다. 화면 주소로 Entry를 바로 펼칠 때 쓴다. */
@@ -114,8 +118,8 @@ export async function registerEntryRoutes(server: FastifyInstance, options: Entr
           return { title: source.title, markdown: source.markdown, siteName: source.siteName, byline: source.byline };
         }
         // 받지 못하면 `ReaderFailure`가 전역 오류 처리기(`route-error-handler.ts`)에서 502가 된다.
-        const view = await readOriginal(source.url, options.fetchOriginalPage);
-        await saveReaderView(entryId, view);
+        const view = await readOriginal(source.url, options.fetchOriginalPage, fetchBytesWithTrace);
+        if (!await saveReaderView(entryId, view)) return sendEntryNotFound(reply);
         return view;
       },
     );
@@ -136,7 +140,7 @@ export async function registerEntryRoutes(server: FastifyInstance, options: Entr
       // DeepL이 실패하면 `TranslationFailure`가 전역 오류 처리기(`route-error-handler.ts`)에서 502가 된다.
       const translated = await options.translateTexts(source.summary ? [source.title, source.summary] : [source.title]);
       const [translatedTitle, translatedSummary = null] = translated;
-      await saveTranslation(entryId, { translatedTitle, translatedSummary });
+      if (!await saveTranslation(entryId, { translatedTitle, translatedSummary })) return sendEntryNotFound(reply);
       return { translatedTitle, translatedSummary };
     });
   }, { prefix: '/entries' });

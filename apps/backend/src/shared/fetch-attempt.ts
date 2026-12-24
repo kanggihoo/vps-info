@@ -58,7 +58,7 @@ async function executeAttempt(
       intervalMinutes: feed.intervalMinutes, consecutiveFailures: feed.consecutiveFailures, rankLimit: feed.rankLimit,
       nextRunAt: feed.nextRunAt, paused: feed.paused, manualRequestedAt: feed.manualRequestedAt, scheduleRevision: feed.scheduleRevision,
     }).from(feed).where(eq(feed.id, definition.id)).for('update');
-    if (!current) throw new Error(`등록되지 않은 Feed입니다: ${definition.id}`);
+    if (!current) return null; // 대상 선정 후 관리자가 삭제한 Feed도 건너뛴다.
     if (onlyWhenDue && !current.manualRequestedAt && (current.paused || current.nextRunAt > new Date())) return null;
     const [running] = await transaction.select({ id: fetchAttempt.id }).from(fetchAttempt)
       .where(and(eq(fetchAttempt.feedId, definition.id), eq(fetchAttempt.status, 'running'))).limit(1);
@@ -74,7 +74,9 @@ async function executeAttempt(
   try {
     const rankLimit = resolveRankLimit(definition, current.rankLimit);
     const fetchedDrafts = await fetchEntries(definition, rankLimit);
-    const plan = planFetchResult(fetchedDrafts, { rankLimit, allowEmpty: definition.allowEmpty, publishedSince: definition.publishedSince });
+    const plan = planFetchResult(fetchedDrafts, {
+      rankLimit, allowEmpty: definition.allowEmpty, publishedSince: definition.publishedSince, contestSince: definition.contestSince,
+    });
 
     return await database.transaction(async (transaction) => {
       // 중단 정리와 같은 행을 잠가 먼저 확정한 결과만 Entry와 순위표에 반영한다.

@@ -9,8 +9,8 @@
 - [ADR template](./docs/adr/TEMPLATE.md): ADR을 새로 작성할 때 이 형식을 따른다.
 - [Decisions later](./docs/adr/decisions-later.md): 아직 결정하지 않은 항목을 확인한다.
 - [화면 디자인](./apps/web/DESIGN.md): `apps/web/` 화면을 만들거나 고칠 때 따른다. YAML 토큰을 바꾸면 `npm run design:tokens`로 `apps/web/src/styles/`를 다시 만든다.
-- [등록된 Feed](./docs/feeds.md): 지금 수집하는 Feed 목록. Feed 선언을 바꾸면 이 문서도 고친다.
-- [새 Feed 추가하기](./docs/guides/adding-a-feed.md): Feed나 Handler를 추가·수정할 때 이 절차를 따른다.
+- Feed 조사·추가·수정·운영·삭제와 Handler 변경은 [Feed 작업 흐름](./docs/guides/feed-workflow.md)을 따른다.
+- Feed 선언을 바꾸면 [등록된 Feed](./docs/feeds.md)도 갱신한다.
 - [DB 스키마 ERD](./docs/guides/erd.md): 마이그레이션을 추가할 때 테이블·컬럼 `COMMENT`도 함께 넣는다. ERD가 만들어지는 과정도 여기에 있다.
 - [원티드 데이터 가져오기](./docs/sources/wanted.md): 원티드 Feed·Handler를 고칠 때 API 파라미터, 직군·직무 ID 표, 응답 필드 대응을 확인한다.
 

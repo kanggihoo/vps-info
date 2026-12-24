@@ -1,4 +1,4 @@
-/** pg가 로드되기 전에 프로세스별로 한 번만 실행한다(ADR-0024). */
+/** pg가 로드되기 전에 프로세스별로 한 번만 실행한다(ADR-0025). */
 import { context, propagation, trace } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import { W3CTraceContextPropagator } from '@opentelemetry/core';

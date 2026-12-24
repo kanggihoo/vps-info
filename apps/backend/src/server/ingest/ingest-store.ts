@@ -2,12 +2,13 @@
  * 외부 워커 ingest와 브리핑 조회가 쓰는 저장소. 기본 구현은 PostgreSQL(Drizzle)과 `runFetchAttempt`를 쓴다.
  * 라우트(`ingest-routes.ts`)는 이 추상화만 보고, 단위 테스트에서는 가짜 구현을 주입한다.
  */
+import { saveEntryContent } from './save-entry-content.ts';
 import { desc, eq } from 'drizzle-orm';
 import type { BriefingKind, BriefingPayload, BriefingView, IngestSource } from '@trendboda/api-types';
 import { runFetchAttempt, type FetchAttemptResult } from '../../shared/fetch-attempt.ts';
 import type { EntryDraft } from '../../shared/entry-draft.ts';
 import { database } from '../../db/database-client.ts';
-import { briefing } from '../../db/schema.ts';
+import { briefing, feed } from '../../db/schema.ts';
 import { findFeedDefinition } from '../../feed-definitions.ts';
 
 /** 브리핑 저장 입력. */
@@ -21,6 +22,7 @@ export type SaveBriefingInput = {
 
 /** `ingest-routes`가 사용하는 저장소 추상화. 단위 테스트에서는 가짜 구현을 주입한다. */
 export type IngestStore = {
+  saveEntryContent: typeof saveEntryContent;
   saveBriefing: (input: SaveBriefingInput) => Promise<{ status: 'accepted' | 'duplicate'; briefingId: number }>;
   listBriefings: (options: { kind?: BriefingKind; limit: number }) => Promise<BriefingView[]>;
   getLatestBriefing: (kind?: BriefingKind) => Promise<BriefingView | null>;
@@ -62,6 +64,7 @@ function toBriefingView(row: typeof briefing.$inferSelect | Omit<typeof briefing
 /** 실제 PostgreSQL과 `runFetchAttempt`를 사용하는 기본 저장소를 만든다. */
 export function createDrizzleIngestStore(): IngestStore {
   return {
+    saveEntryContent,
     async saveBriefing(input) {
       const inserted = await database
         .insert(briefing)
@@ -109,7 +112,12 @@ export function createDrizzleIngestStore(): IngestStore {
     async ingestFeedEntries(feedId, drafts) {
       const definition = findFeedDefinition(feedId);
       if (!definition) return 'not-found';
-      return runFetchAttempt(definition, async () => drafts);
+      const result = await runFetchAttempt(definition, async () => drafts);
+      if (result.status === 'skipped') {
+        const [registered] = await database.select({ id: feed.id }).from(feed).where(eq(feed.id, feedId));
+        if (!registered) return 'not-found';
+      }
+      return result;
     },
   };
 }

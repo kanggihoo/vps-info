@@ -1,7 +1,7 @@
 /** 원문 수집기의 도메인 오류 분류와 서킷 전이(ADR-0023). */
 import { expect, it } from 'vitest';
-import { ReaderFailure } from '../server/entry/original-page.ts';
-import { readOriginal } from '../server/entry/readable-content.ts';
+import { ReaderFailure } from '@trendboda/reader/original-page';
+import { readOriginal } from '@trendboda/reader/readable-content';
 import { isSiteFailure, computeSiteFailureState, beginProbe, parseRetryAfter } from './content-circuit.ts';
 
 it('비정상 HTTP 상태를 보존하고 4xx 중 403·429와 모든 5xx만 사이트 문제로 센다', async () => {

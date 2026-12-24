@@ -2,9 +2,9 @@ import { eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AdminAttemptPage, AdminErrorPage, AdminOverview } from '@trendboda/api-types';
-import { insertMissingFeeds, runDueFeeds } from '../../../src/collector/feed-scheduler.ts';
+import { insertMissingFeeds, runDueFeeds, runFeedOnce } from '../../../src/collector/feed-scheduler.ts';
 import { connectionPool, database } from '../../../src/db/database-client.ts';
-import { collectorHeartbeat, contentDomainCircuit, feed, fetchAttempt } from '../../../src/db/schema.ts';
+import { collectorHeartbeat, collectionError, contentDomainCircuit, entry, entryContent, entryTranslation, feed, fetchAttempt, rankSnapshot, rankView } from '../../../src/db/schema.ts';
 import { feedDefinitions } from '../../../src/feed-definitions.ts';
 import { resetDatabase } from '../../../src/test-support/reset-database.ts';
 import { buildServer } from '../../../src/server/build-server.ts';
@@ -171,7 +171,11 @@ it('관리 개요는 Feed별 본문 설정과 차단·복구 확인·실패 누�
   const overview = (await server.inject('/api/admin/overview')).json<AdminOverview>();
   const byId = new Map(overview.feeds.map((item) => [item.id, item]));
   expect(byId.get('geeknews')).toMatchObject({ prefetchContent: true, prefetchContentSupported: true });
+  expect(byId.get('openai-developer-blog')).toMatchObject({
+    paused: false, scheduledExternally: false, intervalMinutes: 360, prefetchContent: true, prefetchContentSupported: true,
+  });
   expect(byId.get('claude-dev-blog')).toMatchObject({ prefetchContent: true, prefetchContentSupported: true });
+  expect(byId.get('claude-articles')).toMatchObject({ prefetchContent: true, prefetchContentSupported: true });
   expect(byId.get('producthunt-weekly')).toMatchObject({ prefetchContent: false, prefetchContentSupported: true });
   for (const id of ['wanted-backend', 'openrouter-models', 'saramin-backend', 'jumpit-backend', 'dacon-competitions']) {
     expect(byId.get(id)).toMatchObject({ prefetchContent: false, prefetchContentSupported: false });
@@ -214,4 +218,65 @@ it('오류 읽음은 다른 서버 인스턴스와 공유하고 새로 발생한
   const current = await overview();
   expect(current.unreadErrors).toMatchObject([{ id: rows[0].id, count: 1 }]);
   expect(current.feeds[0].consecutiveFailures).toBe(2);
+});
+
+describe('Feed 완전 삭제', () => {
+  const remove = (id: string, entryCount = 0, bookmarkCount = 0) => server.inject({
+    method: 'DELETE', url: '/api/admin/feeds/' + id, payload: { id, entryCount, bookmarkCount },
+  });
+
+  it('건수를 확인하고 순위·Bookmark·원문·번역·오류를 함께 지우며 다른 Feed와 재시작을 보호한다', async () => {
+    const ranked = feedDefinitions.find((item) => item.kind === 'ranked')!;
+    const id = ranked.id;
+    await insertMissingFeeds([ranked]);
+    await database.insert(entry).values([id, 'geeknews'].map((feedId) => ({
+      feedId, dedupKey: '1', url: 'https://example.com/1', title: '제목', raw: {}, bookmarkedAt: new Date(),
+    })));
+    await database.insert(entryContent).values({ entryId: 1, markdown: '본문' });
+    await database.insert(entryTranslation).values({ entryId: 1, title: '번역' });
+    await database.insert(fetchAttempt).values({ feedId: id, status: 'success' });
+    await database.insert(rankSnapshot).values({ fetchAttemptId: 1, entryId: 1, rank: 1 });
+    await database.insert(rankView).values({ feedId: id, viewedAttemptId: 1, viewedAt: new Date() });
+    await database.insert(collectionError).values({ feedId: id, entryId: 1, message: '이전 오류' });
+    const overview = async () => (await server.inject('/api/admin/overview')).json<AdminOverview>().feeds;
+    expect((await overview()).find((row) => row.id === id)).toMatchObject({ entryCount: 1, storedCount: 1, bookmarkCount: 1 });
+    expect((await remove(id, 1)).statusCode).toBe(409);
+    expect((await remove(id, 1, 1)).statusCode).toBe(204);
+    await insertMissingFeeds([ranked, geeknews]);
+    expect(await runFeedOnce(ranked, async () => [])).toEqual({ status: 'skipped' });
+    expect((await overview()).some((row) => row.id === id)).toBe(false);
+    expect(await database.select({ id: entry.feedId }).from(entry)).toEqual([{ id: 'geeknews' }]);
+    for (const table of [rankSnapshot, rankView, entryContent, entryTranslation, collectionError, fetchAttempt]) {
+      expect(await database.$count(table)).toBe(0);
+    }
+    expect((await requestFetch(id)).statusCode).toBe(404);
+    expect((await remove(id)).statusCode).toBe(404);
+  });
+
+  it('다른 출처·잘못된 확인·실행 중 삭제를 거부하며 끝난 뒤에는 삭제한다', async () => {
+    const url = '/api/admin/feeds/geeknews';
+    const payload = { id: 'geeknews', entryCount: 0, bookmarkCount: 0 };
+    expect((await server.inject({ method: 'DELETE', url, headers: { origin: 'https://other.test' }, payload })).statusCode).toBe(403);
+    expect((await server.inject({ method: 'DELETE', url, payload: { ...payload, id: 'openai-news' } })).statusCode).toBe(400);
+    expect((await remove('undeclared')).statusCode).toBe(404);
+    await database.insert(fetchAttempt).values({ feedId: 'geeknews', status: 'running' });
+    expect((await remove('geeknews')).statusCode).toBe(409);
+    await database.update(fetchAttempt).set({ status: 'success' });
+    expect((await remove('geeknews')).statusCode).toBe(204);
+    expect((await remove('wanted-backend')).statusCode).toBe(204);
+  });
+});
+
+it('동시에 재수집을 요청해도 해당 Feed의 추출 실패만 한 번 예약한다', async () => {
+  await patch('geeknews', { prefetchContent: true });
+  const entries = await database.insert(entry).values(['geeknews', 'openai-news'].map((feedId) => ({
+    feedId, dedupKey: 'one', title: '글', url: 'https://example.org/post', raw: {},
+  }))).returning();
+  await database.insert(entryContent).values(entries.map(({ id }) => ({ entryId: id, status: 'failed' as const, errorReason: 'empty' })));
+  const request = () => server.inject({ method: 'POST', url: '/api/admin/feeds/geeknews/retry-extraction' });
+  const responses = await Promise.all([request(), request()]);
+  expect(responses.map((result) => result.statusCode)).toEqual([202, 202]);
+  expect(responses.map((result) => result.json<{ queued: number }>().queued).sort((left, right) => left - right)).toEqual([0, 1]);
+  const rows = await database.select().from(entryContent).orderBy(entryContent.entryId);
+  expect(rows).toMatchObject([{ status: 'deferred', nextRetryAt: expect.any(Date) }, { status: 'failed' }]);
 });

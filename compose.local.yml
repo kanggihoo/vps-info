@@ -21,14 +21,14 @@ services:
     environment:
       - "WANTED_PROXY_URL="  # 로컬은 한국 IP라 원티드를 직접 부른다
       - "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT-}"
-    volumes: ["./apps/backend/src:/app/apps/backend/src"]
+    volumes: ["./apps/backend/src:/app/apps/backend/src", "./packages/reader/src:/app/packages/reader/src"]
 
   collector:
     command: ["node", "--watch", "src/collector/main.ts"]
     environment:
       - "WANTED_PROXY_URL="
       - "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT-}"
-    volumes: ["./apps/backend/src:/app/apps/backend/src"]
+    volumes: ["./apps/backend/src:/app/apps/backend/src", "./packages/reader/src:/app/packages/reader/src"]
 
   llm:
     command: ["node", "--watch", "src/main.ts"]

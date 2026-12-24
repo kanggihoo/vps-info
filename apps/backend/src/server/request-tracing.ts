@@ -1,4 +1,4 @@
-/** Fastify의 첫 로그부터 응답 완료까지 nginx의 trace를 이어받는다(ADR-0024). */
+/** Fastify의 첫 로그부터 응답 완료까지 nginx의 trace를 이어받는다(ADR-0025). */
 import { context, propagation, ROOT_CONTEXT, SpanKind, SpanStatusCode, trace, type Context } from '@opentelemetry/api';
 import { LogController, type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 

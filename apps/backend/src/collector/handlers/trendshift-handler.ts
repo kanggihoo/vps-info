@@ -7,6 +7,7 @@
  */
 import * as cheerio from 'cheerio';
 import type { EntryDraft } from '../../shared/entry-draft.ts';
+import { readNextPayload } from './next-payload.ts';
 import { defineHandler } from './define-handler.ts';
 import { logger } from '../../shared/logger.ts';
 import { toSummaryText } from './summary-text.ts';
@@ -68,12 +69,7 @@ export function parseTrendshiftPage(html: string, onFallback: (reason: string) =
 
 /** RSC 데이터의 `initialData` 배열을 읽는다. 점수와 스타 수는 수집마다 바뀌므로 `metrics`에 넣는다(ADR-0009). */
 function parseRankRows($: cheerio.CheerioAPI): EntryDraft[] {
-  const payload = $('script')
-    .map((_, element) => $(element).text())
-    .get()
-    .flatMap((scriptText) => [...scriptText.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g)])
-    .map((match) => JSON.parse(match[1]) as string)
-    .join('');
+  const payload = readNextPayload($);
   const rows = readJsonArrayAfter(payload, '"initialData":') as TrendshiftRankRow[];
   if (rows.length === 0 || rows.some((row) => typeof row.full_name !== 'string' || typeof row.rank !== 'number')) {
     throw new Error('RSC initialData의 순위 형식이 예상과 다르다');

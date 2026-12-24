@@ -449,6 +449,18 @@ describe('App Feed View', () => {
     await waitFor(() => expect(tab('읽을거리').textContent).toContain('1개 안 읽음'));
   });
 
+  it('예전 저장 순서가 기술 블로그로 시작해도 주소가 없으면 첫 구역의 첫 Feed를 연다', async () => {
+    stubViewportWidth(true);
+    vi.mocked(apiClient.listFeeds).mockResolvedValue([makeFeed({ id: 'toss-tech' }), ...standardFeeds]);
+    vi.mocked(apiClient.getFeedNavigationOrder).mockResolvedValue({
+      standard: ['toss-tech', 'geeknews', 'openai-news', 'jumpit-backend'].map((id) => ({ kind: 'feed', id })),
+      ranked: [],
+    });
+    renderApp();
+    await waitFor(() => expect(getPanel('feeds').querySelector('.reading-folder a[aria-current]')?.getAttribute('href')).toBe('#/feeds/geeknews'));
+    expect(tab('읽을거리').getAttribute('href')).toBe('#/feeds/geeknews');
+  });
+
   it('저장된 순서대로 줄을 놓고, 손잡이로 옮기면 다른 Feed View까지 전체 순서를 저장하며 보던 화면을 지킨다', async () => {
     stubViewportWidth(true);
     const items = (...ids: string[]) => ids.map((id) => ({ kind: 'feed' as const, id }));

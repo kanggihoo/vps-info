@@ -12,9 +12,10 @@ import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from 'cn';
+import { ReadingFolders } from './reading-folders.tsx';
 import { NewDot, UnreadBadge } from './feed-count-badge.tsx';
 import { LlmChoiceSelect } from '@/llm-choice-select';
-import { hasNewRank, pickRowFeed, rowFeeds, rowTitle, sidebarRowItem, sidebarRowKey, sumUnread, type SidebarRow, type SidebarSection } from './feed-group.ts';
+import { hasNewRank, pickRowFeed, rowFeeds, rowTitle, sidebarRowKey, sumUnread, type SidebarRow, type SidebarSection } from './feed-group.ts';
 import { type FeedView, mergeViewOrder, rowFeedView, VIEW_TABS, VIEW_TITLES, type ViewTab } from './feed-view.ts';
 import { FeedViewSwitcher, VIEW_ICONS, type ViewSummary } from './feed-view-switcher.tsx';
 import { makeScreenHash, type Screen } from '@/screen-route';
@@ -69,6 +70,15 @@ export function FeedSidebar({ sections, views, activeTab, bookmarkCounts, feedLi
     if (link.matches('[data-navigation-item^="feed:"], [data-navigation-item^="group:"]')) onOpenFeed(link.hash);
   };
 
+  const renderRows = (visible: SidebarRow[]) => (
+    <SortableRows key={`${activeTab}:${Boolean(feedList)}`} rows={visible} selectedFeedId={selectedFeedId} enabled={canSort} onFollow={followLink}
+      onMove={(movedRows) => {
+        const order: FeedNavigationOrder = { standard: [], ranked: [] };
+        for (const section of sections) order[section.kind] = mergeViewOrder(section.rows, movedRows);
+        onSaveOrder(order);
+      }} />
+  );
+
   return (
     <nav
       data-reading-panel="feeds"
@@ -105,9 +115,10 @@ export function FeedSidebar({ sections, views, activeTab, bookmarkCounts, feedLi
           feedList && !feedList.open ? 'hidden' : 'flex flex-col',
         )}
       >
-        <div className="library-feeds min-h-0 flex-1 overflow-y-auto">
+        {/* 목록 끝의 sr-only 상태 메시지가 페이지 높이를 늘리지 않도록 이 스크롤 영역을 위치 기준으로 둔다. */}
+        <div className="library-feeds relative min-h-0 flex-1 overflow-y-auto">
           {feedList && <LibrarySearch screen={screen} onSearch={() => feedList.setOpen(false)} />}
-          <h2 className="section-caption">{activeTab === 'bookmarks' ? '북마크' : VIEW_TITLES[activeTab] + ' Feed'}</h2>
+          <h2 className={activeTab === 'reading' ? 'sr-only' : 'section-caption'}>{activeTab === 'bookmarks' ? '북마크' : VIEW_TITLES[activeTab] + ' Feed'}</h2>
           {activeTab === 'bookmarks' ? (
             <BookmarkRows screen={screen} counts={bookmarkCounts} onFollow={followLink} />
           ) : (
@@ -124,13 +135,9 @@ export function FeedSidebar({ sections, views, activeTab, bookmarkCounts, feedLi
 
                 </>
               )}
-              <SortableRows key={`${activeTab}:${Boolean(feedList)}`} rows={rows} selectedFeedId={selectedFeedId} enabled={canSort} onFollow={followLink}
-                onMove={(movedRows) => {
-                  const order: FeedNavigationOrder = { standard: [], ranked: [] };
-                  const movedKeys = new Set(movedRows.map(sidebarRowKey));
-                  for (const section of sections) order[section.kind] = section.rows.some((row) => movedKeys.has(sidebarRowKey(row))) ? mergeViewOrder(section.rows, movedRows) : section.rows.map(sidebarRowItem);
-                  onSaveOrder(order);
-                }} />
+              {activeTab === 'reading'
+                ? <ReadingFolders rows={rows} selectedFeedId={selectedFeedId}>{renderRows}</ReadingFolders>
+                : renderRows(rows)}
             </>
           )}
           <div className="px-3 py-1 text-caption" aria-live="polite" aria-atomic="true">

@@ -7,7 +7,8 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { FeedMark } from '@/library/feed-mark';
 import { cn } from 'cn';
-import { delayed, describeAdminFeed, formatAdminDate, formatInterval, isAutomatic, nextRunLabel, upcoming } from './admin-display.ts';
+import { delayed, describeAdminFeed, describeIssue, formatAdminDate, formatInterval, isAutomatic, nextRunLabel, upcoming } from './admin-display.ts';
+import { FeedActions } from './feed-actions.tsx';
 import { FeedDrawer, type FeedSelection } from './feed-drawer.tsx';
 
 const filters = [
@@ -17,9 +18,10 @@ const filters = [
   ['wanted', '원티드', (feed: AdminFeed) => feed.scheduledExternally],
 ] as const;
 
-type Select = (feed: AdminFeed, errors?: boolean) => void;
+type Select = (feed: AdminFeed, tab?: FeedSelection['tab']) => void;
 
-function FeedTable({ feeds, checkedAt, external, counts, select, selected }: {
+function FeedTable({ feeds, checkedAt, external, counts, select, selected, refresh, onDeleted }: {
+  refresh: () => Promise<void>; onDeleted?: (id: string) => void;
   feeds: AdminFeed[]; checkedAt: number; external: boolean; counts: Map<string, number>; select: Select; selected?: string;
 }) {
   if (!feeds.length) return null;
@@ -30,8 +32,9 @@ function FeedTable({ feeds, checkedAt, external, counts, select, selected }: {
     <div className="admin-table">
       <Table className="text-caption">
         <TableHeader><TableRow>
-          <TableHead>Feed</TableHead><TableHead>상태</TableHead><TableHead>{external ? '요청 방식' : '수집 주기'}</TableHead>
-          <TableHead>최근 성공</TableHead><TableHead>다음 수집</TableHead><TableHead>원문 저장</TableHead><TableHead aria-label="상세" />
+          <TableHead>Feed</TableHead><TableHead>목록 수집 상태</TableHead><TableHead>수집 주기</TableHead>
+          <TableHead>최근 성공</TableHead><TableHead>다음 수집</TableHead><TableHead>자동 수집</TableHead>
+          <TableHead>원문 자동 저장</TableHead><TableHead className="text-right">원문 저장 / 전체</TableHead><TableHead aria-label="관리" />
         </TableRow></TableHeader>
         <TableBody>{feeds.map((feed) => {
           const unread = counts.get(feed.id) ?? 0;
@@ -40,7 +43,10 @@ function FeedTable({ feeds, checkedAt, external, counts, select, selected }: {
           const warning = late || status.includes('실패');
           const Icon = warning ? CircleAlert : feed.paused ? CirclePause : external ? Laptop : status === '정상' ? CircleCheck : Clock3;
           return <TableRow key={feed.id} data-state={feed.id === selected ? 'selected' : undefined}
-            className="cursor-pointer" onClick={() => select(feed)}>
+            className="cursor-pointer" onClick={(event) => {
+              const target = event.target;
+              if (target instanceof Element && event.currentTarget.contains(target) && !target.closest('[data-control]')) select(feed);
+            }}>
             <TableCell>
               <div className="flex items-center gap-1">
                 <button type="button" className="flex min-h-11 items-center gap-2 text-left text-body-sm-medium whitespace-normal focus-visible:ring-2 focus-visible:ring-ring md:min-h-9 md:gap-3 [&>img]:size-6"
@@ -48,18 +54,17 @@ function FeedTable({ feeds, checkedAt, external, counts, select, selected }: {
                   <FeedMark id={feed.id} title={feed.title} />{feed.title}
                 </button>
                 {unread > 0 && <Button variant="ghost" size="sm" className="text-warn-ink" aria-haspopup="dialog"
-                  aria-label={`${feed.title} 미확인 오류 ${unread}건`} onClick={(event) => { event.stopPropagation(); select(feed, true); }}>
+                  aria-label={`${feed.title} 미확인 오류 ${unread}건`} onClick={(event) => { event.stopPropagation(); select(feed, 'errors'); }}>
                   <Bell /><span className="font-mono tabular-nums">{unread}</span>
                 </Button>}
               </div>
             </TableCell>
             <TableCell><span className={cn('flex items-center gap-1.5', warning && 'text-destructive')}>
               <Icon className="size-4 max-md:hidden" />{late ? '수집 지연' : status}</span></TableCell>
-            <TableCell>{external ? '맥 연동' : formatInterval(feed.intervalMinutes)}</TableCell>
+            <TableCell>{external ? '—' : formatInterval(feed.intervalMinutes)}</TableCell>
             <TableCell className="font-mono tabular-nums">{formatAdminDate(feed.lastSuccessAt)}</TableCell>
             <TableCell className="font-mono tabular-nums">{!feed.paused && <span className="font-sans md:hidden">다음 수집 </span>}{nextRunLabel(feed)}</TableCell>
-            <TableCell className={feed.prefetchContent ? '' : 'text-muted-foreground'}>{!feed.prefetchContentSupported ? '미지원' : feed.prefetchContent ? '켜짐' : '꺼짐'}</TableCell>
-            <TableCell><ChevronRight className="size-4.5 text-muted-foreground" /></TableCell>
+            <FeedActions feed={feed} settings={() => select(feed, 'settings')} refresh={refresh} onDeleted={onDeleted} />
           </TableRow>;
         })}</TableBody>
       </Table>
@@ -68,7 +73,8 @@ function FeedTable({ feeds, checkedAt, external, counts, select, selected }: {
 }
 
 /** 자동 수집이 멈춰도 읽지 않은 실패를 찾을 수 있게 상태와 읽음 표시를 분리한다. */
-export function AdminDashboard({ overview, checkedAt, refresh }: {
+export function AdminDashboard({ overview, checkedAt, refresh, onDeleted }: {
+  onDeleted?: (id: string) => void;
   overview: AdminOverview; checkedAt: number; refresh: () => Promise<void>;
 }) {
   const { feeds, unreadErrors } = overview;
@@ -90,10 +96,10 @@ export function AdminDashboard({ overview, checkedAt, refresh }: {
     .sort((a, b) => Number(a.scheduledExternally) - Number(b.scheduledExternally));
   const selected = feeds.find(({ id }) => id === selection?.id);
   const reset = () => { setDueIds(undefined); setQuery(''); setFilter('all'); };
-  const select: Select = (feed, errors = false) => {
+  const select: Select = (feed, tab = 'history') => {
     if (!visible.includes(feed)) reset();
     origin.current = { id: feed.id, top: document.getElementById('manage-' + feed.id)?.getBoundingClientRect().top };
-    setSelection({ id: feed.id, tab: errors ? 'errors' : 'history' });
+    setSelection({ id: feed.id, tab });
   };
   function restoreFocus() {
     const source = origin.current;
@@ -110,7 +116,7 @@ export function AdminDashboard({ overview, checkedAt, refresh }: {
         return <div key={feed.id} className="text-destructive">
           <h2><CircleAlert />{late ? '수집 지연' : '수집 실패'}</h2>
           <p><time>{formatAdminDate(late ? feed.nextRunAt : feed.latestAttempt?.startedAt ?? null)}</time>
-            <Button size="sm" variant="ghost" onClick={() => select(feed, Boolean(issue))}>{feed.title}</Button>
+            <Button size="sm" variant="ghost" onClick={() => select(feed, issue ? 'errors' : 'history')}>{feed.title}</Button>
             {issue && <span className="text-warn-ink">미확인 {issue.count}건</span>}
             <span>{late && '예정 시각보다 5분 이상 지연됐습니다. '}{feed.latestAttempt?.status === 'failed' && feed.latestAttempt.errorMessage}</span>
           </p>
@@ -129,8 +135,9 @@ export function AdminDashboard({ overview, checkedAt, refresh }: {
           const feed = feeds.find((item) => item.id === issue.feedId);
           return feed && <p key={issue.id}>
             <time>{formatAdminDate(issue.occurredAt)}</time>
-            <Button variant="ghost" size="sm" onClick={() => select(feed, true)}>{feed.title}</Button>
-            <span>{issue.entryId ? '원문 저장 실패' : '수집 실패'} {issue.count > 1 && `${issue.count}건 중 최근 오류`} · {issue.message}</span>
+            <Button variant="ghost" size="sm" onClick={() => select(feed, 'errors')}>{feed.title}</Button>
+            <span>{issue.original?.past ? '과거 글' : issue.entryId ? '원문 저장 실패' : '수집 실패'}
+              {issue.count > 1 && ` ${issue.count}건${issue.original?.unavailableStatus ? '' : ' 중 최근 오류'}`} · {describeIssue(issue)}</span>
           </p>;
         })}</div>
       </div>}
@@ -153,7 +160,7 @@ export function AdminDashboard({ overview, checkedAt, refresh }: {
       <Button size="sm" variant="outline" onClick={reset}>전체 보기</Button>
     </div>}
     {[false, true].map((external) => <FeedTable key={String(external)} external={external} checkedAt={checkedAt} counts={counts}
-      feeds={visible.filter((feed) => feed.scheduledExternally === external)} select={select} selected={selected?.id} />)}
+      feeds={visible.filter((feed) => feed.scheduledExternally === external)} select={select} refresh={refresh} onDeleted={onDeleted} selected={selected?.id} />)}
     {selection && selected && <FeedDrawer feed={selected} tab={selection.tab} feeds={visible.includes(selected) ? visible : feeds}
       unread={counts.get(selected.id) ?? 0} onSelect={setSelection} onClose={() => setSelection(undefined)}
       restoreFocus={restoreFocus} refresh={refresh} />}

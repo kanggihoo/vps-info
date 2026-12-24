@@ -23,7 +23,29 @@
 | 위비티 | [wevity.ico](public/library/logos/wevity.ico) | [www.wevity.com](https://www.wevity.com/favicon.ico) |
 | 링커리어 | [linkareer.png](public/library/logos/linkareer.png) | [linkareer.com](https://linkareer.com/images/ic-launcher-192.png) |
 | DACON | [dacon.png](public/library/logos/dacon.png) | [dacon.io](https://dacon.io/favicon.ico) |
+| Dev Event | [devevent.ico](public/library/logos/devevent.ico) | [devevent.app](https://devevent.app/favicon.ico) |
+| AI Factory | [aifactory.ico](public/library/logos/aifactory.ico) | [aifactory.space](https://aifactory.space/favicon.ico) |
+| 요즘것들 | [allforyoung.png](public/library/logos/allforyoung.png) | [www.allforyoung.com](https://www.allforyoung.com/favicon/favicon-32x32.png) |
 | Indie Hackers | [indie-hackers.png](public/library/logos/indie-hackers.png) | [www.indiehackers.com](https://www.indiehackers.com/favicon.ico) |
+| 토스 테크 | [toss.png](public/library/logos/toss.png) | [static.toss.im](https://static.toss.im/tds/favicon/favicon-48x48.png) |
+| 우아한형제들 기술블로그 | [woowahan.ico](public/library/logos/woowahan.ico) | [techblog.woowahan.com](https://techblog.woowahan.com/wp-content/uploads/2020/08/favicon.ico) |
+| 네이버 D2 | [naver-d2.png](public/library/logos/naver-d2.png) | [d2.naver.com](https://d2.naver.com/static/favicon.ico) |
+| 카카오 기술블로그 | [kakao.ico](public/library/logos/kakao.ico) | [www.kakaocorp.com](https://www.kakaocorp.com/page/favicon.ico) |
+| 당근 기술블로그 | [daangn.png](public/library/logos/daangn.png) | [www.daangn.com](https://www.daangn.com/_remix/favicon-ptbCteuu.png) |
+| 라인 기술블로그 | [line.png](public/library/logos/line.png) | [www.line.me](https://www.line.me/static/img/apple-touch-icon-60x60.png) |
+| 카카오페이 기술블로그 | [kakaopay.png](public/library/logos/kakaopay.png) | [tech.kakaopay.com](https://tech.kakaopay.com/favicon.ico) |
+| AWS 코리아 기술블로그 | [aws.png](public/library/logos/aws.png) | [a0.awsstatic.com](https://a0.awsstatic.com/main/images/site/touch-icon-iphone-114-smile.png) |
+| 삼성전자 기술블로그 | [samsung.ico](public/library/logos/samsung.ico) | [www.samsung.com](https://www.samsung.com/sec/static/_images/favicon.ico) |
+| 무신사 기술블로그 | [musinsa.png](public/library/logos/musinsa.png) | [image.msscdn.net](https://image.msscdn.net/static/assets/bi/favicon/favicon-96x96.png) |
+| Cloudflare 블로그 | [cloudflare.png](public/library/logos/cloudflare.png) | [blog.cloudflare.com](https://blog.cloudflare.com/favicon.ico) |
+| Meta Engineering | [meta.ico](public/library/logos/meta.ico) | [engineering.fb.com](https://engineering.fb.com/wp-content/themes/code-fb-com/favicon.ico) |
+| Vercel 블로그 | [vercel.ico](public/library/logos/vercel.ico) | [assets.vercel.com](https://assets.vercel.com/image/upload/q_auto/front/favicon/vercel/favicon.ico) |
+| Stripe 블로그 | [stripe.png](public/library/logos/stripe.png) | [images.stripeassets.com](https://images.stripeassets.com/fzn2n1nzq965/4vVgZi0ZMoEzOhkcv7EVwK/8cce6fdcf2733b2ec8e99548908847ed/favicon.png?w=96&h=96) |
+| Google AI, Google 제품·플랫폼 블로그 | [google.ico](public/library/logos/google.ico) | [blog.google](https://blog.google/static/blogv2/images/favicon.ico?version=pr20261214-1839) |
+| Google DeepMind 블로그 | [google-deepmind.png](public/library/logos/google-deepmind.png) | [storage.googleapis.com](https://storage.googleapis.com/gdm-deepmind-com-prod-public/icons/google_deepmind_2x_96dp.png) |
+| Google Research 블로그 | [google-research.png](public/library/logos/google-research.png) | [www.gstatic.com](https://www.gstatic.com/images/branding/googleg_gradient/1x/googleg_gradient_standard_20dp.png) |
+| Google Developers 블로그 | [google-developers.png](public/library/logos/google-developers.png) | [storage.googleapis.com](https://storage.googleapis.com/gweb-developer-goog-blog-assets/meta/apple-touch-icon.png) |
+| Google Cloud 개발자 블로그 | [google-cloud.ico](public/library/logos/google-cloud.ico) | [www.gstatic.com](https://www.gstatic.com/cgc/supercloud_favicon.ico) |
 
 ## 서재 풍경과 빗소리
 

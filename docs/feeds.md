@@ -1,15 +1,15 @@
 # 등록된 Feed
 
-지금 수집하는 Feed 목록을 사람이 읽기 좋게 정리한 문서다. 실제 선언은 [`apps/backend/src/feed-definitions.ts`](../apps/backend/src/feed-definitions.ts)에 있다.
+코드에 등록한 Feed 목록이다. 관리 화면에서 완전 삭제한 Feed는 이 목록에 있어도 다시 수집하지 않는다. 실제 선언은 [`apps/backend/src/feed-definitions.ts`](../apps/backend/src/feed-definitions.ts)에 있다.
 Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이 고친다.
 
 - **종류**: Standard은 새 Entry를 쌓아 시간순으로 읽고, Ranked는 수집할 때마다 순위표(Rank Snapshot)를 남겨 직전 수집과 비교한 순위 변동으로 본다(ADR-0009).
 - **주기**와 Ranked Feed의 **순위 수**는 처음 등록할 때의 값이다. 운영 중에 DB에서 바꿨다면 DB 값이 우선한다
-  ([지침서 7장](./guides/adding-a-feed.md) 참고).
-- **본문 미리 수집**은 처음 등록할 때 GeekNews, OpenAI News, Claude 변경 로그, claude.dev 블로그, Higgsfield 블로그와
+  ([Feed 선언과 초기값](./guides/adding-a-feed.md#1-feed-선언과-초기값) 참고).
+- **본문 미리 수집**은 처음 등록할 때 GeekNews, OpenAI News, OpenAI 개발자 블로그, Claude 변경 로그, claude.dev 블로그, Claude Articles, Higgsfield 블로그와
   원문 추출이 확인된 기술 블로그 8곳(토스 테크·라인·카카오페이·AWS 코리아·Cloudflare·Meta Engineering·Vercel·Stripe)에서만 켜 둔다.
   관리 화면에서 설정을 바꾸면 DB 값이 우선한다. 일시정지 중에는 수집하지 않으며 원티드와 원문 읽기 미지원 Feed는 켤 수 없다.
-  수집 대상과 저장본 응답 기준은 [ADR-0023](./adr/0023-prefetch-entry-content.md)을 따른다.
+  최근 글과 재시도를 우선하고 과거 미수집 글은 한 턴에 최대 한 건씩 가져온다. 수집 대상과 저장본 응답 기준은 [ADR-0023](./adr/0023-prefetch-entry-content.md)을 따른다.
 - **새 Entry가 생기는 때**는 수집한 목록에 이전에 없던 항목이 나타난 때다. 같은 항목은 한 Feed 안에서 한 번만 저장된다(ADR-0002).
 - **첫 수집**은 로컬에서 처음 수집했을 때(2026-09-28, Trendshift는 2026-09-29) 저장된 건수다. HN은 그 전부터 수집하던 것이라 비워 둔다.
 - **Feed Group**: 한 정보원의 여러 Feed는 화면 왼쪽에서 한 줄로 묶이고, 가운데 위쪽 탭·드롭다운으로 고른다(ADR-0010).
@@ -25,6 +25,7 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 | GeekNews | 한국어 개발·기술 뉴스 | Standard | 공식 RSS | 1시간 | 50 |
 | Product Hunt 인기 (주간·월간·연간) | 이번 주·달·해에 Featured에 오른 제품의 추천수 상위 30개 | Ranked | 공식 GraphQL API | 6시간·12시간·1일 | 30씩 |
 | OpenAI News | OpenAI 공지·연구·사례 | Standard | 공식 RSS | 6시간 | 1230 |
+| OpenAI 개발자 블로그 | Codex·API 개발 사례와 기술 해설 | Standard | 한국어 HTML 목록·공식 Markdown 본문 | 6시간 | 3 |
 | OpenRouter 새 모델 | OpenRouter에 추가된 LLM 모델 | Standard | 공개 API | 6시간 | 458 |
 | Hugging Face 주간 인기 논문 | 지난주 추천수 상위 AI 논문 30편 | Standard | 공개 API | 12시간 | 30 |
 | HelloGitHub | 사람이 골라 소개하는 오픈소스 저장소 | Standard | 공개 API | 1일 | 20 |
@@ -35,9 +36,9 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 | Star History 주간 급상승 | 이번 주 GitHub 스타가 가장 많이 늘어난 저장소 20개 | Ranked | HTML 파싱 | 7일 | 20 |
 | HelloGitHub 월간 (전체·Python·JavaScript·Rust) | 최신 월간호에서 언어별로 고른 저장소 40개까지 | Ranked | 공개 API | 1일 | – |
 | HelloGitHub 연간 (전체·Python·JavaScript·Rust) | 올해 소개된 저장소를 HelloGitHub 순서대로 40개까지 | Ranked | 공개 API | 3일 | – |
-| Indie Hackers 주간 인기글 | 지난주 인기 1인 창업·사이드 프로젝트 글 | Standard | Chrome TLS 지문으로 HTML 요청·파싱 | 12시간 | 20 |
 | Claude 변경 로그 | Claude Code·Claude Platform의 새 기능과 지원 중단 (한국어) | Standard | HTML 파싱 | 6시간 | – |
 | claude.dev 블로그 | Anthropic 개발자가 쓰는 Claude 활용·개발 글 | Standard | 공식 RSS | 12시간 | – |
+| Claude Articles | Claude 제품 소식·활용법·도입 사례 | Standard | 공식 RSS | 12시간 | – |
 | Higgsfield 블로그 | Higgsfield 커뮤니티 인기 급상승 AI 영상 제작 블로그 | Standard | HTML 안의 TanStack Router 데이터 | 6시간 | – |
 | Google DeepMind 블로그 | Google DeepMind 신규 모델·프론티어 AI 연구 발표 | Standard | 공식 RSS | 6시간 | – |
 | Google AI 블로그 | Google 공식 블로그의 AI 제품·기능·개발자 도구 발표 | Standard | 공식 RSS | 6시간 | – |
@@ -54,6 +55,9 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 | 위비티 공모전 | 위비티 전체 분야 공모전 | Standard | HTML 파싱(목록 3페이지) | 1일 | 45 |
 | 링커리어 공모전 | 링커리어 진행 중 공모전 | Standard | 사이트 내부 GraphQL API | 1일 | 100 |
 | DACON 경진대회 | DACON AI·데이터 경진대회·해커톤 | Standard | 사이트 내부 JSON API | 1일 | 15 |
+| Dev Event 해커톤·공모전 | 개발·AI 대회와 게임잼 | Standard | HTML 내장 JSON | 1일 | 23 |
+| AI Factory 경진대회 | AI 경진대회와 트랙별 공고 | Standard | HTML 내장 RSC | 1일 | 3 |
+| 요즘것들 IT/AI/데이터 공모전 | IT/AI/데이터 태그 공모전 | Standard | 목록·상세 JSON API | 1일 | 11 |
 
 ## Feed별 설명
 
@@ -80,17 +84,6 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - 가져오기: 공개 API `https://dev.to/api/articles?top=7&per_page=<rank_limit>`(처음 60)
 - 새 Entry: 최근 7일 반응 상위 `rank_limit`개에 처음 든 글. 주기마다 순위가 바뀌므로 한 주 동안 조금씩 들어온다.
 - 화면: 순위표. 반응 수(▲)와 직전 대비 증감, 댓글 수를 보여 준다.
-
-**Indie Hackers 주간 인기글** (`indiehackers-top-week`)
-- 출처: [indiehackers.com/top/week-of-…](https://www.indiehackers.com)
-- 가져오기: 지난주 인기글 페이지 `/top/week-of-<지난주 월요일>`의 HTML을 파싱한다. 공식 RSS·API가 없고 비공식 피드도 동작하지 않는다.
-- 새 Entry: 주가 바뀐 뒤 첫 수집 때 지난주 인기글 20개가 한꺼번에 들어온다. 그 주 동안은 0건이다.
-- 참고: 최신글(`/newest`)은 스팸이 많아서 쓰지 않는다.
-- 화면: 좋아요 수(▲)와 댓글 수를 보여 준다.
-
-- 파싱: 현재 `.story`의 제목·작성자·추천수·댓글 수를 읽는다. 이전 `.feed-item` 구조도 지원한다. 현재 주간 목록에는 게시 시각이 없어 `publishedAt`을 비워 두며 수집 시각으로 꾸미지 않는다.
-- 전송: VPS의 일반 Node TLS 지문은 Cloudflare 403을 받아, 공통 HTTP 클라이언트가 이 origin만 `impers@0.1.3`(`impersonate: "chrome"`)로 보낸다. 타임아웃·재시도는 다른 Feed와 같은 정책이다(ADR-0006, #18).
-- 이미지: collector에 CA 인증서를 설치하고 curl-impersonate를 빌드 중 캐시한다. 운영에서 실제 수집 성공 확인 전에는 기존 `paused`를 해제하지 않는다.
 
 ### 제품·오픈소스
 
@@ -159,6 +152,15 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - 게시일 하한: `2026-01-01`. RSS에 2015년부터의 글 전체(1230건)가 들어 있어서, 그 이전 글은 저장하지 않는다.
   처음 받아 둔 이전 글은 마이그레이션 `0004`에서 지웠다(Bookmark했거나 연 글은 남김).
 
+**OpenAI 개발자 블로그** (`openai-developer-blog`)
+- 출처는 [한국어 개발자 블로그](https://developers.openai.com/ko-KR/blog)다. OpenAI News와 별도로 6시간마다 수집한다.
+- [개발자 홈](https://developers.openai.com/ko-KR)에서 최신 글의 연도를 확인하고, 최신순 목록을 따라 월이 커지면 전년도에 게시된 글로 본다.
+  홈과 목록의 최신 글 날짜를 대조할 수 없거나 잘못된 날짜가 있으면 수집에 실패한다.
+- 2026-12-01(UTC)부터 게시된 글만 Entry로 등록한다. 같은 글은 URL의 slug로 구분한다.
+  2026-12-24 로컬 첫 수집에서 목록 43건 중 3건을 등록했다. 이전 글은 상세 요청을 보내지 않는다.
+- Entry는 HTML 링크를 유지한다. 본문 미리 수집과 직접 읽기 모두 해당 URL 뒤에 `.md`를 붙여 공식 Markdown을 받는다.
+  한국어판이 404일 때만 같은 slug의 영어 Markdown을 요청한다. 403·429·서버 오류는 기존 [본문 수집 정책](./adr/0023-prefetch-entry-content.md)을 따른다.
+
 **Claude 변경 로그** (`claude-changelog`)
 - 출처: [claude.com/ko/changelog](https://claude.com/ko/changelog?product=claude-code&product=claude-developer-platform)
 - 가져오기: Claude Code와 Claude Platform으로 거른 한국어 목록 페이지에서 제목·게시일·요약을 읽는다. 첫 화면의 글만 온다(2026-12-14 확인 시 약 2주 치 20개).
@@ -169,6 +171,11 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - 출처: [claude.dev](https://claude.dev/)
 - 가져오기: 공식 RSS `https://claude.dev/rss.xml`. 2026-12-14 확인 시 2026년 4월 글부터 23개다.
 - 새 Entry: 새 글. 한 달에 몇 건 정도이고 영어다.
+
+**Claude Articles** (`claude-articles`)
+- [기사 목록](https://claude.com/ko/resources/articles)에서 [공식 RSS](https://claude.com/resources/articles/rss.xml)에 실린 영어 기사를 수집한다.
+  목록에서 바로 연결하는 claude.dev 블로그와 Anthropic 연구 글은 이 RSS에 포함되지 않는다.
+- 게시일이 2026-12-01(UTC)인 글부터 새 Entry로 저장하고 원문 본문을 자동으로 수집한다.
 
 **Higgsfield 블로그** (`higgsfield-blogs`)
 - 출처: [higgsfield.ai/ko/community/blogs](https://higgsfield.ai/ko/community/blogs)
@@ -280,10 +287,10 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 
 ### 공모전
 
-공모전 목록을 RSS처럼 새로 올라온 순서로 읽는 Standard Feed다(위비티·링커리어 각 1개는 #17, DACON 1개). 화면에서는 채용 공고와 같은 `job` 카드로 주최, 마감(`~12/18`, 지나면 `마감`), 분야 태그를 보여 준다.
-두 사이트에 같이 올라온 공모전은 Feed마다 Entry가 따로 생긴다(ADR-0002). 분야(IT·디자인 등)로 Feed를 나누지 않고, LLM으로 IT 여부를 판정하지도 않는다.
-목록에서 얻을 수 있는 것만 저장하고 상세 페이지·포스터 이미지는 읽지 않는다. 상금·참가 자격·제출물은 원문에서 본다.
-마감이 지나도 이미 저장된 Entry는 남는다. 위비티·링커리어는 진행 중인 목록만 받아서 마감 지난 공모전이 새로 들어오지는 않는다. DACON은 예외다(아래).
+공모전 목록을 시간순으로 읽는 Standard Feed 6개다. 화면에서는 채용 공고와 같은 `job` 카드로 주최, 마감(`~12/18`, 지나면 `마감`), 분야 태그를 보여 준다.
+여러 사이트에 올라온 공모전은 Feed마다 Entry가 따로 생긴다(ADR-0002). 요즘것들은 사이트에서 제공하는 분야 태그로 범위를 좁힌다.
+목록에서 얻는 메타데이터를 저장하고, 요즘것들은 상세 API에서 접수 일정을 보완한다. 포스터는 분석하지 않는다.
+마감이 지나도 이미 저장된 Entry는 남는다. 위비티·링커리어·요즘것들은 진행 중이거나 예정인 공모전만 가져온다. 다른 세 Feed는 최근에 끝난 대회도 포함한다.
 위비티 기본 목록은 1~8페이지가 모두 접수중·접수예정·마감임박이고 마감된 공모전은 별도 목록(`mode=end`)에 있다(2026-11-19 확인). 링커리어는 `status: OPEN`으로 거른다.
 첫 수집(2026-11-19 로컬 `--once`)은 위비티 45건(SPECIAL 14 + 일반 31), 링커리어 100건이었고 바로 다시 수집하면 둘 다 0건이었다. `dedup_key`는 모두 `ext:`다.
 구조 변경 대비: 목록을 못 찾거나 응답 형태가 바뀌면 0건·예외라 Fetch Attempt 실패로 남는다. 목록은 그대로인데 주최·마감·분야 칸만 바뀌면 그 값이 조용히 비고 수집은 성공한다. 이 부분 열화는 받아들인다(카드에 마감이 안 보이면 Handler를 고친다).
@@ -327,13 +334,38 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
   마감 지난 대회를 거르면 진행 중인 대회가 없는 기간에 0건이 되어 수집 실패로 기록되므로 거르지 않는다. 이후에는 새로 열린 대회만 들어온다.
 - 필드: 대회 번호(`cpt_id`)가 `externalId`, 주최(`sponsor`)가 `author`(지금은 모두 비어 있다), 키워드(`keyword`, `|` 구분)가 `extra.tags`다.
   기간(`period_start`·`period_end`, 한국 시각 문자열)의 날짜를 `extra.startDate`·`extra.deadline`에, 총상금(`prize`, 만 원 단위)을 `extra.prize`에 넣는다. 상금이 0이면 비운다(화면 문구는 "본선 진출", "데이스쿨 프로 구독권" 등).
-  등록 시각이 없어 `publishedAt`은 비운다(정렬은 First Seen).
+  등록 시각이 없어 `publishedAt`은 비운다. 목록과 상세에는 대회 기간(`2026.05.04 ~ 2026.06.01`)을 표시하고 정렬은 First Seen을 유지한다.
 - 참고: `dacon.io/robots.txt`는 마이페이지 등 일부만 막는다. `app.dacon.io/robots.txt`는 없다(404). 이용약관은 확인하지 않았다.
   대회 페이지도 WAF 챌린지를 받을 수 있어 읽기 버튼을 비활성으로 둔다.
+
+### 2026년 12월부터 수집하는 공모전
+
+아래 세 Feed는 각각 하루 한 번 수집한다. `contestSince`를 `2026-12-01`로 선언했다. 한국 시각으로 이 날부터 등록된 공고를 포함한다. 등록일이 없는 두 정보원은 접수 시작일로 판단하고 목록에도 접수 기간을 표시한다. 두 날짜가 모두 없는 공고는 제외한다. 사이트별 목록에 없는 과거 공고는 따로 복원하지 않는다.
+
+2026-12-23 자카르타 VPS의 운영 Collector와 같은 이미지·네트워크에서 새 Handler와 저장 계획을 실행했다. 세 사이트 모두 로그인·프록시 없이 목록을 받았고 각 한 건씩 원문 추출도 성공했다. 로컬 PostgreSQL에는 처음 23·3·11건, 두 번째에는 모두 0건이 추가됐다.
+
+**Dev Event 해커톤·공모전** (`devevent-contests`)
+
+- [해커톤·공모전](https://devevent.app/topics/hackathon) HTML의 `__NEXT_DATA__`에서 `props.pageProps.upcoming`과 `ended.data.events`를 읽는다. 요청 한 번에 현재 목록과 최근 종료 목록 첫 페이지가 온다. 종료 목록의 나머지는 순회하지 않는다.
+- `id`로 상세 링크와 Dedup Key를 만든다. `create_date_time`은 한국 시각으로 해석해 `publishedAt`에 넣는다. `organizer`가 주최, `tags[].tag_name`이 태그다.
+- `event_time_type=RECRUIT`이면 접수 시작·마감을 사용한다. `DATE`는 행사 일정으로만 표시한다. 행사 종료일을 접수 마감일로 달력에 올리지 않는다.
+
+**AI Factory 경진대회** (`aifactory-contests`)
+
+- [전체 경진대회](https://aifactory.space/ko/competition) HTML의 Next.js RSC 조각을 합친 뒤 `renewalHref`가 대회 경로인 카드의 `task`를 읽는다. 주최는 `page.name`, 상금은 `totalReward`, 대회별 ID는 `task.id`다. 같은 대회라도 트랙 ID가 다르면 별개다.
+- UTC 시각을 한국 날짜로 바꾼다. 접수 기간은 `participationStartDate`와 `participationDeadline`, 대회 기간은 `startDate`와 `endDate`다. [9332번 대회](https://aifactory.space/ko/competitions/9332)의 접수 마감은 2027-01-07이고 대회 종료는 2027-02-22다.
+
+**요즘것들 IT/AI/데이터 공모전** (`allforyoung-contests`)
+
+- [IT/AI/데이터 분야](https://www.allforyoung.com/posts/contest?tags=28)에서 사용하는 `https://api.allforyoung.com/api/v2/feed/`에 `category=공모전`, `tags=28`, `order=latest`, `per_page=24`로 최신 두 페이지까지 요청한다. 광고와 마감된 항목을 제외하고 태그가 실제 붙은 일반 공고만 가져온다. 대상이 없는 날은 성공으로 처리한다.
+- 공고 ID로 `/api/v2/posts/{id}/`를 0.5초 간격으로 순차 조회한다. 목록의 상대 날짜 대신 상세의 `start_date`와 `end_at`을 사용한다. 상시 공고는 `is_permanent`로 구분한다. 상세 응답의 본문과 첨부 파일을 목록 수집으로 저장하지 않는다.
+- 상세 조회에서 삭제된 공고(404)나 잘못된 일정은 건너뛰고 공고 ID를 경고로 남긴다. 상세 조회 대상 전체가 실패하거나 목록 형식이 바뀌면 수집 실패로 기록한다. 일시적인 요청 장애는 공통 재시도 정책을 따른다.
+- [이용약관 제12조](https://www.allforyoung.com/legal/terms)에 데이터베이스 복제·배포 관련 제한이 있다. 자동 수집에 대한 별도 승인은 확인되지 않았다.
 
 ## 수집을 종료한 Feed
 
 - **TechCrunch** (`techcrunch`, 2026-11-17): 기술 산업 뉴스 Standard을 제외했다.
 - **Product Hunt Standard** (`producthunt`, 2026-11-17): 안 읽음이 과도하게 쌓여 제외했다. 제품 발견은 기존 Product Hunt 주간·월간·연간 Ranked Feed로 이어간다.
+- **Indie Hackers 주간 인기글** (`indiehackers-top-week`, 2026-12-22)은 목록에 요약이 없고 VPS와 Mac 모두 상세 페이지 요청에 403을 받아 제외했다.
 
-두 Feed는 선언에서 제외하므로 배포 후 수집과 Feed 목록 표시가 중단된다. 기존 Entry·Bookmark·읽기 상태는 삭제하지 않는다.
+선언에서 제외한 Feed는 배포 후 수집과 목록 표시가 중단된다. 기존 Entry·Bookmark·읽기 상태는 삭제하지 않는다.

@@ -2,21 +2,20 @@
 # 프로젝트 이름을 고정한다. 없으면 checkout 디렉터리 이름이 프로젝트 이름이 되어, 배포 위치가 바뀌면 컨테이너와 볼륨을 새로 만든다.
 name: vps-info
 
-# 이미지는 GitHub Actions가 main 커밋마다 빌드해 GHCR에 올린다. 패키지 하나에 서비스를 태그로 구분한다(<sha>-app 등).
-# 운영은 scripts/deploy.sh가 IMAGE_TAG=<배포 커밋 SHA>로 pull만 한다. 로컬 `up --build`는 그대로 빌드하고 local-* 태그를 붙인다.
+# 배포는 서비스별 SHA를 우선한다. CI 빌드와 기존 전체 배포는 IMAGE_TAG, 로컬 빌드는 local을 쓴다.
 
 services:
   # 마이그레이션을 적용하고 종료한다. 성공해야 app과 collector가 뜬다.
   migrate:
     build: { context: ., target: base }
-    image: ghcr.io/kanggihoo/vps-info:${IMAGE_TAG:-local}-migrate
+    image: ghcr.io/kanggihoo/vps-info:${MIGRATE_IMAGE_TAG:-${IMAGE_TAG:-local}}-migrate
     command: ["node", "src/db/run-migrations.ts"]
     environment: [POSTGRES_HOST, POSTGRES_PORT, POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD]
     networks: [vps_data]
 
   app:
     build: { context: ., target: app }
-    image: ghcr.io/kanggihoo/vps-info:${IMAGE_TAG:-local}-app
+    image: ghcr.io/kanggihoo/vps-info:${APP_IMAGE_TAG:-${IMAGE_TAG:-local}}-app
     # DB 환경 변수에 더해 번역 버튼용 DeepL 키를 받는다(ADR-0011). 비어 있으면 번역만 꺼진다.
     # LLM_URL은 Entry 대화를 넘길 llm 서비스 주소다(ADR-0015). 비우면 대화만 꺼진다.
     # INGEST_TOKEN은 외부 워커 ingest용 Bearer 토큰(`tbi_...`)이다. 비우면 `POST /api/ingest`가 비활성화된다.
@@ -52,7 +51,7 @@ services:
     # 원문 HTML과 추가 바이너리 요청(각 15초)이 끝나고 DB 저장과 종료 기록을 마칠 시간을 준다.
     stop_grace_period: 1m
     build: { context: ., target: collector }
-    image: ghcr.io/kanggihoo/vps-info:${IMAGE_TAG:-local}-collector
+    image: ghcr.io/kanggihoo/vps-info:${COLLECTOR_IMAGE_TAG:-${IMAGE_TAG:-local}}-collector
     # 원티드는 VPS IP를 막아서 한국 IP의 프록시를 거친다(docs/sources/wanted.md). 비우면 직접 나간다.
     environment:
       - POSTGRES_HOST
@@ -75,7 +74,7 @@ services:
   # Claude·OpenAI 구독 로그인(llm_auth 볼륨의 auth.json): bash scripts/llm-login.sh anthropic|openai
   llm:
     build: { context: ., target: llm }
-    image: ghcr.io/kanggihoo/vps-info:${IMAGE_TAG:-local}-llm
+    image: ghcr.io/kanggihoo/vps-info:${LLM_IMAGE_TAG:-${IMAGE_TAG:-local}}-llm
     environment: [OPENROUTER_API_KEY, LLM_AUTH_FILE=/llm-auth/auth.json]
     restart: unless-stopped
     read_only: true

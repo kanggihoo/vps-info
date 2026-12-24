@@ -28,6 +28,7 @@ function makeFakeStore(overrides: Partial<IngestStore> = {}): IngestStore {
   const saved = new Map<string, BriefingView>();
   let nextId = 1;
   return {
+    async saveEntryContent() { return 'accepted'; },
     async saveBriefing(input) {
       const existing = saved.get(input.idempotencyKey);
       if (existing) return { status: 'duplicate', briefingId: existing.id };

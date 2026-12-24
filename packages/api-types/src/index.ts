@@ -133,6 +133,12 @@ export type EntryRangePage = {
   nextAfterId: number | null;
 };
 
+/** 로컬 작업자에게 전달할 미저장 원문 한 건. */
+export type MissingEntry = Pick<EntryView, 'id' | 'feedId' | 'url' | 'summary'>;
+
+/** 미저장 원문은 최신 id부터 읽고 이전 페이지의 마지막 id를 afterId로 보낸다. */
+export type MissingPage = { contentStatus: 'missing'; entries: MissingEntry[]; nextAfterId: number | null };
+
 /** `GET /api/entries/:entryId/reader`의 성공 응답. 저장본 또는 새로 추출한 원문 본문이다(ADR-0023). */
 export type ReaderView = {
   /** 원문 페이지의 제목. 페이지에서 찾지 못하면 `null`. */
@@ -155,9 +161,10 @@ export type ReaderView = {
  * - `too-large`: 5MB를 넘었다
  * - `not-html`: HTML이 아니다(PDF 등)
  * - `unreachable`: 연결하지 못했다(주소 오류, 내부망 주소 등)
+ * - `encoding`: HTTP 압축을 해제할 수 없다
  * - `empty`: 받았지만 뽑은 본문이 비었다
  */
-export type ReaderFailureReason = 'upstream-status' | 'timeout' | 'too-large' | 'not-html' | 'unreachable' | 'empty';
+export type ReaderFailureReason = 'upstream-status' | 'timeout' | 'too-large' | 'not-html' | 'unreachable' | 'encoding' | 'empty';
 
 /** `POST /api/entries/:entryId/translation`의 성공 응답. */
 export type TranslationView = {
@@ -264,7 +271,7 @@ export type AdminFetchAttempt = {
   errorMessage: string | null;
 };
 
-/** 운영 값과 최근 수집 상태. 외부가 수집을 깨우는 Feed(`scheduledExternally`)는 조회·수동 요청만 지원한다(ADR-0014, ADR-0017). */
+/** 운영 값과 최근 수집 상태. 외부가 수집을 깨우는 Feed(`scheduledExternally`)는 주기 변경과 일시정지를 지원하지 않는다(ADR-0014, ADR-0017). */
 export type AdminFeed = {
   id: string;
   title: string;
@@ -275,6 +282,12 @@ export type AdminFeed = {
   prefetchContent: boolean;
   /** 원티드와 원문 읽기 미지원 Feed는 false다. */
   prefetchContentSupported: boolean;
+  /** 저장 현황과 삭제 전 확인에 쓰는 해당 Feed의 건수. */
+  entryCount: number;
+  storedCount: number;
+  /** 현재 본문 추출 또는 압축 해제 실패로 다시 예약할 수 있는 원문 수. */
+  extractionFailureCount: number;
+  bookmarkCount: number;
   intervalMinutes: number;
   nextRunAt: string;
   paused: boolean;
@@ -283,6 +296,9 @@ export type AdminFeed = {
   lastSuccessAt: string | null;
   latestAttempt: AdminFetchAttempt | null;
 };
+
+/** 삭제 직전에 사용자가 확인한 Feed와 삭제 범위. */
+export type DeleteFeedRequest = Pick<AdminFeed, 'id' | 'entryCount' | 'bookmarkCount'>;
 
 /** 수집기 응답과 현재 실행 상태. stale은 프로세스 종료를 확정하지 않는다. */
 export type CollectorStatus = {
@@ -304,6 +320,8 @@ export type AdminContentDomainCircuit = {
 
 /** 수집 시도 또는 원문 저장에서 발생한 오류 한 건. */
 export type AdminCollectionError = {
+  /** 원문 저장 오류일 때만 제공한다. */
+  original?: { title: string; url: string; past: boolean; unavailableStatus: 404 | 410 | 451 | null };
   id: number;
   feedId: string;
   attemptId: number | null;
@@ -342,7 +360,7 @@ export type DeepLUsageView = {
 export type BriefingKind = 'briefing.daily' | 'briefing.last30days';
 
 /** `POST /api/ingest`가 지원하는 전체 payload 종류. */
-export type IngestKind = BriefingKind | 'feed.entries';
+export type IngestKind = BriefingKind | 'feed.entries' | 'entry.content';
 
 /** 외부 워커의 출처 메타데이터. */
 export type IngestSource = {
@@ -395,8 +413,22 @@ export type FeedEntriesPayload = {
   entries: IngestEntryDraftInput[];
 };
 
+/** 이미 수집한 Entry의 원문이다. 저장할 때 Feed와 원문 URL도 대조한다. */
+export type EntryContentPayload = Pick<ReaderView, 'markdown' | 'title' | 'siteName' | 'byline'> & {
+  entryId: number;
+  feedId: string;
+  url: string;
+};
+
 /** `POST /api/ingest` 공통 Envelope. 바깥 스키마는 고정하고 안쪽 `payload`만 `kind`로 분기한다. */
 export type IngestRequest =
+  | {
+      schemaVersion: 1;
+      idempotencyKey: string;
+      source: IngestSource;
+      kind: 'entry.content';
+      payload: EntryContentPayload;
+    }
   | {
       schemaVersion: 1;
       idempotencyKey: string;

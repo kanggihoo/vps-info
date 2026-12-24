@@ -1,6 +1,6 @@
 /** 원문 미리 수집에서 같은 도메인의 요청을 멈출지 판단한다(ADR-0023). */
 import type { ContentDomainCircuitState } from '@trendboda/api-types';
-import type { ReaderFailure } from '../server/entry/original-page.ts';
+import type { ReaderFailure } from '@trendboda/reader/original-page';
 
 /** 개별 글의 문제는 사이트 전체의 실패 횟수에서 제외한다. */
 export function isSiteFailure({ reason, httpStatus }: ReaderFailure): boolean {

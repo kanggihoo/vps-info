@@ -7,8 +7,11 @@
 import { Defuddle } from 'defuddle/node';
 import { parseHTML } from 'linkedom';
 import type { ReaderView } from '@trendboda/api-types';
+import { isChallenge } from './content-policy.ts';
+import { stripEmbeddedImages } from './embedded-images.ts';
 import { isHiggsfieldBlogUrl, readHiggsfieldBlog } from './higgsfield-blog-page.ts';
-import { fetchOriginalBytes, type OriginalBytesFetcher, type OriginalPageFetcher, ReaderFailure } from './original-page.ts';
+import { fetchOpenaiBlogMarkdown, openaiBlogSlug, parseOpenaiBlogMarkdown } from './openai-developer-blog.ts';
+import { fetchOriginalBytes, type OriginalBytesFetcher, type OriginalPage, type OriginalPageFetcher, ReaderFailure } from './original-page.ts';
 import { isWantedJobUrl, readWantedJob } from './wanted-job-page.ts';
 
 /** defuddle이 빈 값을 `""`로 주므로 `null`로 바꾼다. */
@@ -26,10 +29,19 @@ export async function readOriginal(
   fetchBytes: OriginalBytesFetcher = fetchOriginalBytes,
 ): Promise<ReaderView> {
   if (!URL.parse(url)?.hostname) throw new ReaderFailure('unreachable', '원문 주소에 호스트가 없습니다.');
-  const page = await fetchPage(url);
+  const slug = openaiBlogSlug(url);
+  const page = slug ? await fetchOpenaiBlogMarkdown(slug, fetchPage) : await fetchPage(url);
   if (page.status < 200 || page.status >= 300) throw new ReaderFailure('upstream-status', `원문이 ${page.status}로 응답했습니다`, page.status, page.retryAfter);
-  if (page.contentType && !/html/i.test(page.contentType)) throw new ReaderFailure('not-html', `HTML이 아닙니다: ${page.contentType}`);
 
+  const view = slug ? parseOpenaiBlogMarkdown(page, slug) : await extractContent(page, fetchBytes);
+  const markdown = stripEmbeddedImages(view.markdown);
+  if (isChallenge(view.title, markdown)) throw new ReaderFailure('empty', '원문 대신 차단 안내를 받았습니다');
+  if (!markdown) throw new ReaderFailure('empty', '원문에서 본문을 찾지 못했습니다');
+  return { ...view, markdown };
+}
+
+async function extractContent(page: OriginalPage, fetchBytes: OriginalBytesFetcher): Promise<ReaderView> {
+  if (page.contentType && !/html/i.test(page.contentType)) throw new ReaderFailure('not-html', `HTML이 아닙니다: ${page.contentType}`);
   // 원티드 공고는 화면을 긁지 않고 페이지에 실린 공고 데이터를 읽는다(ADR-0013).
   if (isWantedJobUrl(page.finalUrl)) return readWantedJob(page.html);
   // Higgsfield 블로그는 본문이 별도 `.bin`(Lexical-Yjs)에 들어 있어 직접 복원한다.
@@ -38,7 +50,6 @@ export async function readOriginal(
   const { document } = parseHTML(page.html);
   // useAsync: false — X·YouTube 같은 사이트에서 제3자 API를 부르지 않는다.
   const result = await Defuddle(document as unknown as Parameters<typeof Defuddle>[0], page.finalUrl, { markdown: true, useAsync: false });
-  const markdown = result.content?.trim() ?? '';
-  if (!markdown) throw new ReaderFailure('empty', '원문에서 본문을 찾지 못했습니다');
+  const markdown = result.content?.trimEnd() ?? '';
   return { title: emptyToNull(result.title), markdown, siteName: emptyToNull(result.site), byline: emptyToNull(result.author) };
 }

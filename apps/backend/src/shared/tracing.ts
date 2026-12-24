@@ -1,4 +1,4 @@
-/** 서버와 수집기가 공유하는 작업 경계와 로그 상관관계(ADR-0024). */
+/** 서버와 수집기가 공유하는 작업 경계와 로그 상관관계(ADR-0025). */
 import { isSpanContextValid, SpanKind, SpanStatusCode, trace, type Span, type SpanOptions } from '@opentelemetry/api';
 
 /** Pino는 mixin이 돌려준 객체를 수정하므로 호출마다 새 객체를 만든다. */

@@ -4,7 +4,7 @@
  */
 import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify';
 import { TranslationFailure } from './entry/deepl-translator.ts';
-import { ReaderFailure } from './entry/original-page.ts';
+import { ReaderFailure } from '@trendboda/reader/original-page';
 import { sendApiError } from './error-reply.ts';
 
 /**

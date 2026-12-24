@@ -1,4 +1,4 @@
-# ADR-0024: API 요청과 수집 작업을 OpenTelemetry로 추적한다
+# ADR-0025: API 요청과 수집 작업을 OpenTelemetry로 추적한다
 
 - 상태: 수용
 - 결정일: 2026-12-22

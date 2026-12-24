@@ -15,7 +15,8 @@ import { registerFeedRoutes } from './feed/feed-routes.ts';
 import { registerFeedNavigationRoutes } from './feed/feed-navigation-routes.ts';
 import { registerIngestRoutes } from './ingest/ingest-routes.ts';
 import type { IngestStore } from './ingest/ingest-store.ts';
-import { fetchOriginalPage, type OriginalPageFetcher } from './entry/original-page.ts';
+import { fetchPageWithTrace } from '../shared/original-fetch.ts';
+import type { OriginalPageFetcher } from '@trendboda/reader/original-page';
 import { registerAdminRoutes, type AdminRouteOptions } from './admin/admin-routes.ts';
 import { sendApiError } from './error-reply.ts';
 import { handleRouteError } from './route-error-handler.ts';
@@ -71,7 +72,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   await server.register(registerFeedNavigationRoutes, { prefix: '/api' });
   await server.register(registerEntryRoutes, {
     prefix: '/api',
-    fetchOriginalPage: options.fetchOriginalPage ?? fetchOriginalPage,
+    fetchOriginalPage: options.fetchOriginalPage ?? fetchPageWithTrace,
     translateTexts: options.translateTexts === undefined ? makeDefaultTranslator() : (options.translateTexts ?? undefined),
     listEntriesByRange: options.listEntriesByRange,
   });

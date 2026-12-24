@@ -9,6 +9,8 @@ npm workspaces 모노레포다(ADR-0008). 루트 package.json은 워크스페이
 | 워크스페이스 | 이름 | 내용 |
 |---|---|---|
 | `apps/backend` | `@trendboda/backend` | 서버(`src/server`)와 수집기(`src/collector`), 둘이 함께 쓰는 Fetch Attempt 코어(`src/shared`), DB 스키마·마이그레이션 |
+| `apps/content-worker` | `@trendboda/content-worker` | Mac·Mini PC에서 명시적으로 실행하는 CLI와 로컬 전송 대기열 |
+| `packages/reader` | `@trendboda/reader` | 서버, 수집기, 로컬 CLI가 공유하는 원문 요청·추출과 본문 검증 |
 | `apps/web` | `@trendboda/web` | React 화면, DESIGN.md, 토큰 생성·컴포넌트 추가 스크립트 |
 | `apps/llm` | `@trendboda/llm` | Entry 대화 서비스(ADR-0018). pi-ai와 provider SDK는 이 워크스페이스에만 넣는다 |
 | `packages/api-types` | `@trendboda/api-types` | 서버·화면·`llm`이 함께 쓰는 API 타입(타입만) |
@@ -51,7 +53,7 @@ npm workspaces 모노레포다(ADR-0008). 루트 package.json은 워크스페이
 
 - Handler는 코어가 주입한 HTTP 클라이언트만 쓴다. 재시도·타임아웃·저장을 Handler 안에서 구현하지 않는다 (ADR-0006).
   사이트별 TLS 지문 같은 전송 방식도 코어의 fetch 구현에서 origin별로 선택한다. Handler에서 별도 HTTP 라이브러리를 직접 호출하지 않는다.
-- Handler는 `apps/backend/src/collector/handlers/index.ts`에 import 한 줄로 등록하고, 파라미터 타입을 선언한다 (ADR-0006).
+- Handler는 `defineHandler<Params>`로 파라미터 타입을 선언한다. [등록 파일](../../apps/backend/src/collector/handlers/index.ts)에 import하고 `handlers`에 이름과 구현을 연결한다 (ADR-0006).
 - HTML은 `cheerio`로 파싱하고, 파싱 함수(`parse…Page`)를 export해서 HTML 조각으로 테스트한다. `summary`는 `toSummaryText`로 만든다.
 - 수집할 때마다 바뀌는 수치(점수, 댓글 수, 스타 수)는 `extra`가 아니라 `metrics`에 넣는다. Handler는 정보원이 준 순서를 바꾸지 않는다. Ranked Feed에서는 그 순서가 Rank다 (ADR-0009).
 - RSSHub 라우트 코드를 복사하지 않는다. 엔드포인트와 파라미터만 참고한다 (AGPL-3.0, ADR-0006).

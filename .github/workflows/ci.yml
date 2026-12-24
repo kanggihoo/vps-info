@@ -1,4 +1,4 @@
-# CI/CD. PR은 검사만, main은 검사 → 이미지 빌드(GHCR) → VPS 배포(SSH) 순으로 돈다(docs/adr/0020, vps-infra ADR 0019).
+# CI/CD. PR과 main을 검사하고 운영에 영향이 있는 main 변경을 배포한다(ADR-0020).
 # check:task 결과가 main branch protection의 필수 check다.
 name: CI
 
@@ -26,18 +26,26 @@ concurrency:
 
 env:
   # 배포 대상. host key를 고정해 다른 서버에 접속하지 않는다(키가 바뀌면 배포가 실패한다).
-  VPS_HOST: 187.77.114.68
   VPS_USER: kkh
-  VPS_HOST_KEY: 187.77.114.68 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAkuL3u1JaTmO9cAZIcgiYyLJLIdDENedbywa+/YOsfo
+  VPS_HOST_KEY: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAkuL3u1JaTmO9cAZIcgiYyLJLIdDENedbywa+/YOsfo
 
 jobs:
   check:
     # 이 이름이 GitHub branch protection의 필수 check 이름이다. 바꾸면 protection 설정도 바꾼다.
     name: check:task
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      targets: ${{ steps.plan.outputs.targets }}
+      partial_base: ${{ steps.plan.outputs.partial_base }}
+      started: ${{ steps.clock.outputs.started }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
     steps:
+      - id: clock
+        run: echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
       # PR 이벤트의 기본 checkout은 대상 브랜치와 병합한 커밋이다.
       # floor와 변경 Coverage가 origin/<대상 브랜치>와 diff를 뜨므로 전체 이력이 필요하다.
       # floor는 같은 이력의 `git log <merge base>..HEAD`에서 `Floor-Reviewed:` trailer도 읽는다. PR의 commit은
@@ -48,6 +56,15 @@ jobs:
 
       - name: Test ntfy notifications
         run: ./scripts/test-notify-ntfy.sh
+
+      - name: Test deployment SSH
+        run: ./scripts/deploy-ssh/test-send.sh
+
+      - name: Test deployment plan
+        run: ./scripts/test-deploy-plan.sh
+
+      - name: Test service tags, partial rollout and rollback
+        run: ./scripts/test-deploy.sh
 
       - name: Build test image
         run: docker build --target test -t vps-info-test .
@@ -66,10 +83,17 @@ jobs:
           docker cp .git check:/app/.git
           docker start -a check
 
+      - name: Plan deployment
+        id: plan
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/deploy-plan.sh
+
   # main 커밋의 이미지를 GHCR에 올린다. 태그는 커밋 SHA이고 서비스는 접미사로 구분한다(compose.yml의 image).
   # 패키지 하나(ghcr.io/kanggihoo/vps-info)를 public으로 두어 VPS는 로그인 없이 pull한다.
   image:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.check.outputs.targets != ''
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -88,110 +112,72 @@ jobs:
 
       - uses: docker/setup-buildx-action@v4
 
-      # 네 target이 Dockerfile 하나의 stage를 공유하므로 bake로 한 번에 빌드한다.
-      # source label은 패키지를 이 레포에 연결한다. 빌드 캐시는 아직 두지 않는다(느려지면 type=gha를 붙인다).
       - name: Build and push
         env:
           IMAGE_TAG: ${{ github.sha }}
-        run: >-
-          docker buildx bake -f compose.yml --push
-          --set "*.labels.org.opencontainers.image.source=https://github.com/${{ github.repository }}"
-          migrate app collector llm
+          TARGETS: ${{ needs.check.outputs.targets }}
+        run: ./scripts/build-images.sh --push
 
   # VPS에서 scripts/deploy.sh를 실행한다. 이 key는 VPS authorized_keys의 forced command로 묶여 있어
-  # "<sha> [erd]" 말고는 아무것도 실행할 수 없다. 배포 내용(checkout, .env 복호화, pull, up --wait, ERD)은 그 스크립트에 있다.
+  # SHA와 선택적 기준 SHA 또는 erd만 받는다. 서비스 목록은 VPS에서도 같은 규칙으로 계산한다.
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: image
+    needs: [check, image]
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions: &deploy_permissions
+      contents: read
+      id-token: write
     outputs:
       retry: ${{ steps.ssh.outputs.retry }}
 
     steps: &deploy_steps
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/deploy-ssh
+
+      # OIDC 신뢰 범위는 이 저장소의 main과 이 workflow로 한정한다(ADR-0020).
+      - name: Connect to the VPS tailnet
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:vps-info-deploy
+          args: --accept-dns=false --shields-up
+          ping: ${{ secrets.TS_VPS_IPV4 }}
+          use-cache: 'false'
+          log-mode: quiet
+
       - name: Deploy over SSH
         id: ssh
         env:
+          VPS_HOST: ${{ secrets.TS_VPS_IPV4 }}
           DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
           MODE: ${{ inputs.erd && 'erd' || '' }}
-        run: |
-          install -d -m 700 ~/.ssh
-          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          printf '%s\n' "$VPS_HOST_KEY" > ~/.ssh/known_hosts
-          # VPS 방화벽 로그와 대조할 참고값이다. HTTPS와 SSH의 출구 IP는 다를 수 있다.
-          if ! runner_ip=$(curl -4fsS --max-time 3 https://checkip.amazonaws.com) ||
-             [[ ! "$runner_ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
-            runner_ip=unknown
-          fi
-
-          # 실제 배포 연결만 관찰한다. 원격 출력은 그대로 흘리고 SSH 디버그 로그는 로컬에서만 읽는다.
-          ssh_log=$(mktemp)
-          trap 'rm -f "$ssh_log"' EXIT
-          started=$(TZ=Asia/Seoul date '+%F %T %Z')
-          echo "[deploy] start=$started runner_ipv4=$runner_ip target=$VPS_HOST:22 sha=$GITHUB_SHA"
-          start_seconds=$SECONDS
-          status=0
-          LC_ALL=C ssh -v -E "$ssh_log" -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes \
-            -o ConnectTimeout=15 -o ConnectionAttempts=1 -o ServerAliveInterval=30 \
-            "$VPS_USER@$VPS_HOST" "$GITHUB_SHA $MODE" || status=$?
-          elapsed=$((SECONDS - start_seconds))
-
-          # -E로 분리한 SSH 오류는 다시 표시한다. 디버그 메시지는 단계 판별에만 쓴다.
-          sed '/^debug[123]:/d' "$ssh_log" >&2
-          retry=false
-          if (( status == 0 )); then
-            stage="배포 완료"
-          elif grep -q '^ssh: connect to host .*: Connection refused' "$ssh_log"; then
-            stage="TCP 연결 거부"
-          elif grep -q '^Host key verification failed' "$ssh_log"; then
-            stage="VPS host key 검증 실패"
-          elif grep -q 'Permission denied (publickey' "$ssh_log"; then
-            stage="SSH 공개키 인증 거부"
-          elif grep -q '^debug1: Sending command:' "$ssh_log"; then
-            stage="원격 명령 전송 시도"
-          elif grep -q 'Authenticated to ' "$ssh_log"; then
-            stage="SSH 인증 성공"
-          elif grep -q '^debug1: Connection established' "$ssh_log"; then
-            stage="TCP 연결 성공"
-          # SSH가 연결된 뒤에도 255가 나올 수 있다. TCP 연결 전 timeout만 한 번 넘긴다(ADR-0020).
-          elif (( status == 255 )) && grep -Eq '^ssh: connect to host [^ ]+ port 22: (Connection|Operation) timed out[[:space:]]*$' "$ssh_log"; then
-            stage="TCP 연결 시간 초과"
-            if [[ "$GITHUB_JOB" == deploy ]]; then retry=true; fi
-          else
-            stage="TCP 연결 성공 기록 없음"
-          fi
-          result="마지막 확인 단계=$stage | exit=$status | elapsed=${elapsed}s"
-          echo "[deploy] $result"
-          echo "### $GITHUB_JOB · $result" >> "$GITHUB_STEP_SUMMARY"
-          echo "$started · runner IPv4 $runner_ip · $VPS_HOST:22" >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$retry" == true ]]; then
-            echo "::warning title=SSH 연결 시간 초과::새 runner에서 한 번 더 연결합니다."
-            echo "retry=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if (( status != 0 )); then
-            echo "::error title=SSH 배포 실패::$result"
-          fi
-          exit "$status"
+          PARTIAL_BASE: ${{ needs.check.outputs.partial_base }}
+        run: ./scripts/deploy-ssh/send.sh
 
   # 별도 job으로 새 runner를 받는다. 이미지와 SHA, 수동 ERD 옵션은 그대로 쓴다.
   deploy_retry:
-    needs: deploy
+    needs: [check, deploy]
     if: needs.deploy.outputs.retry == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions: *deploy_permissions
     steps: *deploy_steps
 
-  # PR 검사와 main 배포의 최종 결과를 ntfy로 알린다(ADR-0020). secret이 없으면 건너뛴다.
+  # 실패와 실제 배포 완료만 알린다. 의도적인 생략은 실패가 아니다.
   # fork PR에는 secret이 전달되지 않으므로 같은 레포 PR만 알린다. 새 push로 취소된 실행은 알리지 않는다.
   notify:
     needs: [check, image, deploy, deploy_retry]
     if: >-
       always() &&
       !contains(needs.*.result, 'cancelled') &&
-      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
-       (github.event_name != 'pull_request' && github.ref == 'refs/heads/main'))
+      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+        needs.check.result == 'failure') ||
+       (github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+        (contains(needs.*.result, 'failure') || needs.deploy.result == 'success')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
@@ -207,6 +193,8 @@ jobs:
           NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
           EVENT: ${{ github.event_name }}
           CHECK: ${{ needs.check.result }}
+          TARGETS: ${{ needs.check.outputs.targets }}
+          STARTED: ${{ needs.check.outputs.started }}
           IMAGE: ${{ needs.image.result }}
           DEPLOY: ${{ needs.deploy.outputs.retry == 'true' && needs.deploy_retry.result || needs.deploy.result }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
