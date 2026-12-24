@@ -152,6 +152,15 @@ it('차단한 호스트만 건너뛰고 다른 도메인과 404 이후 글의 �
   await expect(reader('https://down.org/200')).rejects.toThrow('host-paused');
 });
 
+it('한국어 Markdown이 없을 때 영어판을 받기 전에도 호스트 간격을 지킨다', async () => {
+  const wait = vi.fn(async () => {});
+  const reader = localReader(async (url) => ({
+    status: url.includes('ko-KR') ? 404 : 200, finalUrl: url, contentType: 'text/markdown', html: '# Example\n\nBody',
+  }), wait);
+  expect((await reader('https://developers.openai.com/ko-KR/blog/example')).markdown).toBe('Body');
+  expect(wait).toHaveBeenCalledTimes(1);
+});
+
 it('다른 도메인을 거치는 리다이렉트에는 고정 대기를 추가하지 않는다', async () => {
   const wait = vi.fn(async () => {});
   const reader = localReader(async (url, redirect) => {

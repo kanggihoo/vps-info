@@ -22,7 +22,12 @@ export function localReader(fetchPage: OriginalPageFetcher = fetchOriginalPage, 
   return async (url: string) => {
     await begin(new URL(url));
     try {
-      const view = await readOriginal(url, (address) => fetchPage(address, redirect), async (address) => {
+      let firstPage = true;
+      const view = await readOriginal(url, async (address) => {
+        if (!firstPage) await redirect(new URL(address));
+        firstPage = false;
+        return fetchPage(address, redirect);
+      }, async (address) => {
         finish();
         await begin(new URL(address));
         return fetchOriginalBytes(address, redirect);

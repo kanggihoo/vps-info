@@ -293,6 +293,14 @@ export const feedDefinitions: FeedDefinition[] = [
     publishedSince: '2026-01-01',
   },
   {
+    id: 'openai-developer-blog',
+    title: 'OpenAI 개발자 블로그',
+    handler: 'openai-developer-blog',
+    params: {},
+    intervalMinutes: 360,
+    publishedSince: '2026-12-01',
+  },
+  {
     id: 'openrouter-models',
     title: 'OpenRouter 새 모델',
     handler: 'openrouter-models',
@@ -436,7 +444,7 @@ export function feedKind(definition: FeedDefinition): FeedKind {
 
 /** 최초 등록할 때만 본문 미리 수집을 켜는 Feed. 이후 설정은 DB가 소유한다(ADR-0023). */
 export const initialContentPrefetchFeeds: ReadonlySet<string> = new Set([
-  'geeknews', 'openai-news', 'claude-changelog', 'claude-dev-blog', 'claude-articles', 'higgsfield-blogs',
+  'geeknews', 'openai-news', 'openai-developer-blog', 'claude-changelog', 'claude-dev-blog', 'claude-articles', 'higgsfield-blogs',
   'toss-tech', 'line-engineering', 'kakaopay-tech', 'aws-korea-tech',
   'cloudflare-blog', 'meta-engineering', 'vercel-blog', 'stripe-blog',
 ]);

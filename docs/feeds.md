@@ -6,7 +6,7 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - **종류**: Standard은 새 Entry를 쌓아 시간순으로 읽고, Ranked는 수집할 때마다 순위표(Rank Snapshot)를 남겨 직전 수집과 비교한 순위 변동으로 본다(ADR-0009).
 - **주기**와 Ranked Feed의 **순위 수**는 처음 등록할 때의 값이다. 운영 중에 DB에서 바꿨다면 DB 값이 우선한다
   ([지침서 7장](./guides/adding-a-feed.md) 참고).
-- **본문 미리 수집**은 처음 등록할 때 GeekNews, OpenAI News, Claude 변경 로그, claude.dev 블로그, Claude Articles, Higgsfield 블로그와
+- **본문 미리 수집**은 처음 등록할 때 GeekNews, OpenAI News, OpenAI 개발자 블로그, Claude 변경 로그, claude.dev 블로그, Claude Articles, Higgsfield 블로그와
   원문 추출이 확인된 기술 블로그 8곳(토스 테크·라인·카카오페이·AWS 코리아·Cloudflare·Meta Engineering·Vercel·Stripe)에서만 켜 둔다.
   관리 화면에서 설정을 바꾸면 DB 값이 우선한다. 일시정지 중에는 수집하지 않으며 원티드와 원문 읽기 미지원 Feed는 켤 수 없다.
   최근 글과 재시도를 우선하고 과거 미수집 글은 한 턴에 최대 한 건씩 가져온다. 수집 대상과 저장본 응답 기준은 [ADR-0023](./adr/0023-prefetch-entry-content.md)을 따른다.
@@ -25,6 +25,7 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 | GeekNews | 한국어 개발·기술 뉴스 | Standard | 공식 RSS | 1시간 | 50 |
 | Product Hunt 인기 (주간·월간·연간) | 이번 주·달·해에 Featured에 오른 제품의 추천수 상위 30개 | Ranked | 공식 GraphQL API | 6시간·12시간·1일 | 30씩 |
 | OpenAI News | OpenAI 공지·연구·사례 | Standard | 공식 RSS | 6시간 | 1230 |
+| OpenAI 개발자 블로그 | Codex·API 개발 사례와 기술 해설 | Standard | 한국어 HTML 목록·공식 Markdown 본문 | 6시간 | 3 |
 | OpenRouter 새 모델 | OpenRouter에 추가된 LLM 모델 | Standard | 공개 API | 6시간 | 458 |
 | Hugging Face 주간 인기 논문 | 지난주 추천수 상위 AI 논문 30편 | Standard | 공개 API | 12시간 | 30 |
 | HelloGitHub | 사람이 골라 소개하는 오픈소스 저장소 | Standard | 공개 API | 1일 | 20 |
@@ -150,6 +151,15 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - 새 Entry: 새 글.
 - 게시일 하한: `2026-01-01`. RSS에 2015년부터의 글 전체(1230건)가 들어 있어서, 그 이전 글은 저장하지 않는다.
   처음 받아 둔 이전 글은 마이그레이션 `0004`에서 지웠다(Bookmark했거나 연 글은 남김).
+
+**OpenAI 개발자 블로그** (`openai-developer-blog`)
+- 출처는 [한국어 개발자 블로그](https://developers.openai.com/ko-KR/blog)다. OpenAI News와 별도로 6시간마다 수집한다.
+- [개발자 홈](https://developers.openai.com/ko-KR)에서 최신 글의 연도를 확인하고, 최신순 목록을 따라 월이 커지면 전년도에 게시된 글로 본다.
+  홈과 목록의 최신 글 날짜를 대조할 수 없거나 잘못된 날짜가 있으면 수집에 실패한다.
+- 2026-12-01(UTC)부터 게시된 글만 Entry로 등록한다. 같은 글은 URL의 slug로 구분한다.
+  2026-12-24 로컬 첫 수집에서 목록 43건 중 3건을 등록했다. 이전 글은 상세 요청을 보내지 않는다.
+- Entry는 HTML 링크를 유지한다. 본문 미리 수집과 직접 읽기 모두 해당 URL 뒤에 `.md`를 붙여 공식 Markdown을 받는다.
+  한국어판이 404일 때만 같은 slug의 영어 Markdown을 요청한다. 403·429·서버 오류는 기존 [본문 수집 정책](./adr/0023-prefetch-entry-content.md)을 따른다.
 
 **Claude 변경 로그** (`claude-changelog`)
 - 출처: [claude.com/ko/changelog](https://claude.com/ko/changelog?product=claude-code&product=claude-developer-platform)
