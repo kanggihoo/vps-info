@@ -79,11 +79,11 @@ VPS의 OpenSSH에서는 프록시가 연결한 주소가 보인다. runner 출�
 
 ## 배포 경로 설정과 검증
 
-1. VPS 배포 계정으로 `scripts/deploy-ssh/install.sh`를 실행한다. 사용자 systemd와 linger가 필요하다. `ss -lnt 'sport = :2222'`에서 Tailscale IPv4 한 주소만 수신하는지 확인한다. 기존 Tailscale SSH(22)와 공인 IP의 관리자 접속 설정은 유지한다.
+1. 공용 socket은 [vps-infra](https://github.com/kanggihoo/vps-infra/tree/main/scripts/deploy-ssh)에서 관리한다. 최초 설치 시 VPS 배포 계정으로 `~/app/vps-infra/scripts/deploy-ssh/install.sh`를 실행한다. 사용자 systemd와 linger가 필요하다. `ss -lnt 'sport = :2222'`에서 Tailscale IPv4 한 주소만 수신하는지 확인한다. 기존 Tailscale SSH(22)와 공인 IP의 관리자 접속 설정은 유지한다.
 2. Tailscale 정책에서 `tag:vps-info-deploy`를 관리자 소유로 정의한다. 태그에 VPS 한 대의 `tcp:2222`만 허용한다. 전체 허용 규칙에 태그가 포함되지 않도록 기존 기기 권한을 확인한다. 정책 테스트에 배포 포트 허용과 TCP 22·443 거부를 넣는다.
 3. [Tailscale OIDC](https://tailscale.com/docs/integrations/github/github-action)의 issuer는 `https://token.actions.githubusercontent.com`이다. GitHub API `repos/kanggihoo/vps-info/actions/oidc/customization/sub`의 `sub_claim_prefix`에 `:ref:refs/heads/main`을 붙여 subject를 고정한다. `workflow_ref`는 `kanggihoo/vps-info/.github/workflows/ci.yml@refs/heads/main`으로 제한한다. `auth_keys` scope와 위 태그만 부여한다.
 4. GitHub Actions Secrets에 `TS_CLIENT_ID`, `TS_AUDIENCE`, `TS_VPS_IPV4`를 넣는다. Tailscale 관리용 API 토큰은 저장하지 않는다. VPS IP를 바꾸면 socket 설정, 정책과 IP secret을 함께 갱신한다.
-5. PR은 `scripts/deploy-ssh/test-send.sh`로 배포 인자와 재시도 조건을 검증한다. 운영 검증은 main의 CI에서 Tailscale 연결, SSH 인증, `[deploy] done <sha>`를 확인한다. 배포 연결을 되돌릴 때는 먼저 이전 workflow를 복원하고 `systemctl --user disable --now vps-info-ssh.socket`으로 수신을 중단한 뒤 전용 OIDC와 태그, GitHub의 TS 설정을 정리한다.
+5. PR은 `scripts/deploy-ssh/test-send.sh`로 배포 인자와 재시도 조건을 검증한다. 운영 검증은 main의 CI에서 Tailscale 연결, SSH 인증, `[deploy] done <sha>`를 확인한다. 배포 연결을 되돌릴 때는 먼저 이전 workflow를 복원하고 vps-info 전용 OIDC와 태그, GitHub의 TS 설정을 정리한다. vps-infra도 `vps-info-ssh.socket`을 사용하므로 공용 socket은 계속 실행한다.
 
 ## 결과
 
