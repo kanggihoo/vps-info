@@ -45,13 +45,14 @@ docker compose -f compose.yml -f compose.local.yml up --build
 
 ## 배포
 
-`main`에 push하면 GitHub Actions(`.github/workflows/ci.yml`)가 `check:task` → 이미지 빌드(`ghcr.io/kanggihoo/vps-info:<sha>-<서비스>`) → VPS 배포 순으로 진행합니다(ADR-0020).
+PR과 `main` push 모두 `check:task`를 실행합니다. `main`에서 [배포 판정](scripts/deploy-plan.sh) 결과 문서·테스트·로컬 CLI만 바뀌었으면 이미지 빌드와 VPS 배포를 생략합니다.
+배포 대상이 있으면 GHCR에 `ghcr.io/kanggihoo/vps-info:<sha>-<서비스>`를 올리고 VPS에 배포합니다. ntfy는 같은 저장소의 PR 검사 실패, main 실패, 실제 배포 성공만 알립니다.
 배포 job은 [Tailscale과 OpenSSH](docs/adr/0020-build-images-in-actions-and-deploy-over-ssh.md#배포-경로-설정과-검증)를 통해 VPS의 `~/app/vps-info/scripts/deploy.sh <sha>`를 실행합니다. 이 스크립트가 checkout을 그 커밋으로 맞추고 `.env`를 복호화한 뒤 `docker compose pull`과 `up --wait`를 합니다.
 nginx(`info.kkh-hub.tech`, Basic Auth)와 공용 PostgreSQL은 `vps-infra`가 소유합니다.
 운영 접속 정보는 `secrets/env.prod.sops.env`에 SOPS로 암호화해 둡니다(`sops edit secrets/env.prod.sops.env`).
 
 - 수동 재배포·ERD 재생성: Actions에서 `CI` workflow를 main으로 실행합니다(`erd` 옵션).
-- 롤백: VPS에서 `~/app/vps-info/scripts/deploy.sh <이전 main 커밋 SHA>`를 실행합니다. 그 SHA의 이미지를 GHCR에서 다시 받습니다.
+- 롤백은 VPS에서 `~/app/vps-info/scripts/deploy.sh <배포에 성공한 이전 SHA>`로 실행합니다. 배포를 생략한 커밋에는 이미지가 없습니다.
 
 ### Entry 대화 인증 (ADR-0018)
 
