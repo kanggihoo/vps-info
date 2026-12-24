@@ -11,3 +11,6 @@ auth.json
 
 # Vitest coverage reports
 coverage/
+
+# quiet
+.quiet/
