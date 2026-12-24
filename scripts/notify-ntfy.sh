@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ADR-0020. PR 검사는 CI 토픽에, 최종 배포 결과는 배포 토픽에 한 번만 보낸다.
+# ADR-0020. PR 실패는 CI 토픽에, main 실패와 실제 배포 성공은 배포 토픽에 한 번만 보낸다.
 set -euo pipefail
 if [[ -z "${NTFY_URL:-}" || -z "${NTFY_TOKEN:-}" ]]; then
   echo '[notify] NTFY_URL 또는 NTFY_TOKEN이 없어 알림을 건너뛴다'
@@ -12,6 +12,7 @@ fi
 
 stage=''
 if [[ "$EVENT" == pull_request ]]; then
+  [[ "$CHECK" == failure ]] || exit 0
   topic=vps-info-ci
   job="PR #$PR_NUMBER 검사"
   if [[ "$CHECK" != success ]]; then stage=check; fi
@@ -19,6 +20,7 @@ if [[ "$EVENT" == pull_request ]]; then
   details="$PR_AUTHOR · $HEAD_REF → $BASE_REF"
   link=$PR_URL
 else
+  if [[ "$CHECK" == success && "$IMAGE" == skipped && "$DEPLOY" == skipped ]]; then exit 0; fi
   topic=vps-info-deploy
   job='배포'
   if [[ "$CHECK" != success ]]; then
@@ -31,6 +33,11 @@ else
   summary="${COMMIT_MESSAGE%%$'\n'*}"
   summary="${summary:-수동 재배포}"
   details="${GITHUB_SHA::7} · $ACTOR · main"
+  if [[ -n "${TARGETS:-}" ]]; then details+=$'\n'"대상 · $TARGETS"; fi
+  if [[ "${STARTED:-}" =~ ^[0-9]+$ ]]; then
+    elapsed=$(( $(date +%s) - STARTED ))
+    details+=" · $((elapsed / 60))분 $((elapsed % 60))초"
+  fi
   link=$COMMIT_URL
 fi
 
