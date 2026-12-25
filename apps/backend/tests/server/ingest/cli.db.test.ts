@@ -16,7 +16,7 @@ it('저장본을 열람 기록 없이 조회하고 브리핑을 미리보기, �
   await resetDatabase();
   await database.insert(feed).values({ id: 'geeknews', intervalMinutes: 60 });
   const url = 'https://example.org/story';
-  await database.insert(entry).values({ feedId: 'geeknews', dedupKey: 'one', title: '글', url, raw: {} });
+  await database.insert(entry).values({ feedId: 'geeknews', dedupKey: 'one', title: '글', url, publishedAt: new Date('2024-10-01T15:00:00Z'), raw: {} });
   await database.insert(entryContent).values({ entryId: 1, markdown: '본문' });
   const token = 'tbi_' + crypto.randomUUID();
   const server = await buildServer({ logger: false, ingestToken: token });
@@ -31,6 +31,9 @@ it('저장본을 열람 기록 없이 조회하고 브리핑을 미리보기, �
       return JSON.parse(stdout);
     }
     expect(await run('entries', 'body', '1')).toEqual({ markdown: '본문' });
+    expect(await run('entries', 'list', '--feed', 'geeknews', '--from', '2024-10-02', '--to', '2024-10-03'))
+      .toMatchObject({ total: 1, entries: [{ id: 1 }] });
+    expect(await run('entries', 'list', '--feed', 'geeknews', '--since', '24h')).toMatchObject({ total: 0 });
     const { draft, entries, windowEnd } = await run('briefing', 'fetch');
     expect(entries).toMatchObject([{ id: 1, feedId: 'geeknews' }]);
     const file = join(dir, 'draft.json');

@@ -127,7 +127,7 @@ export type FeedTitledEntryView = EntryView & { feedTitle: string };
 /** `GET /api/bookmarks`의 항목 하나. */
 export type BookmarkedEntryView = FeedTitledEntryView;
 
-/** `GET /api/entries` 기간 범위 조회 응답. `nextAfterId`가 있으면 다음 페이지를 `afterId`로 이어 받는다. */
+/** `nextAfterId`를 다음 페이지의 `afterId`로 쓴다. /api/published-entries는 마지막 글의 게시일(없으면 First Seen)을 `afterDate`로 함께 보낸다. */
 export type EntryRangePage = {
   entries: FeedTitledEntryView[];
   nextAfterId: number | null;

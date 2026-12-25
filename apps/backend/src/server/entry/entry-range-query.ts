@@ -73,6 +73,15 @@ export function parseEntryRangeQuery(query: Record<string, unknown>, declaredFee
     return { ok: false, message: `조회 기간은 최대 ${MAX_ENTRY_RANGE_DAYS}일까지 지정할 수 있습니다.` };
   }
 
+  const page = parsePage(query, declaredFeedIds);
+  if (!page.ok) return page;
+  return { ok: true, value: { ...page.value, from: fromResult.value, to: toResult.value } };
+}
+
+type Page = Pick<EntryRangeQuery, 'feedIds' | 'limit' | 'afterId'>;
+type Parsed<T> = { ok: true; value: T } | { ok: false; message: string };
+
+function parsePage(query: Record<string, unknown>, declaredFeedIds: readonly string[]): Parsed<Page> {
   const feedIdsResult = parseFeedIds(query.feedId, declaredFeedIds);
   if (!feedIdsResult.ok) return feedIdsResult;
 
@@ -90,14 +99,24 @@ export function parseEntryRangeQuery(query: Record<string, unknown>, declaredFee
     afterId = afterIdResult.value;
   }
 
-  return {
-    ok: true,
-    value: {
-      from: fromResult.value,
-      to: toResult.value,
-      feedIds: feedIdsResult.value,
-      limit,
-      afterId,
-    },
-  };
+  return { ok: true, value: { feedIds: feedIdsResult.value, limit, afterId } };
+}
+
+/** 게시일과 id를 함께 사용해 같은 시각의 글도 빠짐없이 이어 받는다. */
+export type PublishedQuery = Page & { from?: Date; to?: Date; afterDate?: Date };
+
+/** 기간 없이 최신 글만 볼 때는 단일 Feed로 한정한다. */
+export function parsePublishedQuery(query: Record<string, unknown>, declaredFeedIds: readonly string[]): Parsed<PublishedQuery> {
+  if (query.contentStatus !== undefined) return { ok: false, message: '미수집 조회에는 First Seen을 사용하세요.' };
+  const ranged = query.from !== undefined || query.to !== undefined;
+  const page = ranged ? parseEntryRangeQuery(query, declaredFeedIds) : parsePage(query, declaredFeedIds);
+  if (!page.ok) return page;
+  if (!ranged && (!query.feedId || page.value.feedIds.length !== 1)) return { ok: false, message: '기간 또는 단일 Feed가 필요합니다.' };
+  if ((page.value.afterId === undefined) !== (query.afterDate === undefined)) {
+    return { ok: false, message: 'afterDate와 afterId를 함께 지정하세요.' };
+  }
+  if (query.afterDate === undefined) return page;
+  const after = parseIsoDate(query.afterDate, 'afterDate');
+  if (!after.ok) return after;
+  return { ok: true, value: { ...page.value, afterDate: after.value } };
 }

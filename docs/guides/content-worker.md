@@ -23,6 +23,8 @@ vps-info --help
 ```bash
 vps-info feeds list --remote --json
 vps-info entries list --feed geeknews --limit 20 --json
+vps-info entries list --feed geeknews --from 2026-12-24 --to 2026-12-25 --json
+vps-info entries list --feed geeknews --date-by first-seen --since 24h --json
 vps-info entries list --feed geeknews,hn-best --since 7d --json
 vps-info entries get 123 --json
 vps-info entries body 123 --json
@@ -32,7 +34,13 @@ vps-info bookmarks list --json
 vps-info briefing list --kind briefing.daily --limit 20 --json
 ```
 
-`--remote`는 배포된 서버에서 Feed 목록을 받는다. 기간을 생략한 단일 Feed는 최신 20건이 기본이다. 여러 Feed나 전체 조회는 최근 24시간이 기본이며 결과는 최신 id부터 보여 준다. 기간은 First Seen 기준으로 시작을 포함하고 끝을 제외한다. `--since 24h` 또는 `--from ISO --to ISO`를 사용한다. 최대 31일이고 날짜만 쓰면 UTC 자정이다. 기간 조회는 모든 페이지를 읽고 `--limit`을 적용한다. `truncated`가 true라면 일부만 반환한 것이다.
+`--remote`는 배포된 서버에서 Feed 목록을 받는다. 기간을 생략한 단일 Feed는 최신 20건이 기본이다. 여러 Feed나 전체 조회는 최근 24시간이 기본이다.
+
+`entries list`는 게시일 기준으로 조회한다(`--date-by published`). 게시일이 없으면 First Seen을 쓴다. 게시일이 늦은 글부터 보여 주고 같은 시각이면 큰 id가 먼저다. 12월 24일에 게시되고 25일에 수집된 글은 24일 조회에 포함된다. 최초 수집일로 조회하려면 `--date-by first-seen`을 쓴다. 본문 보완과 브리핑 생성은 계속 First Seen 기준이다.
+
+기간은 시작을 포함하고 끝을 제외하며 최대 31일이다. `entries list`에서 날짜만 쓰면 한국 자정이다. 위의 24일부터 25일까지의 명령은 24일 하루를 조회한다. 시간대가 있는 ISO 시각은 해당 오프셋을 따른다. 기간 조회는 모든 페이지를 읽고 `--limit`을 적용한다. `truncated`가 true라면 일부만 반환한 것이다.
+
+게시일 조회는 `GET /api/published-entries`를 쓴다. 해당 경로가 없는 구 서버에서는 명시한 Feed의 전체 기록을 읽어 로컬에서 게시일을 비교하므로 더 오래 걸릴 수 있다. Feed를 지정하지 않은 전체 게시일 조회는 서버 업데이트 후 사용할 수 있다.
 
 `body`는 저장본만 조회하며 없으면 `markdown: null`을 반환한다. `original`은 명시적으로 로컬에서 원문을 추출할 때 쓴다. 둘 다 서버의 Reader API를 호출하지 않는다. 조회는 Read Cursor, Opened At, Reader Fetched At, Rank Baseline을 바꾸지 않는다.
 
