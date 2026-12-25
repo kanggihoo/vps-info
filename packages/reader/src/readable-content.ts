@@ -7,6 +7,7 @@
 import { Defuddle } from 'defuddle/node';
 import { parseHTML } from 'linkedom';
 import type { ReaderView } from '@trendboda/api-types';
+import { isClaudeChangelogUrl, readClaudeChangelog } from './claude-changelog-page.ts';
 import { isChallenge } from './content-policy.ts';
 import { stripEmbeddedImages } from './embedded-images.ts';
 import { isHiggsfieldBlogUrl, readHiggsfieldBlog } from './higgsfield-blog-page.ts';
@@ -46,6 +47,8 @@ async function extractContent(page: OriginalPage, fetchBytes: OriginalBytesFetch
   if (isWantedJobUrl(page.finalUrl)) return readWantedJob(page.html);
   // Higgsfield 블로그는 본문이 별도 `.bin`(Lexical-Yjs)에 들어 있어 직접 복원한다.
   if (isHiggsfieldBlogUrl(page.finalUrl)) return readHiggsfieldBlog(page.html, fetchBytes);
+  // Claude 변경 로그는 본문 아래에 "이전 업데이트" 목록이 붙어 있어 해당 글의 본문만 뽑는다.
+  if (isClaudeChangelogUrl(page.finalUrl)) return readClaudeChangelog(page);
 
   const { document } = parseHTML(page.html);
   // useAsync: false — X·YouTube 같은 사이트에서 제3자 API를 부르지 않는다.

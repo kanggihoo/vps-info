@@ -165,6 +165,7 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - 출처: [claude.com/ko/changelog](https://claude.com/ko/changelog?product=claude-code&product=claude-developer-platform)
 - 가져오기: Claude Code와 Claude Platform으로 거른 한국어 목록 페이지에서 제목·게시일·요약을 읽는다. 첫 화면의 글만 온다(2026-12-14 확인 시 약 2주 치 20개).
   공식 RSS(`https://claude.com/changelog/rss.xml`)는 영어뿐이고 제품 필터가 먹지 않으며 요약이 없어 쓰지 않는다.
+- 상세: 개별 글 페이지 아래에 "이전 업데이트" 목록(`<article data-post>`)과 태그 메타데이터(`<dl>`)가 함께 렌더링되므로, Reader가 해당 글의 리드·본문(`<article:not([data-post])>`)·관련 링크만 추출한다.
 - 새 Entry: 새 글. 버전별 변경 전체가 아니라 알릴 만한 기능·정책만 골라 쓴 소개 글이다.
 
 **claude.dev 블로그** (`claude-dev-blog`)

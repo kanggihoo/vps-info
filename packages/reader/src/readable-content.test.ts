@@ -26,3 +26,17 @@ it('이미지 데이터만 있던 원문은 저장 가능한 본문으로 판정
 it('HTTP 200인 차단 안내도 본문으로 취급하지 않는다', async () => {
   await expect(read('<p>example.org</p><p>Verify you are human</p>')).rejects.toMatchObject({ reason: 'empty' });
 });
+
+it('Claude 변경 로그 상세 페이지에서는 이전 업데이트 목록을 제외하고 해당 글만 읽는다', async () => {
+  const changelogUrl = 'https://claude.com/ko/changelog/sample-update';
+  const view = await readOriginal(changelogUrl, async () => ({
+    finalUrl: changelogUrl,
+    status: 200,
+    contentType: 'text/html',
+    html: `<main><h1>샘플 변경</h1><article><p>이 글의 실제 본문입니다.</p></article>
+      <section><article data-post=""><h2>다른 변경 로그</h2><p>섞이면 안 되는 이전 글</p></article></section></main>`,
+  }));
+
+  expect(view.title).toBe('샘플 변경');
+  expect(view.markdown).toBe('이 글의 실제 본문입니다.');
+});
