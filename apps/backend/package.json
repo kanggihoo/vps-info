@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./ingest-validation": "./src/server/ingest/ingest-validation.ts",
     "./feed-definitions": "./src/feed-definitions.ts"
   },
   "scripts": {

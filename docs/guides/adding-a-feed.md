@@ -43,6 +43,6 @@ Handler 옆에 실제 응답을 축약한 테스트를 둔다. 가짜 HTTP 클�
 
 - 처음부터 자동 저장하려면 [Feed 선언 파일](../../apps/backend/src/feed-definitions.ts)에서 `supportsContentPrefetch`가 참인지 확인하고 `initialContentPrefetchFeeds`에 ID를 넣는다. 지원 여부와 기본 활성화는 별개다.
 - 원문 읽기를 제공할 수 없으면 화면의 `readerUnavailable`과 서버의 `supportsContentPrefetch`를 함께 맞춘다. 외부에서 깨우는 원티드는 [별도 정책](../adr/0014-wanted-via-korean-ip-proxy-on-demand.md)을 따른다.
-- [로컬 CLI](../../apps/content-worker/src/cli.ts)는 현재 체크아웃의 지원 대상과 공통 Reader를 사용한다. 일반적인 Feed 추가·제거에는 `vps-content-sync` 수정이 필요 없다.
+- [로컬 CLI](../../apps/content-worker/src/cli.ts)는 현재 체크아웃의 지원 대상과 공통 Reader를 사용한다. 일반적인 Feed 추가·제거에는 `vps-info` 스킬 수정이 필요 없다.
 
 구현을 마치면 [변경 검증](feed-workflow.md#5-변경-검증)으로 돌아간다.
