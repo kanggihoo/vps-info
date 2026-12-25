@@ -45,7 +45,7 @@ it('잘못된 요청을 네트워크 접근 전에 거절하고 Feed 지원 범�
   expect(() => settings({ ...env, INGEST_URL: 'file:///no' })).toThrow('INGEST_URL');
   writeFileSync(env.VPS_INFO_ENV_FILE!, 'INGEST_URL=https://example.org/\n');
   expect(settings({ ...env, INGEST_URL: undefined }).base).toBe('https://example.org');
-  await expect(run(['outbox', 'flush'], { ...env, INGEST_TOKEN: undefined })).rejects.toThrow('INGEST_TOKEN');
+  await expect(run(['outbox', 'flush', '--apply'], { ...env, INGEST_TOKEN: undefined })).rejects.toThrow('INGEST_TOKEN');
 });
 
 it('조회 시점과 Feed를 고정한 채 다음 페이지로 이동하고 잘못된 Cursor와 구 서버를 거절한다', async () => {
@@ -118,10 +118,10 @@ it('전송 중단 후 같은 서버에서만 재전송하며 본문과 토큰을
   expect(await sync(config, scope, again, reader)).toMatchObject({ pending: 1, stopped: '전송 중단 (HTTP 401)' });
   expect(reader).not.toHaveBeenCalled();
   for (const response of [Response.json({ message: '지원하지 않는 kind입니다.' }, { status: 400 }), Response.json({})]) {
-    const failed = await run(['outbox', 'flush'], env, async () => response);
+    const failed = await run(['outbox', 'flush', '--apply'], env, async () => response);
     expect(failed.code).toBe(2);
   }
-  const flush = await run(['outbox', 'flush', '--feed', feedId], env, async (_, init) => ok(init!.body, 'duplicate'));
+  const flush = await run(['outbox', 'flush', '--apply', '--feed', feedId], env, async (_, init) => ok(init!.body, 'duplicate'));
   expect(JSON.parse(flush.output)).toMatchObject({ duplicate: 1, pending: 0 });
   expect(flush.code).toBe(0);
 });

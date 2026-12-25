@@ -17,6 +17,14 @@ export function openOutbox(path: string, server: string) {
       body TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, error TEXT,
       createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (server, entryId)
     )`);
+  database.exec(`CREATE TABLE IF NOT EXISTS briefing_outbox (
+    server TEXT NOT NULL, idempotencyKey TEXT NOT NULL, body TEXT NOT NULL,
+    createdAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (server, idempotencyKey)
+  )`);
+  const drafts = database.prepare('SELECT idempotencyKey, createdAt FROM briefing_outbox WHERE server = ? ORDER BY rowid');
+  const draft = database.prepare('SELECT body FROM briefing_outbox WHERE server = ? AND idempotencyKey = ?');
+  const enqueue = database.prepare('INSERT INTO briefing_outbox(server, idempotencyKey, body) VALUES (?, ?, ?) ON CONFLICT DO NOTHING');
+  const confirm = database.prepare('DELETE FROM briefing_outbox WHERE server = ? AND idempotencyKey = ? AND body = ?');
   const get = database.prepare('SELECT entryId, feedId, body FROM outbox WHERE server = ? AND entryId = ?');
   const list = database.prepare(`SELECT entryId, feedId, attempts, error, createdAt FROM outbox
     WHERE server = ? AND (? IS NULL OR feedId = ?) ORDER BY rowid`);
@@ -29,6 +37,10 @@ export function openOutbox(path: string, server: string) {
     put: (item: Pending) => put.run(server, item.entryId, item.feedId, item.body),
     fail: (entryId: number, error: string) => fail.run(error, server, entryId),
     remove: (entryId: number) => remove.run(server, entryId),
+    briefings: () => drafts.all(server) as { idempotencyKey: string; createdAt: string }[],
+    briefing: (key: string) => draft.get(server, key)?.body as string | undefined,
+    enqueue: (key: string, body: string) => enqueue.run(server, key, body),
+    confirm: (key: string, body: string) => confirm.run(server, key, body),
     close: () => database.close(),
   };
 }
