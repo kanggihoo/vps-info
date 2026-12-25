@@ -8,7 +8,9 @@ export PATH="$work:$PATH" payload="$work/message"
 cat > "$work/curl" <<'MOCK'
 #!/usr/bin/env bash
 set -eu
-[[ "$*" == *"Authorization: Bearer test-only"* && "${!#}" == https://example.invalid/ ]]
+[[ "$*" != *"test-only"* && "${!#}" == https://example.invalid/ ]]
+while [[ "$1" != -H ]]; do shift; done
+[[ "$2" == @* && $(cat "${2#@}") == "Authorization: Bearer test-only" ]]
 cat > "$payload"
 exit "${curl_status:-0}"
 MOCK
@@ -29,7 +31,7 @@ jq -e '.topic == "vps-info-ci" and .priority == 5 and (.title | contains("#42 �
   and (.message | contains("실패 단계: check") and contains(env.PR_TITLE) and contains("author · feature → main") and contains(env.PR_URL))' "$payload" >/dev/null
 
 export EVENT=push IMAGE=success DEPLOY=success ACTOR=owner GITHUB_SHA=abcdef123456
-export COMMIT_MESSAGE=$'첫 줄\n두 번째 줄' COMMIT_URL=https://example.invalid/commit
+export COMMIT_MESSAGE=$'첫 줄\r\n두 번째 줄' COMMIT_URL=https://example.invalid/commit
 : > "$payload"
 IMAGE=skipped DEPLOY=skipped ./scripts/notify-ntfy.sh
 [[ ! -s "$payload" ]]

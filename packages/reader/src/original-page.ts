@@ -170,7 +170,9 @@ async function decodeContent(bytes: Buffer, header: string | string[] | undefine
 // 서버는 각 요청의 응답 시간만 측정한다. 로컬 CLI는 계측 없이 같은 요청을 보낸다.
 type ObserveRequest = <T extends { statusCode: number }>(url: URL, method: 'GET', send: () => Promise<T>) => Promise<T>;
 
-/** 리다이렉트와 내부망 차단을 거쳐 응답 상태·헤더·원본 바이트를 받는다. */
+/** 리다이렉트와 내부망 차단을 거쳐 응답 상태·헤더·원본 바이트를 받는다.
+ * @param observe 리다이렉트 각 단계에서 응답 헤더를 받기까지의 시간을 측정하는 함수(ADR-0025).
+ */
 async function fetchOriginalResponse(url: string, beforeRedirect?: BeforeRedirect, observe: ObserveRequest = (_, __, send) => send()): Promise<{ status: number; retryAfter?: string; contentType: string; bytes: Buffer; finalUrl: string }> {
   let remaining = TIMEOUT_MILLISECONDS;
   let currentUrl = new URL(url);
@@ -219,6 +221,7 @@ async function fetchOriginalResponse(url: string, beforeRedirect?: BeforeRedirec
 /**
  * 원문 페이지를 가져온다. 리다이렉트는 직접 따라가며 매번 주소를 검사한다.
  *
+ * @param observe 리다이렉트 각 단계에서 응답 헤더를 받기까지의 시간을 측정하는 함수(ADR-0025).
  * @throws {ReaderFailure} 타임아웃(`timeout`), 5MB 초과(`too-large`), 연결 실패·내부망 주소(`unreachable`)
  */
 export async function fetchOriginalPage(url: string, beforeRedirect?: BeforeRedirect, observe?: ObserveRequest): Promise<OriginalPage> {
@@ -229,6 +232,7 @@ export async function fetchOriginalPage(url: string, beforeRedirect?: BeforeRedi
 /**
  * 원문 페이지가 참조하는 바이너리 리소스를 가져온다. 2xx가 아니면 `upstream-status`로 실패한다.
  *
+ * @param observe 리다이렉트 각 단계에서 응답 헤더를 받기까지의 시간을 측정하는 함수(ADR-0025).
  * @throws {ReaderFailure} 2xx가 아니거나(`upstream-status`) 타임아웃·용량 초과·연결 실패일 때
  */
 export async function fetchOriginalBytes(url: string, beforeRedirect?: BeforeRedirect, observe?: ObserveRequest): Promise<Uint8Array> {
