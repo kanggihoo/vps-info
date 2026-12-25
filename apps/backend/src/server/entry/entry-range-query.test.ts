@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../../db/database-client.ts', () => ({ database: {}, connectionPool: {} }));
 
 import { buildServer } from '../build-server.ts';
-import { DEFAULT_ENTRY_RANGE_LIMIT, MAX_ENTRY_RANGE_LIMIT, parseEntryRangeQuery } from './entry-range-query.ts';
+import { DEFAULT_ENTRY_RANGE_LIMIT, MAX_ENTRY_RANGE_LIMIT, parseEntryRangeQuery, parsePublishedQuery } from './entry-range-query.ts';
 
 const DECLARED_FEEDS = ['geeknews', 'hn-best', 'openai-news'] as const;
 
@@ -78,4 +78,21 @@ describe('GET /api/entries (unit)', () => {
 
     await server.close();
   });
+});
+
+it('게시일 조회는 단일 Feed 또는 양쪽 기간 경계, 페이지 이동에는 날짜와 id를 함께 요구한다', async () => {
+  const feedId = 'geeknews';
+  const range = { from: '2026-12-01', to: '2026-12-02' };
+  expect(parsePublishedQuery({ feedId }, DECLARED_FEEDS)).toMatchObject({ ok: true, value: { feedIds: [feedId] } });
+  expect(parsePublishedQuery(range, DECLARED_FEEDS)).toMatchObject({ ok: true, value: { from: new Date(range.from), to: new Date(range.to) } });
+  expect(parsePublishedQuery({ feedId, afterId: '9', afterDate: range.from }, DECLARED_FEEDS))
+    .toMatchObject({ ok: true, value: { afterId: 9, afterDate: new Date(range.from) } });
+  for (const query of [{}, { feedId: 'geeknews,hn-best' }, { feedId: 'undeclared' }, { from: range.from },
+    { ...range, contentStatus: 'missing' }, { feedId, afterId: 1 }, { feedId, afterDate: range.from },
+    { feedId, afterId: 1, afterDate: 'bad' }, { feedId, limit: '501' }]) {
+    expect(parsePublishedQuery(query, DECLARED_FEEDS).ok).toBe(false);
+  }
+  const server = await buildServer({ logger: false });
+  expect((await server.inject('/api/published-entries?feedId=geeknews&afterId=1')).statusCode).toBe(400);
+  await server.close();
 });

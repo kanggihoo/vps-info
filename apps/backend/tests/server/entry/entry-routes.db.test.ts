@@ -502,3 +502,35 @@ it('재시도 대기 중 직접 읽으면 예약을 지우고 최신 원문을 �
   expect(await database.select({ status: entryContent.status, retry: entryContent.nextRetryAt, reason: entryContent.errorReason,
     attempts: entryContent.attemptCount }).from(entryContent)).toEqual([{ status: 'ready', retry: null, reason: null, attempts: 1 }]);
 });
+
+it('게시일로 늦은 수집을 포함하고 게시일이 없는 글만 First Seen으로 대체해 같은 시각의 페이지도 잇는다', async () => {
+  await resetDatabase();
+  await database.insert(feed).values({ id: 'geeknews', intervalMinutes: 60 });
+  const start = new Date('2026-12-24T00:00:00+09:00');
+  const end = new Date('2026-12-25T00:00:00+09:00');
+  const row = (title: string, publishedAt: Date | null, firstSeenAt: Date) => ({
+    feedId: 'geeknews', url: 'https://example.org/article', title, dedupKey: title, publishedAt, firstSeenAt, raw: {},
+  });
+  await database.insert(entry).values([
+    row('늦은 수집', new Date(end.getTime() - 1), end),
+    row('전날 게시', new Date(start.getTime() - 1), start),
+    row('시작 경계', start, end),
+    row('게시일 없음', null, start),
+    row('종료 경계', end, start),
+    row('기간 밖', null, end),
+  ]);
+  const app = await useServer({});
+  const params = new URLSearchParams({ from: start.toISOString(), to: end.toISOString(), feedId: 'geeknews', limit: '2' });
+  const first = (await app.inject('/api/published-entries?' + params)).json<EntryRangePage>();
+  expect(first.entries.map((item) => item.title)).toEqual(['늦은 수집', '게시일 없음']);
+  expect(first.nextAfterId).toBe(4);
+  params.set('afterDate', start.toISOString());
+  params.set('afterId', '4');
+  const second = (await app.inject('/api/published-entries?' + params)).json<EntryRangePage>();
+  expect(second.entries.map((item) => item.title)).toEqual(['시작 경계']);
+  expect(second.nextAfterId).toBeNull();
+  const latest = (await app.inject('/api/published-entries?feedId=geeknews&limit=3')).json<EntryRangePage>();
+  expect(latest.entries.map((item) => item.title)).toEqual(['기간 밖', '종료 경계', '늦은 수집']);
+  const original = (await app.inject('/api/entries?from=' + start.toISOString() + '&to=' + end.toISOString())).json<EntryRangePage>();
+  expect(original.entries.map((item) => item.title)).toEqual(['전날 게시', '게시일 없음', '종료 경계']);
+});

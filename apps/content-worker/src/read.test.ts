@@ -26,7 +26,7 @@ it('원문 수집 미지원 Feed도 최신 Entry부터 조회하고 추가 글�
   const remote = 'wanted-backend';
   const request = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json([{ id: remote, latestEntryId: 9 }]))
     .mockResolvedValueOnce(Response.json([2, 5, 9].map((id) => ({ id, feedId: remote }))));
-  const args = ['entries', 'list', '--feed', remote, '--limit', '2'];
+  const args = ['entries', 'list', '--date-by', 'first-seen', '--feed', remote, '--limit', '2'];
   expect(JSON.parse((await run(args, env, request)).output)).toMatchObject({ truncated: true, entries: [{ id: 9 }, { id: 5 }] });
   expect(request.mock.calls[1][0]).toContain('wanted-backend/entries?before=10&limit=3');
   await expect(run(args, env, async () => Response.json([]))).rejects.toThrow('등록되지');
@@ -36,7 +36,7 @@ it('First Seen 범위와 Feed를 고정하고 마지막 페이지까지 읽어 �
   const request = vi.fn<typeof fetch>()
     .mockResolvedValueOnce(Response.json({ entries: [entry(1), entry(2)], nextAfterId: 2 }))
     .mockResolvedValueOnce(Response.json({ entries: [entry(3)], nextAfterId: null }));
-  const args = ['entries', 'list', '--feed', 'geeknews,hn-best', '--since', '7d', '--to', '2026-12-24', '--limit', '2'];
+  const args = ['entries', 'list', '--date-by', 'first-seen', '--feed', 'geeknews,hn-best', '--since', '7d', '--to', '2026-12-24T00:00:00Z', '--limit', '2'];
   expect(JSON.parse((await run(args, env, request)).output)).toMatchObject({
     total: 3, truncated: true, entries: [{ id: 3 }, { id: 2 }], windowStart: '2026-12-17T00:00:00.000Z',
   });
@@ -70,4 +70,57 @@ it('원문 요청은 Entry의 URL을 로컬 추출기에 넘기고 서버에는 
   expect(await read('entries original', '7', {}, queries(env.INGEST_URL, request), extract)).toEqual(view);
   expect(request).toHaveBeenCalledExactlyOnceWith(env.INGEST_URL + '/api/entries/7', expect.objectContaining({ redirect: 'error' }));
   expect(extract).toHaveBeenCalledExactlyOnceWith(entry(7).url);
+});
+
+const story = (id: number, publishedAt: string | null, firstSeenAt = '2026-12-25T03:00:00Z') =>
+  ({ ...entry(id), publishedAt, firstSeenAt });
+const start = '2026-12-23T15:00:00.000Z';
+const end = '2026-12-24T15:00:00.000Z';
+const period = ['entries', 'list', '--feed', 'geeknews', '--from', '2026-12-24', '--to', '2026-12-25'];
+
+it('한국 자정으로 게시일을 필터링하고 마지막 시각과 id로 페이지를 잇는다', async () => {
+  const request = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ entries: [story(3, '2026-12-24T14:59:00Z'), story(7, null, start)], nextAfterId: 7 }))
+    .mockResolvedValueOnce(Response.json({ entries: [story(1, start)], nextAfterId: null }));
+  expect(JSON.parse((await run([...period, '--limit', '2'], env, request)).output)).toMatchObject({
+    dateBy: 'published', windowStart: start, windowEnd: end, total: 3, truncated: true, entries: [{ id: 3 }, { id: 7 }],
+  });
+  const [first, second] = request.mock.calls.map(([url]) => new URL(url as string));
+  expect(first.pathname).toBe('/api/published-entries');
+  expect(Object.fromEntries(first.searchParams)).toEqual({ from: start, to: end, feedId: 'geeknews', limit: '500' });
+  expect(second.searchParams.get('afterDate')).toBe(start);
+  expect(second.searchParams.get('afterId')).toBe('7');
+});
+
+it('최신 N개는 기간 없이 게시일 내림차순으로 받고 이후 페이지는 요청하지 않는다', async () => {
+  const request = vi.fn<typeof fetch>(async () => Response.json({ entries: [story(3, end), story(10, start)], nextAfterId: 10 }));
+  const result = await run(['entries', 'list', '--feed', 'geeknews', '--limit', '2'], env, request);
+  expect(JSON.parse(result.output)).toMatchObject({ truncated: true, entries: [{ id: 3 }, { id: 10 }] });
+  expect(request).toHaveBeenCalledExactlyOnceWith(env.INGEST_URL + '/api/published-entries?feedId=geeknews&limit=2', expect.anything());
+});
+
+it('게시일 조회를 지원하지 않는 서버에서는 지정한 Feed를 끝까지 조회하고 전체 서버 순회는 하지 않는다', async () => {
+  const absent = () => new Response(null, { status: 404 });
+  const request = vi.fn<typeof fetch>().mockResolvedValueOnce(absent())
+    .mockResolvedValueOnce(Response.json([{ id: 'geeknews', title: '뉴스', latestEntryId: 201 }]))
+    .mockResolvedValueOnce(Response.json(Array.from({ length: 200 }, (_, i) => story(i + 2, end, start))))
+    .mockResolvedValueOnce(Response.json([story(1, start)]));
+  const result = JSON.parse((await run(period, env, request)).output);
+  expect(result).toMatchObject({ total: 1, truncated: false, entries: [{ id: 1, feedTitle: '뉴스' }] });
+  expect(request.mock.calls[3][0]).toContain('before=2&limit=200');
+  await expect(run(['entries', 'list'], env, async () => absent())).rejects.toThrow('서버 업데이트');
+  await expect(run(period, env, async () => new Response(null, { status: 401 }))).rejects.toThrow('401');
+});
+
+it('잘못된 게시일 응답과 쓰기 명령의 날짜 기준 변경을 거절한다', async () => {
+  for (const page of [{}, { entries: [story(3, end)], nextAfterId: null }, { entries: [story(1, start), story(2, start)] },
+    { entries: [story(1, 'bad')] }, { entries: [story(1, start)], nextAfterId: 2 }]) {
+    await expect(run(period, env, async () => Response.json(page))).rejects.toThrow();
+  }
+  const request = vi.fn();
+  for (const command of ['entries list --date-by bogus', 'content status --date-by published',
+    'briefing fetch --date-by published', 'content backfill --feed geeknews --all --apply --date-by published']) {
+    await expect(run(command.split(' '), env, request)).rejects.toThrow();
+  }
+  expect(request).not.toHaveBeenCalled();
 });

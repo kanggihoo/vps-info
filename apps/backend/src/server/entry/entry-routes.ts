@@ -17,13 +17,14 @@ import {
   markStoredReaderFetched,
   queryEntriesByRange,
   queryMissingEntries,
+  queryPublishedEntries,
   type ReaderSource,
   recordEntryOpened,
   saveReaderView,
   saveTranslation,
   unbookmarkEntry,
 } from './entry-queries.ts';
-import { type EntryRangeQuery, parseEntryRangeQuery } from './entry-range-query.ts';
+import { type EntryRangeQuery, parseEntryRangeQuery, parsePublishedQuery } from './entry-range-query.ts';
 import type { OriginalPageFetcher } from '@trendboda/reader/original-page';
 import { isWantedJobUrl } from '@trendboda/reader/wanted-job-page';
 import { fetchBytesWithTrace } from '../../shared/original-fetch.ts';
@@ -65,6 +66,13 @@ export async function registerEntryRoutes(server: FastifyInstance, options: Entr
 
   /** 여러 Feed의 Bookmark를 최근에 Bookmark한 순서로 모아 돌려준다. */
   server.get('/bookmarks', async (): Promise<BookmarkedEntryView[]> => listBookmarkedEntries());
+
+  /** 구 서버가 알 수 없는 쿼리를 무시하고 First Seen 결과를 반환하지 않도록 경로를 분리한다. */
+  server.get<{ Querystring: Record<string, unknown> }>('/published-entries', async (request, reply) => {
+    const parsed = parsePublishedQuery(request.query, declaredFeedIds);
+    if (!parsed.ok) return sendApiError(reply, 400, parsed.message);
+    return queryPublishedEntries(parsed.value);
+  });
 
   await server.register(async (entries) => {
     /** 전체 또는 지정된 Feed의 Entry를 First Seen 기간(`[from, to)`)으로 한 번에 조회한다. */

@@ -6,7 +6,7 @@ import type { BookmarkedEntryView, EntryContentStatus, EntryRangePage, MissingPa
 import { database } from '../../db/database-client.ts';
 import { entry, entryContent, entryTranslation } from '../../db/schema.ts';
 import { findFeedDefinition } from '../../feed-definitions.ts';
-import type { EntryRangeQuery } from './entry-range-query.ts';
+import type { EntryRangeQuery, PublishedQuery } from './entry-range-query.ts';
 import { contentJoin, entryViewColumns, toEntryView, translationJoin } from '../entry-view.ts';
 
 /** Bookmark 목록에서 돌려주는 최대 개수. ponytail: 넘치면 페이지를 나눈다. */
@@ -42,6 +42,26 @@ export async function queryEntriesByRange(query: EntryRangeQuery): Promise<Entry
   const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
   const entries = pageRows.map((row) => ({ ...toEntryView(row), feedTitle: feedTitleOf(row.feedId) }));
   return { entries, nextAfterId: hasMore ? (entries.at(-1)?.id ?? null) : null };
+}
+
+/** 읽기 목록의 게시일 기준 조회. 날짜가 없으면 First Seen을 쓰며 API와 같은 밀리초 단위로 비교한다. */
+export async function queryPublishedEntries(query: PublishedQuery): Promise<EntryRangePage> {
+  const date = sql`date_trunc('milliseconds', coalesce(${entry.publishedAt}, ${entry.firstSeenAt}))`;
+  const rows = await database.select(entryViewColumns)
+    .from(entry)
+    .leftJoin(entryTranslation, translationJoin)
+    .leftJoin(entryContent, contentJoin)
+    .where(and(
+      inArray(entry.feedId, query.feedIds),
+      query.from ? gte(date, query.from.toISOString()) : undefined,
+      query.to ? lt(date, query.to.toISOString()) : undefined,
+      query.afterDate && query.afterId
+        ? sql`(${date}, ${entry.id}) < (${query.afterDate.toISOString()}::timestamptz, ${query.afterId}::bigint)`
+        : undefined,
+    ))
+    .orderBy(desc(date), desc(entry.id)).limit(query.limit + 1);
+  const entries = rows.slice(0, query.limit).map((row) => ({ ...toEntryView(row), feedTitle: feedTitleOf(row.feedId) }));
+  return { entries, nextAfterId: rows.length > query.limit ? entries.at(-1)!.id : null };
 }
 
 /**

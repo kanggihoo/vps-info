@@ -10,7 +10,7 @@ import { queries, read } from './read.ts';
 
 const help = `vps-info feeds list [--remote]
 vps-info feeds rank ID
-vps-info entries list [--feed ID[,ID]] [--since 7d|24h | --from ISO] [--to ISO] [--limit N]
+vps-info entries list [--date-by published|first-seen] [--feed ID[,ID]] [--since 7d|24h | --from ISO] [--to ISO] [--limit N]
 vps-info entries get ID
 vps-info entries body ID
 vps-info entries original ID
@@ -26,13 +26,14 @@ vps-info content backfill --feed ID (--all | --limit N) [--from ISO] [--to ISO] 
 vps-info outbox list [--feed ID]
 vps-info outbox flush [--feed ID] --apply
 모든 명령은 --json을 지원합니다. 저장 및 재전송에는 --apply가 필요합니다.
+entries list는 게시일(없으면 첫 수집일) 기준이며 날짜만 쓰면 한국 자정입니다. 본문 보완과 브리핑은 첫 수집일 기준입니다.
 단일 Feed 기간 생략 시 최신 20건, 여러 Feed는 기본 24시간입니다. body는 저장본, original은 로컬 원문 요청입니다.
 briefing fetch의 draft를 작성해 push로 검증합니다. backfill은 기본 미리보기입니다. --all은 해당 기간 전체를 뜻합니다.`;
 
 function parse(args: string[]) {
   const { positionals, values, tokens } = parseArgs({ args, tokens: true, allowPositionals: true, options: {
     feed: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, limit: { type: 'string' },
-    since: { type: 'string' }, remote: { type: 'boolean' }, kind: { type: 'string' }, 'dry-run': { type: 'boolean' },
+    'date-by': { type: 'string' }, since: { type: 'string' }, remote: { type: 'boolean' }, kind: { type: 'string' }, 'dry-run': { type: 'boolean' },
     all: { type: 'boolean' }, apply: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
   } });
   const command = positionals.slice(0, 2).join(' ');
@@ -41,7 +42,7 @@ function parse(args: string[]) {
   const range = ['feed', 'since', 'from', 'to'];
   const options: Record<string, string[]> = {
     'feeds list': ['remote'], 'feeds rank': [], 'bookmarks list': [],
-    'entries list': [...range, 'limit'], 'entries get': [], 'entries body': [], 'entries original': [],
+    'entries list': [...range, 'limit', 'date-by'], 'entries get': [], 'entries body': [], 'entries original': [],
     'briefing list': ['kind', 'limit'], 'briefing fetch': range, 'briefing push': ['apply', 'dry-run'],
     'briefing retry-legacy': ['apply'], 'briefing pending': [], 'briefing flush': ['apply'],
     'content status': ['feed', 'from', 'to'],
@@ -62,6 +63,13 @@ function parse(args: string[]) {
   if (command === 'briefing list' && Number(values.limit) > 100) throw new Error('브리핑은 최대 100건까지 조회할 수 있습니다.');
   if (values.from !== undefined) values.from = values.from.trim();
   if (values.to !== undefined) values.to = values.to.trim();
+  if (values['date-by'] !== undefined && !['published', 'first-seen'].includes(values['date-by'])) throw new Error('지원하지 않는 날짜 기준입니다.');
+  if (command === 'entries list') {
+    for (const key of ['from', 'to'] as const) {
+      const value = values[key];
+      if (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) values[key] = value + 'T00:00:00+09:00';
+    }
+  }
   if (values.since === '') throw new Error('기간을 확인하세요.');
   if (values.feed !== undefined && (command.startsWith('content ') || command.startsWith('outbox '))) {
     const definition = findFeedDefinition(values.feed);
