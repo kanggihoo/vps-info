@@ -6,6 +6,7 @@ import { SpanStatusCode } from '@opentelemetry/api';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { database } from '../db/database-client.ts';
 import { collectionError, entry, feed, fetchAttempt, rankSnapshot } from '../db/schema.ts';
+import { enqueueNotifications, notificationEvents } from '../notifications/outbox.ts';
 import type { FeedDefinition } from '../feed-definitions.ts';
 import type { EntryDraft } from './entry-draft.ts';
 import { planFetchResult, resolveRankLimit, type PlannedRankSnapshotItem } from './fetch-result-plan.ts';
@@ -79,7 +80,8 @@ async function executeAttempt(
       rankLimit, allowEmpty: definition.allowEmpty, publishedSince: definition.publishedSince, contestSince: definition.contestSince,
     });
 
-    return await database.transaction(async (transaction) => {
+    let wake = false;
+    const result = await database.transaction(async (transaction) => {
       // 중단 정리와 같은 행을 잠가 먼저 확정한 결과만 Entry와 순위표에 반영한다.
       const [running] = await transaction.select({ id: fetchAttempt.id }).from(fetchAttempt)
         .where(and(eq(fetchAttempt.id, attempt.id), eq(fetchAttempt.status, 'running'))).for('update');
@@ -95,6 +97,9 @@ async function executeAttempt(
               .returning({ id: entry.id });
       if (plan.rankSnapshot) await insertRankSnapshot(transaction, definition.id, attempt.id, plan.rankSnapshot);
       const now = new Date();
+      if (definition.notification) {
+        wake = await enqueueNotifications(transaction, definition.id, definition.notification, plan.entries, inserted, now);
+      }
       await transaction
         .update(fetchAttempt)
         .set({ status: 'success', finishedAt: now, insertedEntryCount: inserted.length })
@@ -105,6 +110,8 @@ async function executeAttempt(
         .where(eq(feed.id, definition.id));
       return { status: 'success', inserted: inserted.length } as const;
     });
+    if (wake) notificationEvents.emit('ready');
+    return result;
   } catch (error) {
     const consecutiveFailures = current.consecutiveFailures + 1;
     const now = new Date();

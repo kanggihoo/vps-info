@@ -66,6 +66,7 @@ change app apps/web/DESIGN.md
 change collector apps/backend/src/collector/handlers/rss-handler.ts
 change llm apps/llm/src/main.ts
 change 'app collector' apps/backend/src/feed-definitions.ts
+change 'app collector' apps/backend/src/notifications/delivery.ts
 change 'app collector' packages/reader/src/readable-content.ts
 change 'app collector llm' apps/backend/src/shared/calendar-day.ts apps/llm/src/main.ts
 change 'migrate app collector' apps/backend/drizzle/0001.sql

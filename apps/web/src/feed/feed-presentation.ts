@@ -51,7 +51,8 @@ const PRESENTATION_RULES: Record<string, PresentationRule> = {
   'starhistory-weekly': { cardKind: 'repository' },
   // 늘어난 스타를 주지 않고 조회 수만 준다.
   'hellogithub-ranking': { cardKind: 'repository', changeMetricKey: 'clicks' },
-  // 원문이 가격표·가동률 대시보드라 읽기를 비활성으로 둔다.
+  // X의 동적 공지와 가격표·가동률 대시보드는 요약과 원문 링크만 제공한다.
+  'codex-reset': { readerUnavailable: true },
   'openrouter-models': { cardKind: 'model', readerUnavailable: true },
   'hf-papers-weekly': { cardKind: 'paper' },
   // 원티드는 서버가 공고 데이터를 직접 읽어 주므로 읽기를 쓸 수 있다(ADR-0013).

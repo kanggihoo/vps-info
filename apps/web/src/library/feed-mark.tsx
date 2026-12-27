@@ -4,6 +4,7 @@ import { cn } from 'cn';
 
 const files: Record<string, string> = {
   geeknews: 'geeknews.png', claude: 'claude.svg', 'claude-dev-blog': 'claude-dev.svg',
+  'codex-reset': 'codex-reset.svg',
   openai: 'openai.svg', hf: 'huggingface.svg', hellogithub: 'hellogithub.svg',
   openrouter: 'openrouter.png', higgsfield: 'higgsfield.png', hn: 'hacker-news.svg',
   trendshift: 'trendshift.png', producthunt: 'producthunt.ico', devto: 'devto.webp',

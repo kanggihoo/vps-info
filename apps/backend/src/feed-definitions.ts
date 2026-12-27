@@ -8,6 +8,8 @@
  * 한 정보원의 여러 Feed는 Feed Group으로 묶어 화면 왼쪽에 한 줄로 보인다(ADR-0010). 묶음은 화면에만 쓰이고 수집과는 무관하다.
  */
 import type { FeedGroupMembership, FeedGroupView, FeedKind } from '@trendboda/api-types';
+import { codexResetPolicy } from './notifications/codex-reset.ts';
+import type { NotificationPolicy } from './notifications/policy.ts';
 import type { HandlerName, HandlerParams } from './collector/handlers/index.ts';
 
 type FeedDefinitionUsing<Name extends HandlerName> = {
@@ -21,6 +23,8 @@ type FeedDefinitionUsing<Name extends HandlerName> = {
   intervalMinutes: number;
   /** 새 글이 원래 드문 Feed라서 0건을 실패로 보지 않을지 여부(ADR-0005). */
   allowEmpty?: boolean;
+  /** 목록 저장 시 적용할 알림 정책. 생략하면 발송하지 않는다(ADR-0026). */
+  notification?: NotificationPolicy;
   /**
    * 게시일 하한(`YYYY-MM-DD`, UTC). 이보다 먼저 게시된 항목은 Entry로 저장하지 않는다.
    * 과거 글 전체를 한꺼번에 주는 정보원에만 쓴다. 게시 시각이 없는 항목은 거르지 않는다(GLOSSARY.md First Seen).
@@ -293,6 +297,14 @@ export const feedDefinitions: FeedDefinition[] = [
     publishedSince: '2026-01-01',
   },
   {
+    id: 'codex-reset',
+    title: 'Codex Reset',
+    handler: 'codex-reset',
+    params: {},
+    intervalMinutes: 5,
+    notification: codexResetPolicy,
+  },
+  {
     id: 'openai-developer-blog',
     title: 'OpenAI 개발자 블로그',
     handler: 'openai-developer-blog',
@@ -452,5 +464,5 @@ export const initialContentPrefetchFeeds: ReadonlySet<string> = new Set([
 /** 외부에서 깨우는 원티드와 원문 읽기를 지원하지 않는 Feed는 제외한다(ADR-0011, ADR-0023). */
 export function supportsContentPrefetch(definition: FeedDefinition): boolean {
   return !definition.scheduledExternally &&
-    !['openrouter-models', 'jumpit-backend', 'saramin-backend', 'dacon-competitions'].includes(definition.id);
+    !['codex-reset', 'openrouter-models', 'jumpit-backend', 'saramin-backend', 'dacon-competitions'].includes(definition.id);
 }

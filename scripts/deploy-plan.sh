@@ -48,7 +48,7 @@ deployment_targets() {
       # run-migrations.ts도 DB 모듈과 공통 로거를 사용한다.
       apps/backend/drizzle/*|apps/backend/src/db/*|apps/backend/src/shared/logger.ts)
         migrate=1; app=1; collector=1 ;;
-      apps/backend/src/feed-definitions.ts|apps/backend/src/shared/*|packages/reader/src/*)
+      apps/backend/src/feed-definitions.ts|apps/backend/src/notifications/*|apps/backend/src/shared/*|packages/reader/src/*)
         app=1; collector=1 ;;
       *) full=1; break ;;
     esac

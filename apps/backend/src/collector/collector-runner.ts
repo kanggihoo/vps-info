@@ -3,6 +3,7 @@ import type { EventEmitter } from 'node:events';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { feedDefinitions, findFeedDefinition } from '../feed-definitions.ts';
 import type { OriginalPageFetcher } from '@trendboda/reader/original-page';
+import { startPublisher } from '../notifications/worker.ts';
 import { startCollectorHeartbeat } from './collector-heartbeat.ts';
 import { runContentPrefetchTurn } from './content-prefetch.ts';
 import { insertMissingFeeds, runDueFeeds, runFeedOnce } from './feed-scheduler.ts';
@@ -45,6 +46,7 @@ export async function runCollector(commandLineArguments: string[], {
   try {
     await markInterruptedAttemptsFailed();
     const stopHeartbeat = await startCollectorHeartbeat();
+    const stopPublisher = startPublisher();
     logger.info({ feeds: feedDefinitions.length }, '수집기 시작');
     const content = repeat(shutdown.signal, PREFETCH_INTERVAL_MILLISECONDS, () =>
       runContentPrefetchTurn({ fetchOriginalPage, now: () => new Date() }).catch((error: unknown) => {
@@ -54,7 +56,7 @@ export async function runCollector(commandLineArguments: string[], {
       await repeat(shutdown.signal, DUE_CHECK_INTERVAL_MILLISECONDS, () => runDueFeeds(feedDefinitions, fetchEntries, shutdown.signal));
     } finally {
       stop();
-      await content;
+      await Promise.all([content, stopPublisher?.()]);
       await stopHeartbeat();
     }
   } finally {

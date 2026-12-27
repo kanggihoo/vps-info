@@ -50,3 +50,6 @@ URL의 쿼리 문자열과 예외 메시지·stack에도 비밀값이 들어갈 
 - `api.request`는 API 응답이 끝날 때 `event`에 기록한다. `method`, 경로 템플릿 `route`, `statusCode`, `durationMs`를 함께 남긴다. 정상 healthcheck와 probe는 제외한다.
 - `feed.fetch`와 `entry.prefetch`는 수집 결과를 DB에 반영한 뒤 `event`에 기록한다. `feedId`, `durationMs`, `outcome`(`success` 또는 `failed`)을 남긴다. 실제 요청 없이 건너뛴 작업은 세지 않는다.
 - Feed 성공은 새 Entry 수 `inserted`, 원문 수집은 `entryId`를 포함한다. 원문 실패 후 재시도에 성공하면 두 시도가 각각 집계된다.
+
+- 알림을 처리한 뒤 `notification.delivery`에 `notificationId`, `topic`, `action`, `outcome`을 남긴다. HTTP를 요청했다면 `attempt`, `durationMs`, `statusCode`, `reason`도 기록한다. 접수, 취소, 재시도 대기, 최종 실패, 만료, 뒤늦게 도착한 이전 버전의 결과를 구분한다.
+- `notification.queue`의 `pending`은 처리 중인 건을 포함한다. `overdueSeconds`는 다음 시도나 선점 만료를 넘긴 최장 시간이다. 변경 후 비워질 때까지 관측한다. 대기열 처리 자체가 실패하면 `notification.worker`에 `outcome=failed`를 남긴다.

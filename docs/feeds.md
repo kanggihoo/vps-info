@@ -25,6 +25,7 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 | GeekNews | 한국어 개발·기술 뉴스 | Standard | 공식 RSS | 1시간 | 50 |
 | Product Hunt 인기 (주간·월간·연간) | 이번 주·달·해에 Featured에 오른 제품의 추천수 상위 30개 | Ranked | 공식 GraphQL API | 6시간·12시간·1일 | 30씩 |
 | OpenAI News | OpenAI 공지·연구·사례 | Standard | 공식 RSS | 6시간 | 1230 |
+| Codex Reset | Codex 한도 초기화 예고·완료, 초기화권 | Standard | 비공식 공개 JSON API | 5분 | 111 |
 | OpenAI 개발자 블로그 | Codex·API 개발 사례와 기술 해설 | Standard | 한국어 HTML 목록·공식 Markdown 본문 | 6시간 | 3 |
 | OpenRouter 새 모델 | OpenRouter에 추가된 LLM 모델 | Standard | 공개 API | 6시간 | 458 |
 | Hugging Face 주간 인기 논문 | 지난주 추천수 상위 AI 논문 30편 | Standard | 공개 API | 12시간 | 30 |
@@ -151,6 +152,13 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - 새 Entry: 새 글.
 - 게시일 하한: `2026-01-01`. RSS에 2015년부터의 글 전체(1230건)가 들어 있어서, 그 이전 글은 저장하지 않는다.
   처음 받아 둔 이전 글은 마이그레이션 `0004`에서 지웠다(Bookmark했거나 연 글은 남김).
+
+**Codex Reset** (`codex-reset`)
+
+- [이벤트 목록](https://codexresets.net/api/v1/events)의 X 게시물 ID를 Dedup Key로 사용한다. 수집 시작일 하한은 없다. 공개 RSS도 같은 공지를 담지만 API가 분류와 목표 시각을 따로 제공한다. 미래 목표가 있으면 [현재 상태](https://codexresets.net/api/v1/status)와 대조한다.
+- 2026-12-27 Mac과 운영 collector의 공용 HTTP 클라이언트로 확인했다. 목록과 RSS는 각각 HTTP 200으로 111건을 반환했다. 2025-09-17부터 영어 원문과 UTC 게시 시각이 있다. 로컬 DB에 두 번 적재해 신규 111건, 0건을 확인했다.
+- [대표 글](https://x.com/thsottiaux/status/2136995950824673692)은 브라우저에서 열렸으나 두 환경 모두 공용 Reader에서는 HTTP 200 이후 본문을 얻지 못했다. API 요약과 원문 링크만 제공한다. 읽기와 자동 저장은 꺼 둔다.
+- [알림 정책과 운영](guides/feed-notifications.md)에 따라 초기화 예고, 리마인더, 완료, 초기화권을 구분한다.
 
 **OpenAI 개발자 블로그** (`openai-developer-blog`)
 - 출처는 [한국어 개발자 블로그](https://developers.openai.com/ko-KR/blog)다. OpenAI News와 별도로 6시간마다 수집한다.

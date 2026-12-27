@@ -3,7 +3,7 @@
  * 요청 경로는 상대 `/api`라서 운영(같은 서버)과 로컬(Vite 프록시)에서 똑같이 동작한다.
  */
 import type {
-  AdminAttemptPage,
+  AdminAttemptPage, NotificationAttemptView, NotificationPage, NotificationStatus,
   AdminErrorPage,
   AdminOverview,
   DeleteFeedRequest,
@@ -67,6 +67,19 @@ async function requestApi<Response>(path: string, init: RequestInit = {}): Promi
 }
 
 export const apiClient = {
+  /** 발송 내역과 상태별 건수를 조회한다. */
+  listNotifications: (status?: NotificationStatus, before?: number) => {
+    const query = new URLSearchParams();
+    if (status) query.set('status', status);
+    if (before) query.set('before', String(before));
+    return requestApi<NotificationPage>('/admin/notifications' + (query.size ? '?' + query.toString() : ''));
+  },
+  /** 수동 재발송 이전을 포함한 HTTP 이력을 조회한다. */
+  listNotificationAttempts: (id: number) => requestApi<NotificationAttemptView[]>('/admin/notifications/' + id + '/attempts'),
+  /** 실패 확인은 재발송과 별개다. */
+  acknowledgeNotification: (id: number) => requestApi<void>('/admin/notifications/' + id + '/acknowledge', { method: 'POST' }),
+  /** 원래 알림을 다시 대기열에 넣는다. */
+  retryNotification: (id: number) => requestApi<void>('/admin/notifications/' + id + '/retry', { method: 'POST' }),
   /** 수집기 응답과 Feed 운영 값을 함께 받는다(ADR-0017). */
   getAdminOverview: () => requestApi<AdminOverview>('/admin/overview'),
   /** Feed 주기·일시정지를 변경한다. */
