@@ -7,6 +7,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { ApiError, apiClient } from '@/api-client';
 import { EntryChangesProvider } from './entry-changes.tsx';
 import { EntryPanel } from './entry-panel.tsx';
+import { EntryPreview, PreviewOutlet } from './entry-preview.tsx';
 import { makeRankedEntry } from '@/test-fixtures';
 
 const entry: EntryView = {
@@ -422,4 +423,40 @@ it('자동 수집 대기 중에는 실패를 표시하지 않고 바로 읽을 �
   expect(screen.queryByText('원문 가져오기 실패')).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: '원문 읽기' }));
   expect(await screen.findByText('직접 요청한 본문')).toBeTruthy();
+});
+
+it('Codex Reset 상세에서 X 원문과 글의 첨부를 분리하고 복사할 때도 답글 URL을 제외한다', async () => {
+  userEvent.setup();
+  const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+  const post = { ...entry, feedId: 'codex-reset', extra: { state: 'signal' },
+    url: 'https://x.com/thsottiaux/status/2116405414921384099',
+    summary: 'Day 26/ Account switch [Help | 설명](https://t.co/abc) [1K](https://x.com/compose/post?in_reply_to=123)' };
+  renderPanel({ withSelection: true, selection: { entry: post } });
+  expect(screen.getByRole('heading', { name: '한도 관련 소식 · Day 26' })).toBeTruthy();
+  expect(screen.getByText('Day 26/ Account switch')).toBeTruthy();
+  const source = screen.getByRole('link', { name: 'X 원문 보기' });
+  expect(source.getAttribute('href')).toBe(post.url);
+  expect(source.getAttribute('rel')).toBe('noopener noreferrer');
+  expect(screen.getByRole('link', { name: /첨부 링크/ }).getAttribute('href')).toBe('https://t.co/abc');
+  await act(async () => { screen.getByRole('button', { name: '복사' }).click(); });
+  const [text] = write.mock.calls[0];
+  expect(text).toContain(post.url);
+  expect(text).toContain('https://t.co/abc');
+  expect(text).not.toContain('compose/post');
+});
+
+it('Codex 미리보기에서도 글을 읽음으로 바꾸지 않고 같은 제목과 원문 링크를 제공한다', async () => {
+  const post = { ...entry, feedId: 'codex-reset', extra: { state: 'announced', timingText: '28 Dec 2026, 00:00 UTC' },
+    url: 'https://x.com/thsottiaux/status/2136995950824673692', summary: 'Tomorrow ## Log in or sign up for X' };
+  const open = vi.fn();
+  render(<PreviewOutlet value={document.body}>
+    <EntryPreview entry={post} title="Codex Reset" href={() => '#/test'} onOpen={open} />
+  </PreviewOutlet>);
+  expect(screen.getByRole('heading', { name: '초기화 예고 · 12월 28일 오전 9시까지' })).toBeTruthy();
+  expect(screen.getByText('Tomorrow')).toBeTruthy();
+  const link = screen.getByRole('link', { name: 'X 원문 보기' });
+  expect(link.getAttribute('href')).toBe(post.url);
+  expect(link.getAttribute('target')).toBe('_blank');
+  expect(open).not.toHaveBeenCalled();
+  expect(apiClient.markOpened).not.toHaveBeenCalled();
 });

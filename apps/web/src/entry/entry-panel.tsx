@@ -15,6 +15,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from 'cn';
 import { ApiError, apiClient } from '@/api-client';
+import { entryText } from './entry-text.ts';
+import { CodexResetSource } from './codex-reset-source.tsx';
 import { EntryConversation } from './entry-conversation.tsx';
 import { useEntryChanges } from './entry-changes.tsx';
 import { buildClipboardMarkdown } from './entry-clipboard.ts';
@@ -230,7 +232,7 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
     }
   };
 
-  const summary = translated ? (entry.translatedSummary ?? entry.summary) : entry.summary;
+  const { title, originalTitle, summary, source } = entryText(entry, translated);
 
   /** 화면에 보이는 내용을 복사한다. 원문 읽기 결과가 떠 있으면 본문 Markdown, 아니면 요약. */
   const copyContent = async () => {
@@ -239,14 +241,14 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
     setActionFailure(undefined);
     const view = reader.status === 'loaded' ? reader.view : undefined;
     const text = buildClipboardMarkdown({
-      title: (translated ? entry.translatedTitle : null) ?? entry.title,
-      originalTitle: translated ? entry.title : undefined,
+      title, originalTitle,
       url: entry.url,
       feedTitle: feed?.title ?? loadedFeedTitle ?? entry.feedId,
       author: entry.author,
       publishedAt: entry.publishedAt,
       deadline: view?.deadline,
-      body: view?.markdown ?? copy ?? summary,
+      body: view?.markdown ?? copy ?? (source?.links.length
+        ? [summary, ...source.links.map(({ href }) => href)].join('\n\n') : summary),
       clippedAt: new Date(),
     });
     try {
@@ -343,7 +345,7 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
         <Landscape feedId={entry.feedId} />
         <article className="reader-article">
           <StoryHeader entry={entry} feedTitle={feed?.title ?? loadedFeedTitle ?? entry.feedId}
-            title={(translated ? entry.translatedTitle : null) ?? entry.title}
+            title={title}
             body={reader.status === 'loaded' ? reader.view.markdown : copy} job={cardKind === 'job'} ranked={Boolean(rank)} />
           {rank && (
             <div className="mb-3 flex items-center gap-2 text-caption text-muted-foreground">
@@ -353,7 +355,7 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
               <RankMovementMark rankedEntry={rank.rankedEntry} />
             </div>
           )}
-          {translated && <p className="mt-1 text-body-sm break-words text-muted-foreground">{entry.title}</p>}
+          {originalTitle && <p className="mt-1 text-body-sm break-words text-muted-foreground">{originalTitle}</p>}
           {cardKind !== 'job' && cardKind !== 'article' && <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted-foreground">
             <EntryMeta entry={entry} cardKind={cardKind} />
           </div>}
@@ -378,6 +380,7 @@ export function EntryPanel({ entryId, selection, feeds, onClose, onStep, llmChoi
             <ReaderBody onRefresh={requestOriginal} reader={reader} url={entry.url} translated={translated} />
           )}
           </>}
+          {source && <CodexResetSource {...source} />}
           {(!reading || hasNext) && <footer className="story-actions">
             {!reading && cardKind !== 'job' && <a href={entry.url} target="_blank" rel="noopener noreferrer">원문 열기 <ExternalLink size={15} /></a>}
             {!reading && articleTools}

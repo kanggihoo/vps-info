@@ -162,3 +162,12 @@ it('자동 수집 실패 여부와 관계없이 목록 줄은 똑같이 표시�
   expect(failed.container.textContent).toEqual(text);
   expect(screen.queryByText('원문 가져오기 실패')).toBeNull();
 });
+
+it('기존 Codex Reset 목록과 펼친 요약에서 원본의 UI 텍스트를 제거한다', () => {
+  const summary = 'Day 28/ Banked 2/2 [1.8K](https://x.com/compose/post?in_reply_to=123)65310K1.5M';
+  renderRow({ entry: { ...entry, title: summary, summary, feedId: 'codex-reset', extra: { kind: 'banked', state: 'available' } },
+    presentation: getFeedPresentation('codex-reset'), expanded: true });
+  expect(screen.getByRole('link', { name: '초기화권 지급 · Banked 2/2' })).toBeTruthy();
+  expect(screen.getByText('Day 28/ Banked 2/2')).toBeTruthy();
+  expect(screen.queryByText(/compose\/post/)).toBeNull();
+});

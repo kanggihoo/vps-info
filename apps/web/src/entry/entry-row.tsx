@@ -6,6 +6,7 @@
 import { Clock } from 'lucide-react';
 import { useState } from 'react';
 import type { EntryView } from '@trendboda/api-types';
+import { entryText } from './entry-text.ts';
 import { readingDate, useReadingTime } from './reading-copy.tsx';
 import { FeedMark } from '@/library/feed-mark';
 import { BookmarkFailure, BookmarkToggle } from './bookmark-toggle.tsx';
@@ -39,6 +40,7 @@ export function EntryRow({ entry: loadedEntry, presentation, feedTitle, href, se
   const duration = useReadingTime(loadedEntry.id);
   const entry = withChanges(loadedEntry);
   const [bookmarkFailed, setBookmarkFailed] = useState(false);
+  const text = entryText(entry);
   const release = presentation.cardKind === 'release';
   const showSummary = expanded || release;
   const details = presentation.cardKind !== 'article' && !release;
@@ -53,9 +55,9 @@ export function EntryRow({ entry: loadedEntry, presentation, feedTitle, href, se
     </div>
     <a data-navigation-item={`entry:${entry.id}`} className="story-link" href={href}
       aria-current={selected ? 'true' : undefined} onClick={() => onSelect?.(entry)}>
-      {entry.translatedTitle ?? entry.title}
+      {text.title}
     </a>
-    {entry.summary && showSummary && <p className="line-clamp-2 text-body-sm text-muted-foreground">{entry.translatedSummary ?? entry.summary}</p>}
+    {entry.summary && showSummary && <p className="line-clamp-2 text-body-sm text-muted-foreground">{text.summary}</p>}
     <div className="story-date">
       {duration ? <><Clock aria-hidden size={14} strokeWidth={1.5} />{duration}분</> : entry.summary ? '요약' : '링크'}
       <span>·</span><span>{readingDate(entry)}</span>
