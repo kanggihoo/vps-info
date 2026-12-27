@@ -6,6 +6,7 @@ import { aifactoryHandler } from './aifactory-handler.ts';
 import { allforyoungHandler } from './allforyoung-handler.ts';
 import { anthropicNewsHandler } from './anthropic-news-handler.ts';
 import { claudeChangelogHandler } from './claude-changelog-handler.ts';
+import { codexResetHandler } from './codex-reset-handler.ts';
 import { daconHandler } from './dacon-handler.ts';
 import { deveventHandler } from './devevent-handler.ts';
 import { devtoHandler } from './devto-handler.ts';
@@ -29,6 +30,7 @@ import { wevityHandler } from './wevity-handler.ts';
 
 export const handlers = {
   rss: rssHandler,
+  'codex-reset': codexResetHandler,
   hackernews: hackernewsHandler,
   'openai-developer-blog': openaiDeveloperBlogHandler,
   'openrouter-models': openrouterModelsHandler,

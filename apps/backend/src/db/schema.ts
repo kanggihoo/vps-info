@@ -3,7 +3,7 @@
  * 이 파일을 바꾼 뒤에는 `npm run db:generate`로 마이그레이션 SQL을 만든다.
  */
 import { sql } from 'drizzle-orm';
-import type { ContentDomainCircuitState, EntryContentStatus, BriefingItem, BriefingKind, FeedNavigationItem } from '@trendboda/api-types';
+import type { NotificationAction, NotificationStatus, ContentDomainCircuitState, EntryContentStatus, BriefingItem, BriefingKind, FeedNavigationItem } from '@trendboda/api-types';
 import { bigint, boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
 
 /** 관리자가 지운 Feed의 자동 재등록을 막는 ID만 보존한다(ADR-0017). */
@@ -58,6 +58,8 @@ export const collectorHeartbeat = pgTable('collector_heartbeat', {
   lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
   /** 정상 종료 때 기록해 heartbeat가 오래되기 전에도 중단 상태를 알린다. */
   stoppedAt: timestamp('stopped_at', { withTimezone: true }),
+  /** 다른 프로세스의 발송 요청도 기존 heartbeat 응답으로 감지한다. */
+  notificationRevision: bigint('notification_revision', { mode: 'number' }).notNull().default(0),
 });
 
 /**
@@ -263,3 +265,45 @@ export const collectionError = pgTable('collection_error', {
   index('collection_error_feed_id_index').on(table.feedId, table.id),
   index('collection_error_unread_index').on(table.feedId, table.id).where(sql`${table.readAt} is null`),
 ]);
+
+/** Entry와 같은 트랜잭션에 기록한 알림. revision이 바뀌면 이전 발송 결과는 이력을 제외하고 무시한다(ADR-0026). */
+export const notificationOutbox = pgTable('notification_outbox', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+  entryId: bigint('entry_id', { mode: 'number' }).notNull().references(() => entry.id, { onDelete: 'cascade' }),
+  idempotencyKey: text('idempotency_key').notNull().unique(),
+  topic: text('topic').notNull(),
+  sequenceId: text('sequence_id').notNull(),
+  action: text('action').$type<NotificationAction>().notNull(),
+  title: text('title').notNull(),
+  message: text('message').notNull(),
+  url: text('url').notNull(),
+  priority: integer('priority').notNull(),
+  status: text('status').$type<NotificationStatus>().notNull().default('pending'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  scheduledAt: timestamp('scheduled_at', { withTimezone: true }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).notNull().defaultNow(),
+  acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+  acknowledgedAt: timestamp('acknowledged_at', { withTimezone: true }),
+  lastError: text('last_error'),
+  attemptCount: integer('attempt_count').notNull().default(0),
+  revision: integer('revision').notNull().default(0),
+}, (table) => [
+  check('notification_status', sql`${table.status} in ('pending','processing','accepted','failed','expired','cancelled')`),
+  check('notification_action', sql`${table.action} in ('publish','schedule','cancel')`),
+  check('notification_schedule', sql`(${table.action} = 'publish') = (${table.scheduledAt} is null)`),
+  index('notification_due_index').on(table.nextAttemptAt, table.id).where(sql`${table.status} in ('pending','processing')`),
+  index('notification_entry_index').on(table.entryId),
+]);
+
+/** HTTP 시도 직전에 한 행을 열고 응답 또는 중단을 기록한다. 수동 재발송 뒤에도 보존한다. */
+export const notificationAttempt = pgTable('notification_attempt', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+  outboxId: bigint('outbox_id', { mode: 'number' }).notNull().references(() => notificationOutbox.id, { onDelete: 'cascade' }),
+  action: text('action').$type<NotificationAction>().notNull(),
+  scheduledAt: timestamp('scheduled_at', { withTimezone: true }),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+  statusCode: integer('status_code'),
+  error: text('error'),
+}, (table) => [index('notification_attempt_outbox_index').on(table.outboxId, table.id)]);

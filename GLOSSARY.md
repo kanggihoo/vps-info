@@ -113,3 +113,11 @@ _Avoid_: Favorite, Star, Saved
 언제 시도했고 어떤 결과였는지를 남긴다. 그 시도로 저장된 Entry 자체를 의미하지 않는다.
 실패 뒤의 재시도도 각각 별개의 Fetch Attempt다.
 _Avoid_: Job Run, Batch Run, Collection Log, Fetch Result
+
+**Notification Outbox**:
+Entry를 저장할 때 함께 기록하는 발송 작업과 현재 상태다. 같은 Entry에서도 예고와 리마인더는 별도 작업이다.
+같은 리마인더의 예약 변경과 취소는 해당 작업의 버전을 올린다. 접수는 ntfy가 요청을 받은 상태다.
+
+**Notification Attempt**:
+발송 작업 한 건을 ntfy에 요청하려고 선점한 기록이다. 재시도와 수동 재발송마다 새로 생긴다.
+응답 코드, 시작·종료 시각과 오류를 남기고 전송 도중 중단된 시도도 보존한다.

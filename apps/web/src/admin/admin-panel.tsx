@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from 'cn';
 import { apiClient } from '@/api-client';
+import { AdminNotifications } from './admin-notifications.tsx';
 import { AdminDashboard } from './admin-dashboard.tsx';
 import { formatAdminDate } from './admin-display.ts';
 
@@ -14,6 +15,7 @@ const collectorLabels = { unknown: '기록 없음', alive: '응답 중', stale: 
 
 /** 관리 화면 진입과 탭 복귀, 사용자 조작 시 상태를 조회한다. */
 export function AdminPanel({ onDeleted }: { onDeleted?: (id: string) => void }) {
+  const [notifications, setNotifications] = useState(false);
   const [overview, setOverview] = useState<AdminOverview>();
   const [error, setError] = useState('');
   const [checkedAt, setCheckedAt] = useState(0);
@@ -49,14 +51,22 @@ export function AdminPanel({ onDeleted }: { onDeleted?: (id: string) => void }) 
   return <main className="admin-panel min-h-0 min-w-0 overflow-y-auto bg-background" aria-label="관리자 패널">
     <div className="mx-auto max-w-[1240px] px-4 py-6 md:px-8">
       <header className="mb-5 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-panel-mobile lg:text-panel-title">수집 현황</h1>
-        <div className="flex items-center gap-2 text-caption text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-4">
+          <h1 className="text-panel-mobile lg:text-panel-title">{notifications ? '알림 발송' : '수집 현황'}</h1>
+          <fieldset aria-label="관리 화면 선택" className="flex rounded-full border border-border p-0.5">
+            {['수집', '알림 발송'].map((label, index) => <Button key={label} variant="ghost" size="sm"
+              aria-pressed={notifications === Boolean(index)} onClick={() => setNotifications(Boolean(index))}
+              className="rounded-full text-caption shadow-none aria-pressed:bg-sidebar-accent aria-pressed:text-sidebar-accent-foreground max-md:min-h-11">{label}</Button>)}
+          </fieldset>
+        </div>
+        {!notifications && <div className="flex items-center gap-2 text-caption text-muted-foreground">
           {checked && <span><time className="font-mono tabular-nums">{checked}</time> 기준</span>}
           <Button aria-label="수집 상태 새로고침" variant="ghost" size="sm" onClick={() => void refresh()}>
             <RefreshCw /><span className="hidden sm:inline">새로고침</span>
           </Button>
-        </div>
+        </div>}
       </header>
+      {notifications ? <AdminNotifications /> : <>
       {error && <p role="alert" className="mb-3 text-caption text-destructive">{error}
         <Button variant="ghost" onClick={() => void refresh()}>다시 시도</Button></p>}
       <div className="admin-cards grid grid-cols-2 gap-2 xl:grid-cols-4 xl:gap-3">
@@ -81,6 +91,7 @@ export function AdminPanel({ onDeleted }: { onDeleted?: (id: string) => void }) 
       {overview && <>
         <ContentCircuits circuits={overview.contentDomainCircuits} />
         <AdminDashboard overview={overview} checkedAt={checkedAt} refresh={refresh} onDeleted={deleted} />
+      </>}
       </>}
     </div>
   </main>;

@@ -479,3 +479,24 @@ export type EntryContentStatus = 'ready' | 'failed' | 'deferred';
 
 /** 원문 미리 수집의 도메인별 서킷 상태(ADR-0023). */
 export type ContentDomainCircuitState = 'closed' | 'open' | 'half_open';
+
+/** ntfy의 접수와 실제 사용자 수신을 구분한다(ADR-0026). */
+export type NotificationStatus = 'pending' | 'processing' | 'accepted' | 'failed' | 'expired' | 'cancelled';
+/** 같은 예약을 교체하거나 취소할 때도 HTTP 시도별 작업 종류를 보존한다. */
+export type NotificationAction = 'publish' | 'schedule' | 'cancel';
+/** 관리자 화면에 노출하는 한 번의 전송 시도. 응답 본문과 헤더는 저장하지 않는다. */
+export type NotificationAttemptView = {
+  id: number; action: NotificationAction; startedAt: string; finishedAt: string | null;
+  scheduledAt: string | null; statusCode: number | null; error: string | null;
+};
+/** 개별 Entry의 알림과 현재 전송 상태. */
+export type NotificationView = {
+  id: number; feedId: string; entryId: number; topic: string; action: NotificationAction; status: NotificationStatus;
+  title: string; message: string; url: string; createdAt: string; scheduledAt: string | null; expiresAt: string;
+  nextAttemptAt: string | null; acceptedAt: string | null; acknowledgedAt: string | null;
+  lastError: string | null; attemptCount: number;
+};
+/** 전체 상태별 건수와 id 역순 페이지. */
+export type NotificationPage = {
+  counts: Record<NotificationStatus, number>; items: NotificationView[]; nextBefore: number | null;
+};

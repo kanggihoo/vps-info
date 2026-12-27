@@ -6,6 +6,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AdminAttemptPage, AdminOverview, DeleteFeedRequest, DeepLUsageView, UpdateAdminFeedRequest } from '@trendboda/api-types';
 import { findFeedDefinition, supportsContentPrefetch } from '../../feed-definitions.ts';
 import { sendApiError, sendUndeclaredFeed, sendUnregisteredFeed } from '../error-reply.ts';
+import { registerNotificationRoutes } from './admin-notifications.ts';
 import { registerAdminErrorRoutes } from './admin-errors.ts';
 import { deleteFeed, listFetchAttempts, loadAdminOverview, requestManualFetch, retryContentExtraction, updateFeedSettings } from './admin-queries.ts';
 import { fetchDeepLUsage } from './deepl-usage.ts';
@@ -51,6 +52,7 @@ export async function registerAdminRoutes(server: FastifyInstance, options: Admi
   server.addHook('onRequest', rejectCrossSiteWrite);
 
   registerAdminErrorRoutes(server);
+  registerNotificationRoutes(server);
 
   server.get('/api/admin/overview', async (): Promise<AdminOverview> => loadAdminOverview());
 

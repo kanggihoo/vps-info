@@ -111,7 +111,8 @@ export function createDrizzleIngestStore(): IngestStore {
 
     async ingestFeedEntries(feedId, drafts) {
       const definition = findFeedDefinition(feedId);
-      if (!definition) return 'not-found';
+      // 외부 ingest가 수집기 전용 토픽의 발행·예약·취소 명령을 만들 수 없게 한다.
+      if (!definition || definition.notification) return 'not-found';
       const result = await runFetchAttempt(definition, async () => drafts);
       if (result.status === 'skipped') {
         const [registered] = await database.select({ id: feed.id }).from(feed).where(eq(feed.id, feedId));

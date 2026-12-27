@@ -7,6 +7,7 @@
 | GeekNews | [geeknews.png](public/library/logos/geeknews.png) | [news.hada.io](https://news.hada.io/apple-touch-icon.png) |
 | Claude 변경 로그, Claude Code 릴리스 | [claude.svg](public/library/logos/claude.svg) | [claude.com](https://claude.com/icon.svg) |
 | claude.dev 블로그 | [claude-dev.svg](public/library/logos/claude-dev.svg) | [claude.dev](https://claude.dev/shared/img/favicon.svg) |
+| Codex Reset | [codex-reset.svg](public/library/logos/codex-reset.svg) | [codexresets.net](https://codexresets.net/favicon.svg) |
 | OpenAI | [openai.svg](public/library/logos/openai.svg) | [openai.com](https://openai.com/favicon.svg) |
 | Hugging Face | [huggingface.svg](public/library/logos/huggingface.svg) | [huggingface.co](https://huggingface.co/front/assets/huggingface_logo-noborder.svg) |
 | HelloGitHub | [hellogithub.svg](public/library/logos/hellogithub.svg) | [hellogithub.com](https://hellogithub.com/favicon/favicon.svg) |
