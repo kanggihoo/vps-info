@@ -4,16 +4,15 @@ import { deliver, missingEntries, type settings } from './api.ts';
 import { buildUpload, localReader } from './collection.ts';
 import { openOutbox, type Pending } from './outbox.ts';
 
-/** 한 번에 조회할 Feed와 기간, 쓰기 범위. */
-export type Scope = { feed?: string; from?: string; to?: string; limit?: number; apply: boolean; flush: boolean };
+type Scope = { feed?: string; from?: string; to?: string; limit?: number; mode: 'preview' | 'apply' | 'flush' };
 
 /** 목록을 한 페이지씩 처리한다. 성공 또는 중복을 확인한 뒤에만 전송 대기에서 제거한다. */
 export async function sync(config: ReturnType<typeof settings>, scope: Scope, request: typeof fetch, read = localReader()) {
   const { base, token, path } = config;
-  const write = scope.apply || scope.flush;
-  if (write && !token) throw new Error('INGEST_TOKEN이 필요합니다.');
-  const outbox = write ? openOutbox(path, base) : undefined;
-  const result = { preview: !write, examined: 0, extracted: 0, accepted: 0, duplicate: 0, failed: 0, pending: 0,
+  const preview = scope.mode === 'preview';
+  if (!preview && !token) throw new Error('INGEST_TOKEN이 필요합니다.');
+  const outbox = preview ? undefined : openOutbox(path, base);
+  const result = { preview, examined: 0, extracted: 0, accepted: 0, duplicate: 0, failed: 0, pending: 0,
     stopped: '', errors: [] as { entryId: number; reason: string }[] };
   const fail = (entryId: number, reason: string) => {
     result.failed++;
@@ -33,7 +32,7 @@ export async function sync(config: ReturnType<typeof settings>, scope: Scope, re
     }
   }
   try {
-    if (scope.flush && outbox) {
+    if (scope.mode === 'flush' && outbox) {
       for (const row of outbox.list(scope.feed)) {
         const item = outbox.get(Number(row.entryId));
         if (!item) continue;
@@ -57,7 +56,7 @@ export async function sync(config: ReturnType<typeof settings>, scope: Scope, re
           }
           outbox?.put(item);
         }
-        if (write) await send(item);
+        if (outbox) await send(item);
         if (result.stopped) break;
       }
     }

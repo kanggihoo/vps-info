@@ -1,5 +1,5 @@
 /** 임시 SQLite와 대체 HTTP 응답으로 실제 CLI의 목록 조회, 단건 저장, 재전송을 검증한다. */
-import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -16,7 +16,7 @@ const feedId = 'geeknews';
 const summary = 'FooBar는 오픈소스 프로젝트입니다. 사용법을 소개합니다.';
 const view = { markdown: '[FooBar](https://example.org/project)' + summary.slice(6), title: '기사', siteName: null, byline: null };
 const entry = (id: number) => ({ id, feedId, summary, url: 'https://example.org/' + id });
-const scope = { feed: feedId, apply: true, flush: false };
+const scope = { feed: feedId, mode: 'apply' } as const;
 const page = (ids: number[], nextAfterId: number | null = null) =>
   Response.json({ contentStatus: 'missing', entries: ids.map(entry), nextAfterId });
 const ok = (body: RequestInit['body'], status = 'accepted') => {
@@ -127,8 +127,11 @@ it('전송 중단 후 같은 서버에서만 재전송하며 본문과 토큰을
 });
 
 it('기본 미리보기는 전송하지 않고 조회 실패 시 중단 사유를 돌려준다', async () => {
-  const preview = await sync(settings(env), { ...scope, apply: false }, async () => page([1]), read);
+  const request = vi.fn<typeof fetch>(async () => page([1]));
+  const preview = await sync(settings(env), { ...scope, mode: 'preview' }, request, read);
   expect(preview).toMatchObject({ preview: true, extracted: 1, accepted: 0 });
+  expect(request).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('/api/entries?'), expect.anything());
+  expect(existsSync(settings(env).path)).toBe(false);
   const args = ['content', 'backfill', '--feed', feedId, '--all', '--json'];
   expect(JSON.parse((await run(args, env, async () => page([]))).output).preview).toBe(true);
   const failed = await run([...args, '--apply'], env, async () => new Response('', { status: 500 }));

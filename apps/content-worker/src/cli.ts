@@ -123,7 +123,8 @@ export async function run(args: string[], env = process.env, request = fetch) {
     try { return { output: print(queue.list(values.feed)), code: 0 }; }
     finally { queue.close(); }
   }
+  const mode = !values.apply ? 'preview' : command === 'outbox flush' ? 'flush' : 'apply';
   const result = await sync(config, { feed: values.feed, from: values.from, to: values.to,
-    limit: values.limit ? Number(values.limit) : undefined, apply: Boolean(values.apply), flush: command === 'outbox flush' }, request);
+    limit: values.limit ? Number(values.limit) : undefined, mode }, request);
   return { output: print(result), code: result.stopped ? 2 : result.failed ? 1 : 0 };
 }
