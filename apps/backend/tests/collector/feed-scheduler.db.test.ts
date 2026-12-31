@@ -2,9 +2,10 @@ import { asc, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { connectionPool, database } from '../../src/db/database-client.ts';
 import { feed } from '../../src/db/schema.ts';
-import type { FeedDefinition } from '../../src/feed-definitions.ts';
+import { type FeedDefinition, feedDefinitions } from '../../src/feed-definitions.ts';
 import { resetDatabase } from '../../src/test-support/reset-database.ts';
-import { insertMissingFeeds, runDueFeeds, runFeedOnce } from '../../src/collector/feed-scheduler.ts';
+import { runCollector } from '../../src/collector/collector-runner.ts';
+import { insertMissingFeeds, runDueFeeds } from '../../src/collector/feed-scheduler.ts';
 import type { EntryFetcher } from '../../src/shared/fetch-attempt.ts';
 
 const defineTestFeed = (id: string, intervalMinutes = 60): FeedDefinition => ({
@@ -87,20 +88,23 @@ describe('runDueFeeds 종료', () => {
   });
 });
 
-describe('runFeedOnce', () => {
-  it('DB에 없는 Feed도 먼저 등록한 뒤 기한과 상관없이 수집한다', async () => {
-    const { fetcher } = createRecordingFetcher();
-    expect(await runFeedOnce(defineTestFeed('new-feed'), fetcher)).toEqual({ status: 'success', inserted: 1 });
-    expect(await database.$count(feed, eq(feed.id, 'new-feed'))).toBe(1);
+describe('단발 실행의 Feed 등록과 수집', () => {
+  it('DB에 없는 모든 Feed를 먼저 등록한 뒤 지정한 Feed만 수집한다', async () => {
+    const { fetcher, fetchedFeedIds } = createRecordingFetcher();
+    expect(await runCollector(['--once', 'geeknews'], { fetchEntries: fetcher })).toEqual({ status: 'success', inserted: 1 });
+    expect(await database.$count(feed, eq(feed.id, 'geeknews'))).toBe(1);
+    expect(await database.$count(feed)).toBe(feedDefinitions.length);
+    expect(fetchedFeedIds).toEqual(['geeknews']);
   });
 
   it('실패하면 DB에 기록된 연속 실패 수에서 이어서 센다', async () => {
-    await database.insert(feed).values({ id: 'flaky', intervalMinutes: 60, consecutiveFailures: 2 });
+    await database.insert(feed).values({ id: 'geeknews', intervalMinutes: 60, consecutiveFailures: 2,
+      nextRunAt: sql`now() + interval '1 hour'` });
     const failingFetcher: EntryFetcher = async () => {
       throw new Error('정보원 응답 없음');
     };
-    expect(await runFeedOnce(defineTestFeed('flaky'), failingFetcher)).toEqual({ status: 'failed' });
-    const [row] = await database.select({ consecutiveFailures: feed.consecutiveFailures }).from(feed).where(eq(feed.id, 'flaky'));
+    expect(await runCollector(['--once', 'geeknews'], { fetchEntries: failingFetcher })).toEqual({ status: 'failed' });
+    const [row] = await database.select({ consecutiveFailures: feed.consecutiveFailures }).from(feed).where(eq(feed.id, 'geeknews'));
     expect(row.consecutiveFailures).toBe(3);
   });
 });

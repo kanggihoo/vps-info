@@ -187,6 +187,28 @@ it('권한 오류, 기한 만료와 Retry-After를 구분하고 시간 경과 �
   expect((await server.inject(base + '?status=invalid')).statusCode).toBe(400);
 });
 
+it.each([
+  ['schedule', 10_001, 204],
+  ['schedule', 10_000, 409],
+  ['schedule', 5_000, 409],
+  ['publish', 5_000, 204],
+  ['cancel', 5_000, 204],
+] as const)('%s 알림 만료까지 %i ms 남으면 재발송 요청에 HTTP %i를 반환한다', async (action, remaining, expected) => {
+  await collect(event('2', 'completed'));
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    const expiresAt = new Date(Date.now() + remaining);
+    await database.update(outbox).set({ action, status: 'failed', attemptCount: 1, expiresAt,
+      scheduledAt: action === 'publish' ? null : expiresAt }).where(eq(outbox.id, 1));
+    expect((await post('/1/retry')).statusCode).toBe(expected);
+    const [item] = (await list()).items;
+    expect(item.status).toBe(expected === 204 ? 'pending' : 'failed');
+    expect(item.attemptCount).toBe(expected === 204 ? 0 : 1);
+    expect(item.expiresAt).toBe(expiresAt.toISOString());
+    expect(Date.parse(item.requestDeadline)).toBe(expiresAt.getTime() - (action === 'schedule' ? 10_000 : 0));
+  } finally { vi.useRealTimers(); }
+});
+
 it('페이지 경계를 유지하고 다른 프로세스의 요청은 기존 heartbeat에 함께 전달한다', async () => {
   const wake = vi.fn();
   notificationEvents.on('ready', wake);

@@ -6,6 +6,7 @@ import { context, propagation, trace } from '@opentelemetry/api';
 import Fastify, { type FastifyBaseLogger } from 'fastify';
 import { expect, it, vi } from 'vitest';
 import { fetchCollectorResource } from '../collector/collector-fetch.ts';
+import { makeLlmRequester } from '../server/llm-requester.ts';
 import { RequestTracing } from '../server/request-tracing.ts';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import { TracerProvider } from '@opentelemetry/sdk-trace';
@@ -62,8 +63,6 @@ it('nginx와 요청·로그를 연결하고 내부 호출만 전파한다. 수�
   const second = '2'.repeat(32);
   const unsampled = '3'.repeat(32);
   try {
-    for (const field of ['HOST', 'DB', 'USER', 'PASSWORD']) vi.stubEnv(`POSTGRES_${field}`, 'private-test');
-    const { makeLlmRequester } = await import('../server/conversation-routes.ts');
     const requestLlm = makeLlmRequester(base)!;
     server.post('/api/items/:id', async (request, reply) => {
       const { id } = request.params as { id: string };
@@ -85,6 +84,7 @@ it('nginx와 요청·로그를 연결하고 내부 호출만 전파한다. 수�
       method: 'POST', url: '/api/items/probe', headers: { 'user-agent': 'Blackbox Exporter' },
     })).json()).toEqual({});
     expect(getTraceFields()).toEqual({});
+    // 실제 pg 모듈은 startTracing이 계측을 등록한 뒤 불러온다(ADR-0025).
     const { default: pg } = await import('pg');
     const client = new pg.Client({ database: 'private-test' });
     await client.end();
@@ -102,7 +102,6 @@ it('nginx와 요청·로그를 연결하고 내부 호출만 전파한다. 수�
     await server.close();
     await stop?.();
     receiver.close();
-    vi.unstubAllEnvs();
     trace.disable();
     propagation.disable();
     context.disable();

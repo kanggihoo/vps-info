@@ -6,15 +6,22 @@ import type { BookmarkedEntryView, EntryContentStatus, EntryRangePage, MissingPa
 import { database } from '../../db/database-client.ts';
 import { entry, entryContent, entryTranslation } from '../../db/schema.ts';
 import { findFeedDefinition } from '../../feed-definitions.ts';
+import { readyContentFields } from '../../shared/entry-content.ts';
 import type { EntryRangeQuery, PublishedQuery } from './entry-range-query.ts';
-import { contentJoin, entryViewColumns, toEntryView, translationJoin } from '../entry-view.ts';
+import { contentJoin, type EntryViewRow, selectEntryViews, toEntryView, translationJoin } from '../entry-view.ts';
 
 /** Bookmark 목록에서 돌려주는 최대 개수. ponytail: 넘치면 페이지를 나눈다. */
 const MAX_BOOKMARK_COUNT = 500;
 
 /** 선언에 없는 Feed의 Entry는 Feed id를 이름 대신 보인다. */
-function feedTitleOf(feedId: string): string {
-  return findFeedDefinition(feedId)?.title ?? feedId;
+function toFeedTitledEntryView(row: EntryViewRow): FeedTitledEntryView {
+  return { ...toEntryView(row), feedTitle: findFeedDefinition(row.feedId)?.title ?? row.feedId };
+}
+
+/** 한 건을 더 조회했을 때만 응답에 포함된 마지막 Entry의 ID를 커서로 돌려준다. */
+function toEntryRangePage(rows: EntryViewRow[], limit: number): EntryRangePage {
+  const entries = rows.slice(0, limit).map(toFeedTitledEntryView);
+  return { entries, nextAfterId: rows.length > limit ? entries.at(-1)!.id : null };
 }
 
 /**
@@ -30,27 +37,17 @@ export async function queryEntriesByRange(query: EntryRangeQuery): Promise<Entry
     inArray(entry.feedId, query.feedIds),
     ...(query.afterId !== undefined ? [gt(entry.id, query.afterId)] : []),
   ];
-  const rows = await database
-    .select(entryViewColumns)
-    .from(entry)
-    .leftJoin(entryTranslation, translationJoin)
-    .leftJoin(entryContent, contentJoin)
+  const rows = await selectEntryViews()
     .where(and(...conditions))
     .orderBy(asc(entry.id))
     .limit(query.limit + 1);
-  const hasMore = rows.length > query.limit;
-  const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
-  const entries = pageRows.map((row) => ({ ...toEntryView(row), feedTitle: feedTitleOf(row.feedId) }));
-  return { entries, nextAfterId: hasMore ? (entries.at(-1)?.id ?? null) : null };
+  return toEntryRangePage(rows, query.limit);
 }
 
 /** 읽기 목록의 게시일 기준 조회. 날짜가 없으면 First Seen을 쓰며 API와 같은 밀리초 단위로 비교한다. */
 export async function queryPublishedEntries(query: PublishedQuery): Promise<EntryRangePage> {
   const date = sql`date_trunc('milliseconds', coalesce(${entry.publishedAt}, ${entry.firstSeenAt}))`;
-  const rows = await database.select(entryViewColumns)
-    .from(entry)
-    .leftJoin(entryTranslation, translationJoin)
-    .leftJoin(entryContent, contentJoin)
+  const rows = await selectEntryViews()
     .where(and(
       inArray(entry.feedId, query.feedIds),
       query.from ? gte(date, query.from.toISOString()) : undefined,
@@ -60,8 +57,7 @@ export async function queryPublishedEntries(query: PublishedQuery): Promise<Entr
         : undefined,
     ))
     .orderBy(desc(date), desc(entry.id)).limit(query.limit + 1);
-  const entries = rows.slice(0, query.limit).map((row) => ({ ...toEntryView(row), feedTitle: feedTitleOf(row.feedId) }));
-  return { entries, nextAfterId: rows.length > query.limit ? entries.at(-1)!.id : null };
+  return toEntryRangePage(rows, query.limit);
 }
 
 /**
@@ -70,13 +66,8 @@ export async function queryPublishedEntries(query: PublishedQuery): Promise<Entr
  * @returns Entry가 없으면 `undefined`
  */
 export async function findFeedTitledEntry(entryId: number): Promise<FeedTitledEntryView | undefined> {
-  const [row] = await database
-    .select(entryViewColumns)
-    .from(entry)
-    .leftJoin(entryTranslation, translationJoin)
-    .leftJoin(entryContent, contentJoin)
-    .where(eq(entry.id, entryId));
-  return row ? { ...toEntryView(row), feedTitle: feedTitleOf(row.feedId) } : undefined;
+  const [row] = await selectEntryViews().where(eq(entry.id, entryId));
+  return row ? toFeedTitledEntryView(row) : undefined;
 }
 
 /**
@@ -134,15 +125,11 @@ export async function unbookmarkEntry(entryId: number): Promise<number> {
 
 /** 여러 Feed의 Bookmark를 최근에 Bookmark한 순서로 최대 {@link MAX_BOOKMARK_COUNT}개 모은다. */
 export async function listBookmarkedEntries(): Promise<BookmarkedEntryView[]> {
-  const rows = await database
-    .select(entryViewColumns)
-    .from(entry)
-    .leftJoin(entryTranslation, translationJoin)
-    .leftJoin(entryContent, contentJoin)
+  const rows = await selectEntryViews()
     .where(isNotNull(entry.bookmarkedAt))
     .orderBy(desc(entry.bookmarkedAt))
     .limit(MAX_BOOKMARK_COUNT);
-  return rows.map((row) => ({ ...toEntryView(row), feedTitle: feedTitleOf(row.feedId) }));
+  return rows.map(toFeedTitledEntryView);
 }
 
 /** 원문 읽기에 필요한 Entry 주소와 저장된 원문. 저장본이 없으면 원문 필드가 `null`이다. */
@@ -163,7 +150,7 @@ export type ReaderSource = {
 export async function findReaderSource(entryId: number): Promise<ReaderSource | undefined> {
   const [row] = await database.select({ url: entry.url, status: entryContent.status, title: entryContent.title,
     markdown: entryContent.markdown, siteName: entryContent.siteName, byline: entryContent.byline })
-    .from(entry).leftJoin(entryContent, eq(entryContent.entryId, entry.id)).where(eq(entry.id, entryId));
+    .from(entry).leftJoin(entryContent, contentJoin).where(eq(entry.id, entryId));
   return row;
 }
 
@@ -189,9 +176,7 @@ export async function saveReaderView(entryId: number, view: ReaderView): Promise
       })
       .where(eq(entry.id, entryId)).returning({ id: entry.id });
     if (!updated) return false;
-    const { title, markdown, siteName, byline } = view;
-    const content = { title, markdown, siteName, byline, status: 'ready' as const,
-      errorReason: null, errorMessage: null, nextRetryAt: null, fetchedAt: sql`now()` };
+    const content = { ...readyContentFields(view), fetchedAt: sql`now()` };
     await transaction.insert(entryContent).values({ entryId, ...content })
       .onConflictDoUpdate({ target: entryContent.entryId, set: content });
     return true;

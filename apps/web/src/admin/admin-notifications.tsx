@@ -20,6 +20,9 @@ function DeliveryDetails({ item, refresh }: { item: NotificationView; refresh: (
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [checkedAt, setCheckedAt] = useState(() => Date.now());
+  const deadline = Date.parse(item.requestDeadline);
+  const canRetry = checkedAt < deadline;
   useEffect(() => {
     let active = true;
     apiClient.listNotificationAttempts(item.id).then((rows) => {
@@ -34,30 +37,36 @@ function DeliveryDetails({ item, refresh }: { item: NotificationView; refresh: (
       else await apiClient.acknowledgeNotification(item.id);
       refresh();
     } catch (reason) {
+      setCheckedAt(Date.now());
       setError(reason instanceof Error ? reason.message : '알림 상태를 변경하지 못했습니다.');
       setBusy(false);
     }
   }
-  const [openedAt] = useState(() => Date.now());
-  const valid = Date.parse(item.expiresAt) > openedAt;
+  function retry() {
+    const now = Date.now();
+    setCheckedAt(now);
+    if (now >= deadline) return;
+    if (confirm) void update(true);
+    else setConfirm(true);
+  }
   return <section aria-label="알림 상세" className="space-y-3 p-2 whitespace-normal md:px-5">
     <p className="break-words text-body-sm">{item.message}</p>
     <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-muted-foreground">
       <a href={item.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-foreground underline max-md:min-h-11">
         원문 열기<ExternalLink className="size-3" /></a>
       <span>{item.topic}</span>
-      <span>요청 기한 <time className={number}>{formatAdminDate(item.expiresAt)}</time></span>
+      <span>요청 기한 <time className={number} dateTime={item.requestDeadline}>{formatAdminDate(item.requestDeadline, 'second')}</time></span>
       {item.acceptedAt && <span>서버 접수 <time className={number}>{formatAdminDate(item.acceptedAt)}</time></span>}
       {item.nextAttemptAt && <span>다음 시도 <time className={number}>{formatAdminDate(item.nextAttemptAt)}</time></span>}
     </div>
     {item.status === 'failed' && <div className="flex flex-wrap items-center gap-2">
       {item.acknowledgedAt ? <span>확인함 · {formatAdminDate(item.acknowledgedAt)}</span> :
         <Button size="sm" variant="outline" className={button} disabled={busy} onClick={() => void update(false)}>실패 확인</Button>}
-      {!valid ? <span>요청 기한이 지났습니다.</span> : confirm ? <>
+      {!canRetry ? <span>요청 기한이 지났습니다.</span> : confirm ? <>
         <span>이미 도착했다면 중복될 수 있습니다. 다시 보낼까요?</span>
         <Button size="sm" variant="outline" className={button} disabled={busy} onClick={() => setConfirm(false)}>취소</Button>
-        <Button size="sm" className={button} disabled={busy} onClick={() => void update(true)}>재발송 요청</Button>
-      </> : <Button size="sm" variant="outline" className={button} disabled={busy} onClick={() => setConfirm(true)}>재발송</Button>}
+        <Button size="sm" className={button} disabled={busy} onClick={retry}>재발송 요청</Button>
+      </> : <Button size="sm" variant="outline" className={button} disabled={busy} onClick={retry}>재발송</Button>}
     </div>}
     {error && <p role="alert" className="text-destructive">{error} <Button size="sm" variant="ghost" className={button} onClick={refresh}>다시 조회</Button></p>}
     <h3 className="text-caption-bold">발송 이력</h3>

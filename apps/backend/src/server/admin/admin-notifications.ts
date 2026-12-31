@@ -1,10 +1,11 @@
 /** 발송 내역은 DB에서만 읽는다. 운영자가 실패 건을 다시 요청해도 HTTP 발송은 collector가 한다(ADR-0026). */
-import { and, count, desc, eq, gt, lt, sql } from 'drizzle-orm';
+import { and, count, desc, eq, lt, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { NotificationAttemptView, NotificationPage, NotificationStatus } from '@trendboda/api-types';
 import { database } from '../../db/database-client.ts';
 import { entry, notificationAttempt as attempt, notificationOutbox as outbox } from '../../db/schema.ts';
 import { signalCollector } from '../../notifications/outbox.ts';
+import { getRequestDeadline } from '../../notifications/policy.ts';
 import { sendApiError } from '../error-reply.ts';
 
 const idSchema = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
@@ -31,6 +32,7 @@ async function listNotifications({ before, status }: Filter): Promise<Notificati
     counts, nextBefore: rows.length > pageSize ? rows[pageSize - 1].id : null,
     items: rows.slice(0, pageSize).map((row) => ({
       ...row, createdAt: row.createdAt.toISOString(), expiresAt: row.expiresAt.toISOString(),
+      requestDeadline: getRequestDeadline(row.action, row.expiresAt).toISOString(),
       scheduledAt: row.scheduledAt?.toISOString() ?? null, acceptedAt: row.acceptedAt?.toISOString() ?? null,
       acknowledgedAt: row.acknowledgedAt?.toISOString() ?? null,
       nextAttemptAt: row.status === 'pending' ? row.nextAttemptAt.toISOString() : null,
@@ -63,14 +65,17 @@ export function registerNotificationRoutes(server: FastifyInstance) {
   });
   server.post<WithId>(root + '/:id/retry', { schema: { params } }, async (request, reply) => {
     const queued = await database.transaction(async (transaction) => {
+      // 잠금을 기다리는 동안에도 기한이 지날 수 있으므로 행을 확보한 뒤 시간을 확인한다.
+      const [failed] = await transaction.select({ action: outbox.action, expiresAt: outbox.expiresAt })
+        .from(outbox).where(and(eq(outbox.id, request.params.id), eq(outbox.status, 'failed'))).for('update');
       const now = new Date();
-      const [row] = await transaction.update(outbox).set({
+      if (!failed || now >= getRequestDeadline(failed.action, failed.expiresAt)) return false;
+      await transaction.update(outbox).set({
         status: 'pending', nextAttemptAt: now, attemptCount: 0, lastError: null, acknowledgedAt: null,
         revision: sql`${outbox.revision} + 1`,
-      }).where(and(eq(outbox.id, request.params.id), eq(outbox.status, 'failed'), gt(outbox.expiresAt, now)))
-        .returning({ id: outbox.id });
-      if (row) await signalCollector(transaction);
-      return Boolean(row);
+      }).where(eq(outbox.id, request.params.id));
+      await signalCollector(transaction);
+      return true;
     });
     return queued ? reply.code(204).send() : sendApiError(reply, 409, '기한이 남아 있는 최종 실패만 재발송할 수 있습니다.');
   });

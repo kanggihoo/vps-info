@@ -79,6 +79,30 @@ it('Feed와 원문 수집을 구분하고 완료된 작업에 결과와 소요 �
   }
 });
 
+it('미리 수집한 글은 조회 순서와 관계없이 본문 상태만 보이고 읽음 기록을 남기지 않는다', async () => {
+  const now = new Date('2026-12-24T02:00:00Z');
+  await database.update(entry).set({ firstSeenAt: now });
+  await database.update(entry).set({ bookmarkedAt: now }).where(eq(entry.id, 4));
+  await runContentPrefetchTurn({ now: () => now, fetchOriginalPage: async (url) => makeArticle(url) });
+  const ready = { id: 4, contentStatus: 'ready' };
+  const missing = { id: 3, contentStatus: null };
+  const read = async (path: string) => {
+    const response = await server.inject('/api/' + path);
+    expect(response.statusCode).toBe(200);
+    expect(response.body).not.toMatch(/"raw"|"markdown"|직접 읽은 본문/);
+    return response.json();
+  };
+  const period = 'feedId=geeknews&from=2026-12-24&to=2026-12-25&limit=2';
+  expect(await read('entries?' + period + '&afterId=2')).toMatchObject({ entries: [missing, ready], nextAfterId: null });
+  expect(await read('published-entries?' + period)).toMatchObject({ entries: [ready, missing], nextAfterId: 3 });
+  expect(await read('feeds/geeknews/entries?after=2')).toMatchObject([missing, ready]);
+  expect(await read('feeds/geeknews/entries?before=5&limit=2')).toMatchObject([missing, ready]);
+  expect(await read('bookmarks')).toMatchObject([ready]);
+  expect(await read('entries/4')).toMatchObject(ready);
+  expect(await database.select({ opened: entry.openedAt, read: entry.readerFetchedAt }).from(entry).where(eq(entry.id, 4)))
+    .toEqual([{ opened: null, read: null }]);
+});
+
 it('한국어 Markdown이 없으면 같은 호스트에서 5초 뒤 영어판을 받아 저장한다', async () => {
   const url = 'https://developers.openai.com/ko-KR/blog/example';
   await database.update(entry).set({ feedId: 'openai-developer-blog', url }).where(eq(entry.id, 4));
@@ -360,7 +384,7 @@ it('본 오류만 읽음 처리하고 같은 Feed의 새 실패와 다른 Feed�
   expect((await server.inject({ method: 'POST', url: url + '/errors/read', headers: { 'sec-fetch-site': 'cross-site' }, payload: { ids: [2] } })).statusCode).toBe(403);
 });
 
-it('오류 20건 뒤에는 커서로 나머지를 조회한다', async () => {
+it('오류는 20건씩 조회하고 읽음 요청도 한 번에 최대 20건만 받는다', async () => {
   await database.insert(collectionError).values(Array.from({ length: 21 }, () => ({ feedId: 'geeknews', entryId: 4, message: '연결 실패' })));
   const url = '/api/admin/feeds/geeknews/errors';
   const first = (await server.inject(url)).json<AdminErrorPage>();
@@ -369,6 +393,11 @@ it('오류 20건 뒤에는 커서로 나머지를 조회한다', async () => {
   const last = (await server.inject(url + '?before=' + first.nextBefore)).json<AdminErrorPage>();
   expect(last.errors.map((item) => item.id)).toEqual([1]);
   expect(last.nextBefore).toBeNull();
+  const read = (ids: number[]) => server.inject({ method: 'POST', url: url + '/read', payload: { ids } });
+  const ids = first.errors.map((issue) => issue.id);
+  expect((await read([...ids, 1])).statusCode).toBe(400);
+  expect((await read(ids)).statusCode).toBe(204);
+  expect((await readOverview()).unreadErrors).toMatchObject([{ id: 1, count: 1 }]);
 });
 
 it('과거 미수집분을 처리하는 동안 Feed를 지우면 늦은 응답과 재시작 모두 삭제를 되돌리지 않는다', async () => {

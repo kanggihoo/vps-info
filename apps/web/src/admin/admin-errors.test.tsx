@@ -52,6 +52,31 @@ it('화면에서 벗어난 오류와 숨겨진 탭은 제외하고 충분히 보
   expect(refresh).toHaveBeenCalledTimes(1);
 });
 
+it('두 페이지에서 동시에 확인한 오류를 20건씩 저장하고 실패한 묶음만 다시 시도한다', async () => {
+  const ids = Array.from({ length: 20 }, (_, index) => 21 - index);
+  vi.spyOn(apiClient, 'listAdminErrors')
+    .mockResolvedValueOnce({ errors: ids.map(makeError), nextBefore: 2 })
+    .mockResolvedValueOnce({ errors: [makeError(1)], nextBefore: null });
+  const read = vi.spyOn(apiClient, 'readAdminErrors').mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined);
+  render(<AdminErrors feedId="geeknews" onRead={async () => {}} />);
+  fireEvent.click(await screen.findByText('이전 오류 더 보기'));
+  await screen.findByText('실패 1');
+  vi.useFakeTimers();
+  notify(screen.getAllByRole('listitem').map((target) => ({ target, isIntersecting: true, intersectionRatio: 1 })));
+  await act(() => vi.advanceTimersByTimeAsync(700));
+  expect(read).toHaveBeenNthCalledWith(1, 'geeknews', ids);
+  expect(read).toHaveBeenNthCalledWith(2, 'geeknews', [1]);
+  expect(screen.getAllByText('읽음')).toHaveLength(20);
+  expect(screen.getByText('안 읽음')).toBeTruthy();
+  fireEvent.click(screen.getByText('다시 시도'));
+  show(1);
+  await act(() => vi.advanceTimersByTimeAsync(700));
+  expect(read).toHaveBeenCalledTimes(3);
+  expect(read).toHaveBeenLastCalledWith('geeknews', [1]);
+  expect(screen.getAllByText('읽음')).toHaveLength(21);
+});
+
 it('같은 오류의 진입과 이탈이 한 번에 전달되면 마지막 노출 상태를 따른다', async () => {
   const read = vi.spyOn(apiClient, 'readAdminErrors').mockResolvedValue(undefined);
   vi.spyOn(apiClient, 'listAdminErrors').mockResolvedValue({ errors: [makeError(1), makeError(2)], nextBefore: null });

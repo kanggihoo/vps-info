@@ -147,6 +147,17 @@ describe('Entry 상태 API', () => {
     expect((await server.inject('/api/bookmarks')).json<BookmarkedEntryView[]>().map((item) => item.id)).toEqual([1]);
   });
 
+  it('선언에서 빠진 Feed의 Bookmark와 Entry는 유지하고 이름 대신 Feed ID를 표시한다', async () => {
+    const feedId = 'removed-feed';
+    const [saved] = await database.insert(entry).values({
+      feedId, dedupKey: 'old', title: '보관한 글', url: 'https://example.org/old', raw: {}, bookmarkedAt: new Date(),
+    }).returning({ id: entry.id });
+    const expected = { id: saved.id, title: '보관한 글', feedId, feedTitle: feedId };
+    expect((await server.inject('/api/feeds')).json<FeedSummary[]>().some((item) => item.id === feedId)).toBe(false);
+    expect((await server.inject('/api/bookmarks')).json()).toMatchObject([expected]);
+    expect((await server.inject('/api/entries/' + saved.id)).json()).toMatchObject(expected);
+  });
+
   it('없는 Entry는 404다', async () => {
     expect((await server.inject({ method: 'POST', url: '/api/entries/999/open' })).statusCode).toBe(404);
     expect((await server.inject({ method: 'PUT', url: '/api/entries/999/bookmark' })).statusCode).toBe(404);

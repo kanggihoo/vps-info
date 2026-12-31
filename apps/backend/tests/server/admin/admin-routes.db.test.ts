@@ -2,7 +2,8 @@ import { eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AdminAttemptPage, AdminErrorPage, AdminOverview } from '@trendboda/api-types';
-import { insertMissingFeeds, runDueFeeds, runFeedOnce } from '../../../src/collector/feed-scheduler.ts';
+import { runCollector } from '../../../src/collector/collector-runner.ts';
+import { insertMissingFeeds, runDueFeeds } from '../../../src/collector/feed-scheduler.ts';
 import { connectionPool, database } from '../../../src/db/database-client.ts';
 import { collectorHeartbeat, collectionError, contentDomainCircuit, entry, entryContent, entryTranslation, feed, fetchAttempt, rankSnapshot, rankView } from '../../../src/db/schema.ts';
 import { feedDefinitions } from '../../../src/feed-definitions.ts';
@@ -243,7 +244,7 @@ describe('Feed 완전 삭제', () => {
     expect((await remove(id, 1)).statusCode).toBe(409);
     expect((await remove(id, 1, 1)).statusCode).toBe(204);
     await insertMissingFeeds([ranked, geeknews]);
-    expect(await runFeedOnce(ranked, async () => [])).toEqual({ status: 'skipped' });
+    expect(await runCollector(['--once', id], { fetchEntries: async () => [] })).toEqual({ status: 'skipped' });
     expect((await overview()).some((row) => row.id === id)).toBe(false);
     expect(await database.select({ id: entry.feedId }).from(entry)).toEqual([{ id: 'geeknews' }]);
     for (const table of [rankSnapshot, rankView, entryContent, entryTranslation, collectionError, fetchAttempt]) {

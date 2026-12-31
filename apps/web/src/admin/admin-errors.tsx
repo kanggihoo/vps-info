@@ -8,7 +8,10 @@ import { describeIssue, formatAdminDate } from './admin-display.ts';
 
 type ErrorProps = { feedId: string; onRead: () => Promise<void> };
 
-/** data-error-id가 있는 설명이 85% 이상 보인 채 700ms가 지난 경우만 한 번에 기록한다. */
+// 오류 목록을 여러 페이지 붙여도 읽음 API는 요청당 한 페이지의 ID만 허용한다.
+const MAX_ERROR_IDS_PER_REQUEST = 20;
+
+/** data-error-id가 있는 설명이 85% 이상 보인 채 700ms가 지난 경우만 읽음으로 기록한다. */
 export function VisibleErrors({ feedId, onRead, children, onConfirmed }: ErrorProps & { children: ReactNode; onConfirmed?: (ids: number[]) => void }) {
   const region = useRef<HTMLDivElement>(null);
   const syncTargets = useRef<(() => void) | null>(null);
@@ -42,12 +45,14 @@ export function VisibleErrors({ feedId, onRead, children, onConfirmed }: ErrorPr
         const pending = observer?.takeRecords();
         if (pending?.length) report(pending);
         const ids = [...visible].filter((id) => timers.get(id) === timer && !seen.current.has(id));
-        if (!ids.length) return;
-        ids.forEach((id) => seen.current.add(id));
-        apiClient.readAdminErrors(feedId, ids).then(() => confirm(ids)).catch(() => {
-          ids.forEach((id) => seen.current.delete(id));
-          if (region.current) setFailed(true);
-        });
+        for (let offset = 0; offset < ids.length; offset += MAX_ERROR_IDS_PER_REQUEST) {
+          const batch = ids.slice(offset, offset + MAX_ERROR_IDS_PER_REQUEST);
+          batch.forEach((id) => seen.current.add(id));
+          apiClient.readAdminErrors(feedId, batch).then(() => confirm(batch)).catch(() => {
+            batch.forEach((id) => seen.current.delete(id));
+            if (region.current) setFailed(true);
+          });
+        }
       }, 700);
       batches.add(timer);
       for (const id of visible) timers.set(id, timer);

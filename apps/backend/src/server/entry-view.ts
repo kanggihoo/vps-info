@@ -1,14 +1,15 @@
 /**
  * DB의 Entry 행을 API 응답(`EntryView`)으로 바꾸는 규칙.
  * 조회 컬럼을 여기 한 곳에 모아 `raw`가 응답에 섞이지 않게 한다(ADR-0003).
- * 번역은 `entry_translation`에 따로 있으므로, `entryViewColumns`로 조회할 때는 `translationJoin`으로 LEFT JOIN한다(ADR-0011).
+ * 번역과 본문 상태가 없는 Entry도 목록에 포함한다(ADR-0011, ADR-0023).
  */
 import { eq } from 'drizzle-orm';
 import type { EntryView } from '@trendboda/api-types';
+import { database } from '../db/database-client.ts';
 import { entry, entryContent, entryTranslation } from '../db/schema.ts';
 
-/** `entry` 테이블에서 조회하는 컬럼. `raw`는 일부러 뺐다. */
-const entryColumns = {
+/** Entry와 Rank Snapshot 조회가 공유하는 공개 컬럼. 원본과 본문은 제외한다. */
+export const entryViewColumns = {
   id: entry.id,
   feedId: entry.feedId,
   url: entry.url,
@@ -20,11 +21,6 @@ const entryColumns = {
   firstSeenAt: entry.firstSeenAt,
   openedAt: entry.openedAt,
   bookmarkedAt: entry.bookmarkedAt,
-};
-
-/** Entry를 조회할 때 쓰는 컬럼 목록. 번역과 본문 상태를 LEFT JOIN으로 채운다(ADR-0023). */
-export const entryViewColumns = {
-  ...entryColumns,
   contentStatus: entryContent.status,
   translatedTitle: entryTranslation.title,
   translatedSummary: entryTranslation.summary,
@@ -36,12 +32,15 @@ export const contentJoin = eq(entryContent.entryId, entry.id);
 /** `entryViewColumns`의 번역 컬럼을 채우는 LEFT JOIN 조건. */
 export const translationJoin = eq(entryTranslation.entryId, entry.id);
 
-/** `entryViewColumns`로 조회한 행 하나의 타입. 번역은 LEFT JOIN이라 없으면 `null`이다. */
-type EntryViewRow = {
-  [Key in keyof typeof entryColumns]: (typeof entryColumns)[Key]['_']['notNull'] extends true
-    ? (typeof entryColumns)[Key]['_']['data']
-    : (typeof entryColumns)[Key]['_']['data'] | null;
-} & { contentStatus: EntryView['contentStatus']; translatedTitle: string | null; translatedSummary: string | null };
+/** Entry에서 시작하는 조회에 번역과 본문 상태를 붙인다. 조건과 정렬은 호출하는 쪽에서 정한다. */
+export function selectEntryViews() {
+  return database.select(entryViewColumns).from(entry)
+    .leftJoin(entryTranslation, translationJoin)
+    .leftJoin(entryContent, contentJoin);
+}
+
+/** LEFT JOIN 결과의 null을 포함한 변환 전 Entry 한 행. */
+export type EntryViewRow = Awaited<ReturnType<typeof selectEntryViews>>[number];
 
 /** 조회한 행을 응답 형태로 바꾼다. 날짜는 ISO 8601 문자열이 된다. */
 export function toEntryView(row: EntryViewRow): EntryView {

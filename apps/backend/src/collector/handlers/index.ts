@@ -14,7 +14,6 @@ import { hackernewsHandler } from './hackernews-handler.ts';
 import { hellogithubHandler } from './hellogithub-handler.ts';
 import { higgsfieldBlogsHandler } from './higgsfield-blogs-handler.ts';
 import { huggingfacePapersHandler } from './huggingface-papers-handler.ts';
-import { indiehackersHandler } from './indiehackers-handler.ts';
 import { jumpitHandler } from './jumpit-handler.ts';
 import { linkareerContestHandler } from './linkareer-contest-handler.ts';
 import { linkareerHandler } from './linkareer-handler.ts';
@@ -38,7 +37,6 @@ export const handlers = {
   hellogithub: hellogithubHandler,
   devto: devtoHandler,
   trendshift: trendshiftHandler,
-  indiehackers: indiehackersHandler,
   'anthropic-news': anthropicNewsHandler,
   'claude-changelog': claudeChangelogHandler,
   'higgsfield-blogs': higgsfieldBlogsHandler,

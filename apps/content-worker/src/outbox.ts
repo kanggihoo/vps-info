@@ -44,6 +44,3 @@ export function openOutbox(path: string, server: string) {
     close: () => database.close(),
   };
 }
-
-/** 단일 실행에서 사용하는 전송 대기열. */
-export type Outbox = ReturnType<typeof openOutbox>;

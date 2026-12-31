@@ -5,6 +5,7 @@ import { notificationOutbox as outbox, notificationAttempt as attempt } from '..
 import { logger } from '../shared/logger.ts';
 import { traceWork } from '../shared/tracing.ts';
 import type { Delivery, DeliveryResult } from './ntfy.ts';
+import { getRequestDeadline } from './policy.ts';
 
 const retrySeconds = [30, 60, 120, 240, 480];
 const active = sql`${outbox.status} in ('pending','processing')`;
@@ -13,10 +14,6 @@ const jobColumns = {
   url: outbox.url, topic: outbox.topic, title: outbox.title, message: outbox.message, priority: outbox.priority,
   sequenceId: outbox.sequenceId, action: outbox.action, expiresAt: outbox.expiresAt, scheduledAt: outbox.scheduledAt,
 };
-
-function tooLate(action: string, expiresAt: Date, at: number) {
-  return expiresAt.getTime() <= at + (action === 'schedule' ? 10_000 : 0);
-}
 
 /** 만료된 선점은 같은 worker가 중단 이력을 남긴 뒤 회수한다. */
 async function claim(now: Date) {
@@ -29,8 +26,8 @@ async function claim(now: Date) {
       await transaction.update(attempt).set({ error: '발송 중단 · 접수 여부 미확인', finishedAt: now })
         .where(and(eq(attempt.outboxId, job.id), isNull(attempt.finishedAt)));
     }
-    if (tooLate(job.action, job.expiresAt, now.getTime()) || job.attemptCount > retrySeconds.length) {
-      const expired = tooLate(job.action, job.expiresAt, now.getTime());
+    const expired = now >= getRequestDeadline(job.action, job.expiresAt);
+    if (expired || job.attemptCount > retrySeconds.length) {
       const status = expired ? 'expired' as const : 'failed' as const;
       await transaction.update(outbox).set({ status, lastError: expired ? '전송 유효 기한 경과' : '발송 중단 · 재시도 소진' })
         .where(eq(outbox.id, job.id));
@@ -52,7 +49,7 @@ function decide(result: DeliveryResult, count: number, item: Delivery & { expire
   const seconds = retrySeconds[count - 1];
   if (!result.retryable || !seconds) return { status: 'failed' as const };
   const next = Math.max(now.getTime() + seconds * 1000, result.retryAfter ?? 0);
-  if (tooLate(item.action, item.expiresAt, next)) return { status: 'expired' as const };
+  if (next >= getRequestDeadline(item.action, item.expiresAt).getTime()) return { status: 'expired' as const };
   return { status: 'pending' as const, nextAttemptAt: new Date(next) };
 }
 

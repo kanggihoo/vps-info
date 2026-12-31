@@ -493,6 +493,8 @@ export type NotificationAttemptView = {
 export type NotificationView = {
   id: number; feedId: string; entryId: number; topic: string; action: NotificationAction; status: NotificationStatus;
   title: string; message: string; url: string; createdAt: string; scheduledAt: string | null; expiresAt: string;
+  /** 이 시각부터 발송 요청을 받지 않는다. 예약 발송만 만료 시각보다 10초 앞선다(ADR-0026). */
+  requestDeadline: string;
   nextAttemptAt: string | null; acceptedAt: string | null; acknowledgedAt: string | null;
   lastError: string | null; attemptCount: number;
 };

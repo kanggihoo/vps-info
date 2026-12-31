@@ -112,11 +112,18 @@ it('게시일 조회를 지원하지 않는 서버에서는 지정한 Feed를 �
   await expect(run(period, env, async () => new Response(null, { status: 401 }))).rejects.toThrow('401');
 });
 
-it('잘못된 게시일 응답과 쓰기 명령의 날짜 기준 변경을 거절한다', async () => {
-  for (const page of [{}, { entries: [story(3, end)], nextAfterId: null }, { entries: [story(1, start), story(2, start)] },
-    { entries: [story(1, 'bad')] }, { entries: [story(1, start)], nextAfterId: 2 }]) {
-    await expect(run(period, env, async () => Response.json(page))).rejects.toThrow();
-  }
+it.each([
+  ['목록 누락', {}, '게시일 조회 응답'],
+  ['종료 시각 포함', { entries: [story(3, end)], nextAfterId: null }, '게시일 순서'],
+  ['게시일이 같은 글의 ID 역전', { entries: [story(1, start), story(2, start)], nextAfterId: null }, '게시일 순서'],
+  ['잘못된 날짜', { entries: [story(1, 'bad')], nextAfterId: null }, '게시일 또는 최초 수집 시각'],
+  ['커서 누락', { entries: [story(1, start)] }, '다음 페이지 위치'],
+  ['마지막 글과 다른 커서', { entries: [story(1, start)], nextAfterId: 2 }, '다음 페이지 위치'],
+] as const)('게시일 조회 오류를 구분한다 (%s)', async (_, page, reason) => {
+  await expect(run(period, env, async () => Response.json(page))).rejects.toThrow(reason);
+});
+
+it('알 수 없는 날짜 기준과 쓰기 명령의 날짜 기준 변경을 요청 전에 거절한다', async () => {
   const request = vi.fn();
   for (const command of ['entries list --date-by bogus', 'content status --date-by published',
     'briefing fetch --date-by published', 'content backfill --feed geeknews --all --apply --date-by published']) {

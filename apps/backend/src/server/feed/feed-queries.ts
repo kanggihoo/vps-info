@@ -2,9 +2,9 @@
 import { and, asc, desc, eq, exists, gt, lt, sql } from 'drizzle-orm';
 import type { EntryView, FeedSummary } from '@trendboda/api-types';
 import { database } from '../../db/database-client.ts';
-import { entry, entryContent, entryTranslation, feed } from '../../db/schema.ts';
+import { entry, feed } from '../../db/schema.ts';
 import { feedDefinitions, feedKind } from '../../feed-definitions.ts';
-import { contentJoin, entryViewColumns, toEntryView, translationJoin } from '../entry-view.ts';
+import { selectEntryViews, toEntryView } from '../entry-view.ts';
 import { rankSnapshotNewCount } from './rank-snapshot-view.ts';
 
 /**
@@ -56,21 +56,13 @@ export type FeedEntryPageQuery = { after?: number; before?: number; limit: numbe
  */
 export async function listFeedEntries(feedId: string, { after, before, limit }: FeedEntryPageQuery): Promise<EntryView[]> {
   if (before !== undefined) {
-    const rows = await database
-      .select(entryViewColumns)
-      .from(entry)
-      .leftJoin(entryTranslation, translationJoin)
-      .leftJoin(entryContent, contentJoin)
+    const rows = await selectEntryViews()
       .where(and(eq(entry.feedId, feedId), lt(entry.id, before)))
       .orderBy(desc(entry.id))
       .limit(limit);
     return rows.reverse().map(toEntryView);
   }
-  const rows = await database
-    .select(entryViewColumns)
-    .from(entry)
-    .leftJoin(entryTranslation, translationJoin)
-    .leftJoin(entryContent, contentJoin)
+  const rows = await selectEntryViews()
     .where(and(eq(entry.feedId, feedId), gt(entry.id, after ?? 0)))
     .orderBy(asc(entry.id))
     .limit(limit);

@@ -6,8 +6,9 @@ import type { OriginalPageFetcher } from '@trendboda/reader/original-page';
 import { startPublisher } from '../notifications/worker.ts';
 import { startCollectorHeartbeat } from './collector-heartbeat.ts';
 import { runContentPrefetchTurn } from './content-prefetch.ts';
-import { insertMissingFeeds, runDueFeeds, runFeedOnce } from './feed-scheduler.ts';
-import { type EntryFetcher, markInterruptedAttemptsFailed } from '../shared/fetch-attempt.ts';
+import { insertMissingFeeds, runDueFeeds } from './feed-scheduler.ts';
+import { fetchEntriesWithRegisteredHandler } from './registered-handler-fetcher.ts';
+import { type EntryFetcher, markInterruptedAttemptsFailed, runFetchAttempt } from '../shared/fetch-attempt.ts';
 import { logger } from '../shared/logger.ts';
 
 const DUE_CHECK_INTERVAL_MILLISECONDS = 30_000;
@@ -24,9 +25,9 @@ async function repeat(signal: AbortSignal, interval: number, turn: () => Promise
   }
 }
 
-/** --once는 해당 Feed만 실행한다. 상주 중 종료 신호는 대기만 깨우고 진행 중인 턴은 끝까지 기다린다. */
+/** 시작할 때 모든 선언을 한 번 등록한다. --once는 지정한 Feed의 수집 결과를 반환하고 상주 모드는 종료 신호를 기다린다. */
 export async function runCollector(commandLineArguments: string[], {
-  signals = process, fetchOriginalPage, fetchEntries,
+  signals = process, fetchOriginalPage, fetchEntries = fetchEntriesWithRegisteredHandler,
 }: { signals?: EventEmitter; fetchOriginalPage?: OriginalPageFetcher; fetchEntries?: EntryFetcher } = {}) {
   await insertMissingFeeds(feedDefinitions);
   const once = commandLineArguments.indexOf('--once');
@@ -34,9 +35,9 @@ export async function runCollector(commandLineArguments: string[], {
     const feedId = commandLineArguments[once + 1];
     const definition = findFeedDefinition(feedId);
     if (!definition) throw new Error(`선언되지 않은 Feed입니다: ${feedId}`);
-    const result = await runFeedOnce(definition, fetchEntries);
+    const result = await runFetchAttempt(definition, fetchEntries);
     logger.info({ feedId, ...result }, '단발 수집 종료');
-    return;
+    return result;
   }
 
   const shutdown = new AbortController();
