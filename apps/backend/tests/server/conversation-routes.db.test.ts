@@ -5,7 +5,7 @@ import { connectionPool, database } from '../../src/db/database-client.ts';
 import { entry, feed } from '../../src/db/schema.ts';
 import { resetDatabase } from '../../src/test-support/reset-database.ts';
 import { buildServer } from '../../src/server/build-server.ts';
-import type { LlmRequester } from '../../src/server/conversation-routes.ts';
+import type { LlmRequester } from '../../src/server/llm-requester.ts';
 
 let server: FastifyInstance | undefined;
 /** 가짜 `llm` 서비스가 받은 본문. */
