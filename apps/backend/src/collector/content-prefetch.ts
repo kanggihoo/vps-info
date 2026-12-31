@@ -7,6 +7,7 @@ import { and, desc, eq, gte, inArray, isNull, lt, lte, notInArray, sql, type SQL
 import { database } from '../db/database-client.ts';
 import { collectionError, contentDomainCircuit as circuit, entry, entryContent, feed } from '../db/schema.ts';
 import { feedDefinitions, supportsContentPrefetch } from '../feed-definitions.ts';
+import { readyContentFields } from '../shared/entry-content.ts';
 import { fetchBytesWithTrace, fetchPageWithTrace } from '../shared/original-fetch.ts';
 import { ReaderFailure, type OriginalPageFetcher } from '@trendboda/reader/original-page';
 import { readOriginal } from '@trendboda/reader/readable-content';
@@ -172,10 +173,8 @@ async function storeCandidate(candidate: Candidate, owners: Map<string, number>,
         .onConflictDoUpdate({ ...automaticUpdate, set: failure });
       return { error };
     }
-    const { title, markdown, siteName, byline } = view;
     const reset = makeRecoveredCircuit(updatedAt);
-    const content = { title, markdown, siteName, byline, fetchedAt: updatedAt, status: 'ready' as const,
-      attemptCount, errorReason: null, errorMessage: null, nextRetryAt: null };
+    const content = { ...readyContentFields(view), fetchedAt: updatedAt, attemptCount };
     await transaction.insert(entryContent).values({ entryId: candidate.id, ...content })
       .onConflictDoUpdate({ ...automaticUpdate, set: content });
     await transaction.insert(circuit).values({ domain, ...reset })

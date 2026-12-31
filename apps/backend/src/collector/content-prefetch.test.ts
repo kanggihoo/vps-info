@@ -79,6 +79,30 @@ it('Feed와 원문 수집을 구분하고 완료된 작업에 결과와 소요 �
   }
 });
 
+it('미리 수집한 글은 조회 순서와 관계없이 본문 상태만 보이고 읽음 기록을 남기지 않는다', async () => {
+  const now = new Date('2026-12-24T02:00:00Z');
+  await database.update(entry).set({ firstSeenAt: now });
+  await database.update(entry).set({ bookmarkedAt: now }).where(eq(entry.id, 4));
+  await runContentPrefetchTurn({ now: () => now, fetchOriginalPage: async (url) => makeArticle(url) });
+  const ready = { id: 4, contentStatus: 'ready' };
+  const missing = { id: 3, contentStatus: null };
+  const read = async (path: string) => {
+    const response = await server.inject('/api/' + path);
+    expect(response.statusCode).toBe(200);
+    expect(response.body).not.toMatch(/"raw"|"markdown"|직접 읽은 본문/);
+    return response.json();
+  };
+  const period = 'feedId=geeknews&from=2026-12-24&to=2026-12-25&limit=2';
+  expect(await read('entries?' + period + '&afterId=2')).toMatchObject({ entries: [missing, ready], nextAfterId: null });
+  expect(await read('published-entries?' + period)).toMatchObject({ entries: [ready, missing], nextAfterId: 3 });
+  expect(await read('feeds/geeknews/entries?after=2')).toMatchObject([missing, ready]);
+  expect(await read('feeds/geeknews/entries?before=5&limit=2')).toMatchObject([missing, ready]);
+  expect(await read('bookmarks')).toMatchObject([ready]);
+  expect(await read('entries/4')).toMatchObject(ready);
+  expect(await database.select({ opened: entry.openedAt, read: entry.readerFetchedAt }).from(entry).where(eq(entry.id, 4)))
+    .toEqual([{ opened: null, read: null }]);
+});
+
 it('한국어 Markdown이 없으면 같은 호스트에서 5초 뒤 영어판을 받아 저장한다', async () => {
   const url = 'https://developers.openai.com/ko-KR/blog/example';
   await database.update(entry).set({ feedId: 'openai-developer-blog', url }).where(eq(entry.id, 4));
