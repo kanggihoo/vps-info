@@ -73,13 +73,6 @@ export function EntryMeta({ entry, cardKind }: EntryMetaProps) {
         <JobDeadline deadline={readString(extra, 'deadline')} alwaysOpen={extra?.alwaysOpen === true} />
       </>
     );
-  if (cardKind === 'release')
-    return (
-      <>
-        {published}
-        {entry.author && <span>{entry.author}</span>}
-      </>
-    );
   return (
     <>
       <span>{new URL(entry.url).hostname}</span>

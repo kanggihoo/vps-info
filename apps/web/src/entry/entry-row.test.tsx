@@ -147,11 +147,6 @@ describe('EntryRow 지나간 Entry', () => {
     expect(screen.queryByText('안 읽음')).toBeNull();
     expect(screen.queryByText('요약 문장')).toBeNull();
   });
-
-  it('릴리스는 요약이 변경 사항이라 지나간 뒤에도 남긴다', () => {
-    renderRow({ entry: { ...entry, summary: '변경 사항' }, presentation: { ...getFeedPresentation('geeknews'), cardKind: 'release' }, passed: true });
-    expect(screen.getByText('변경 사항')).toBeTruthy();
-  });
 });
 
 it('자동 수집 실패 여부와 관계없이 목록 줄은 똑같이 표시한다', () => {

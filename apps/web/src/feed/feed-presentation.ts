@@ -1,11 +1,11 @@
 /**
- * Feed가 화면에서 어떻게 보이는지 정하는 표(ADR-0011). 카드 종류(글, 저장소, 모델, 논문, 릴리스, 채용·공모전)와
+ * Feed가 화면에서 어떻게 보이는지 정하는 표(ADR-0011). 카드 종류(글, 저장소, 모델, 논문, 채용·공모전)와
  * 읽기 버튼 비활성 여부가 여기서 정해진다. 화면이 정하는 값이라 Feed 선언이 아니라 web에 둔다.
  * 새 Feed가 글이 아니거나 원문이 본문이 아닌 화면(제품·대시보드·지원 화면)이면 이 표에 한 줄을 더한다.
  * 표의 id가 backend의 Feed 선언과 어긋나지 않는지는 `feed-presentation.test.ts`가 검사한다.
  */
 
-export type CardKind = 'article' | 'repository' | 'model' | 'paper' | 'release' | 'job';
+export type CardKind = 'article' | 'repository' | 'model' | 'paper' | 'job';
 
 /** 순위표의 대표 수치가 될 수 있는 `metrics` 필드. */
 type MetricKey = 'score' | 'starsGained' | 'clicks';
