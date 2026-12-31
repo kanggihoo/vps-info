@@ -62,6 +62,8 @@ change() {
   commit
   expect_plan "$expected"
 }
+change '' REVIEW.md
+change app REVIEW.md apps/backend/src/server/main.ts
 change app apps/web/DESIGN.md
 change collector apps/backend/src/collector/handlers/rss-handler.ts
 change llm apps/llm/src/main.ts
@@ -72,6 +74,7 @@ change 'app collector llm' apps/backend/src/shared/calendar-day.ts apps/llm/src/
 change 'migrate app collector' apps/backend/drizzle/0001.sql
 change 'migrate app collector' apps/backend/src/db/schema.ts
 change 'migrate app collector' apps/backend/src/shared/logger.ts
+change 'migrate app collector' apps/backend/src/shared/tracing.ts
 change 'app llm' apps/web/src/index.css apps/llm/src/main.ts docs/guide.md
 for path in apps/web/package.json apps/content-worker/package.json package-lock.json Dockerfile compose.yml packages/api-types/src/index.ts; do
   change "$all_targets" "$path"

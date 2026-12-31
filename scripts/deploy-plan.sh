@@ -37,7 +37,7 @@ deployment_targets() {
   local targets='' app='' collector='' migrate='' llm='' full=''
   while IFS= read -r -d '' path; do
     case "$path" in
-      docs/*|README.md|AGENTS.md|CLAUDE.md|GLOSSARY.md|CONSTRAINTS.md|.github/pull_request_template.md) continue ;;
+      docs/*|README.md|AGENTS.md|REVIEW.md|CLAUDE.md|GLOSSARY.md|CONSTRAINTS.md|.github/pull_request_template.md) continue ;;
       apps/backend/tests/*|apps/backend/src/test-support/*|apps/content-worker/src/*|apps/content-worker/bin/*|scripts/install-cli.mjs) continue ;;
       apps/*/src/*.test.ts|apps/web/src/*.test.tsx|packages/reader/src/*.test.ts|scripts/*.test.mjs) continue ;;
       scripts/test-*.sh|scripts/deploy-ssh/test-send.sh|apps/*/vitest.config.ts|packages/reader/vitest.config.ts) continue ;;
@@ -45,8 +45,8 @@ deployment_targets() {
       apps/web/*|apps/backend/src/server/*) app=1 ;;
       apps/backend/src/collector/*) collector=1 ;;
       apps/llm/src/*) llm=1 ;;
-      # run-migrations.ts도 DB 모듈과 공통 로거를 사용한다.
-      apps/backend/drizzle/*|apps/backend/src/db/*|apps/backend/src/shared/logger.ts)
+      # run-migrations.ts는 DB 모듈과 로거를 사용하고, 로거는 tracing.ts의 getTraceFields를 호출한다.
+      apps/backend/drizzle/*|apps/backend/src/db/*|apps/backend/src/shared/logger.ts|apps/backend/src/shared/tracing.ts)
         migrate=1; app=1; collector=1 ;;
       apps/backend/src/feed-definitions.ts|apps/backend/src/notifications/*|apps/backend/src/shared/*|packages/reader/src/*)
         app=1; collector=1 ;;

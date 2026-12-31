@@ -19,3 +19,7 @@
 변경으로 도메인 용어나 아키텍처 결정이 달라지면 `GLOSSARY.md` 또는 관련 ADR도 함께 갱신한다.
 
 Read [CONSTRAINTS.md](./CONSTRAINTS.md) before writing code. Do not weaken it to make a change pass.
+
+## Code Review Rules
+
+코드 리뷰(Standards 포함)에서는 [REVIEW.md](./REVIEW.md)를 읽고 변경 범위에 해당하는 기준을 적용한다.
