@@ -1,51 +1,51 @@
-/** 브라우저 전송을 쓰더라도 공통 HTTP 재시도·취소와 다른 정보원의 경로가 유지되는지 검사한다. */
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetch as browserFetch } from 'impers';
+/** 공통 HTTP 클라이언트의 요청 옵션과 재시도 정책을 Node fetch 경계에서 검사한다(ADR-0006). */
+import { getGlobalDispatcher } from 'undici';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchCollectorResource } from './collector-fetch.ts';
 import { httpClient } from './http-client.ts';
 
-vi.mock('impers', () => ({ fetch: vi.fn() }));
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.mocked(browserFetch).mockReset(); });
-
-const INDIE_HACKERS_URL = 'https://www.indiehackers.com/top/week-of-2026-11-09';
+const url = 'https://example.org/feed';
+const nativeFetch = vi.fn<typeof fetch>();
+beforeEach(() => { vi.stubGlobal('fetch', nativeFetch.mockReset()); });
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('fetchCollectorResource', () => {
-  it('Indie Hackers만 Chrome 지문으로 보내고 응답을 공통 클라이언트가 읽는다', async () => {
-    vi.mocked(browserFetch).mockResolvedValue(new Response('<html>목록</html>'));
+  it('공통 클라이언트가 지정한 취소 신호와 헤더, dispatcher를 유지하고 응답을 읽는다', async () => {
+    nativeFetch.mockResolvedValue(new Response('<html>목록</html>'));
     const signal = new AbortController().signal;
-    const result = await httpClient(INDIE_HACKERS_URL, { responseType: 'text', signal });
+    const dispatcher = getGlobalDispatcher();
+    const result = await httpClient(url, { responseType: 'text', signal, dispatcher });
     expect(result).toBe('<html>목록</html>');
-    const [url, options] = vi.mocked(browserFetch).mock.calls[0];
-    expect(url).toBe(INDIE_HACKERS_URL);
-    expect(options).toMatchObject({ impersonate: 'chrome', timeout: 10, signal });
-    expect(new Headers(options?.headers).has('user-agent')).toBe(false);
+    const [address, options] = nativeFetch.mock.calls[0];
+    expect(address).toBe(url);
+    expect(options?.signal).toBe(signal);
+    expect(options?.dispatcher).toBe(dispatcher);
+    expect(new Headers(options?.headers).get('user-agent')).toBe('trendboda/1.0 (+personal feed reader)');
   });
 
-  it.each(['https://www.wanted.co.kr/api/jobs', 'https://www.indiehackers.com.example.com/', 'http://www.indiehackers.com/'])('다른 origin은 Node fetch와 원래 옵션을 유지한다: %s', async (url) => {
+  it.each([url, new URL(url), new Request(url, { method: 'POST' })])('요청과 옵션을 그대로 전달한다 (%s)', async (input) => {
     const response = new Response('native');
-    const nativeFetch = vi.fn().mockResolvedValue(response);
-    vi.stubGlobal('fetch', nativeFetch);
+    nativeFetch.mockResolvedValue(response);
     const options = { headers: { 'user-agent': 'trendboda/1.0' } };
-    expect(await fetchCollectorResource(url, options)).toBe(response);
-    expect(nativeFetch).toHaveBeenCalledWith(url, options);
-    expect(browserFetch).not.toHaveBeenCalled();
+    expect(await fetchCollectorResource(input, options)).toBe(response);
+    expect(nativeFetch).toHaveBeenCalledExactlyOnceWith(input, options);
   });
 
-  it('503은 기존 정책대로 두 번 재시도한다', async () => {
-    vi.mocked(browserFetch).mockImplementation(async () => new Response('unavailable', { status: 503 }));
-    await expect(httpClient(INDIE_HACKERS_URL, { retryDelay: 0 })).rejects.toThrow();
-    expect(browserFetch).toHaveBeenCalledTimes(3);
+  it('503은 두 번 재시도한다', async () => {
+    nativeFetch.mockImplementation(async () => new Response('unavailable', { status: 503 }));
+    await expect(httpClient(url, { retryDelay: 0 })).rejects.toThrow('503');
+    expect(nativeFetch).toHaveBeenCalledTimes(3);
   });
 
   it('403은 재시도하지 않는다', async () => {
-    vi.mocked(browserFetch).mockResolvedValue(new Response('blocked', { status: 403 }));
-    await expect(httpClient(INDIE_HACKERS_URL, { retryDelay: 0 })).rejects.toThrow();
-    expect(browserFetch).toHaveBeenCalledTimes(1);
+    nativeFetch.mockResolvedValue(new Response('blocked', { status: 403 }));
+    await expect(httpClient(url, { retryDelay: 0 })).rejects.toThrow('403');
+    expect(nativeFetch).toHaveBeenCalledTimes(1);
   });
 
-  it('네트워크 오류도 재시도한다', async () => {
-    vi.mocked(browserFetch).mockRejectedValue(new TypeError('connection reset'));
-    await expect(httpClient(INDIE_HACKERS_URL, { retryDelay: 0 })).rejects.toThrow();
-    expect(browserFetch).toHaveBeenCalledTimes(3);
+  it('네트워크 오류도 두 번 재시도한다', async () => {
+    nativeFetch.mockRejectedValue(new TypeError('connection reset'));
+    await expect(httpClient(url, { retryDelay: 0 })).rejects.toThrow('connection reset');
+    expect(nativeFetch).toHaveBeenCalledTimes(3);
   });
 });
