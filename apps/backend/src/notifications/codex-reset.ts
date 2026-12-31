@@ -1,5 +1,5 @@
 /** Codex Resets 공지와 자체 리마인더를 구분한다. 개인 계정의 적용 여부는 추정하지 않는다. */
-import type { NotificationCommand, NotificationPolicy } from './policy.ts';
+import { type NotificationCommand, type NotificationPolicy, getRequestDeadline } from './policy.ts';
 
 const hour = 3_600_000;
 const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -44,7 +44,9 @@ export const codexResetPolicy: NotificationPolicy = {
       const announcement = kind === 'regular' && state === 'announced';
       const completed = kind === 'regular' && state === 'completed';
       const banked = kind === 'banked' && state === 'available';
-      if (item.previous?.state === 'announced' && (!announcement || !until || until.getTime() <= now.getTime() + hour + 10_000)) {
+      const scheduledAt = announcement && until ? new Date(until.getTime() - hour) : null;
+      const canSchedule = scheduledAt && now < getRequestDeadline('schedule', scheduledAt);
+      if (item.previous?.state === 'announced' && !canSchedule) {
         commands.push({ key: reminder, action: 'cancel' });
       }
       if (item.previous?.state === 'announced' && !announcement) {
@@ -73,9 +75,7 @@ export const codexResetPolicy: NotificationPolicy = {
         commands.push({ ...base, key: id + ':' + state, action: 'publish',
           title: resetTitle(kind, state), message, expiresAt });
       }
-      if (!announcement || !until || (!changed && !rescheduled && !item.extra?.active)) continue;
-      const scheduledAt = new Date(until.getTime() - hour);
-      if (scheduledAt.getTime() <= now.getTime() + 10_000) continue;
+      if (!canSchedule || (!changed && !rescheduled && !item.extra?.active)) continue;
       commands.push({ ...base, key: reminder, action: 'schedule', title: 'Codex 초기화 예정 시각 1시간 전',
         message, scheduledAt, expiresAt: scheduledAt });
     }

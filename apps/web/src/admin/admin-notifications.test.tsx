@@ -12,7 +12,8 @@ const createdAt = '2026-12-20T08:00:00Z';
 const item: NotificationView = {
   id: 32, topic: 'vps-codex-reset', action: 'publish', feedId: 'codex-reset', entryId: 13, status: 'failed',
   title: '초기화 예고', message: '오늘 오전 9시까지 초기화 예정', url: 'https://example.org/',
-  createdAt, expiresAt: '2099-12-22T08:00:00Z', scheduledAt: null, nextAttemptAt: null, acceptedAt: null,
+  createdAt, expiresAt: '2099-12-22T08:00:00Z', requestDeadline: '2099-12-22T08:00:00Z',
+  scheduledAt: null, nextAttemptAt: null, acceptedAt: null,
   acknowledgedAt: null, lastError: 'HTTP 403', attemptCount: 1,
 };
 const page: NotificationPage = {
@@ -81,8 +82,47 @@ it('필터, 이전과 다음 페이지 및 조회 오류 복구를 지원한다'
   expect(screen.getByText('초기화 예고')).toBeTruthy();
 });
 
+it('예약 시각이 남아 있어도 확인 중 요청 기한에 도달하면 재발송하지 않는다', async () => {
+  const scheduledAt = '2026-12-20T09:00:00Z';
+  const requestDeadline = '2026-12-20T08:59:50Z';
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(requestDeadline) - 1);
+  vi.spyOn(apiClient, 'listNotifications').mockResolvedValue({ ...page, items: [
+    { ...item, action: 'schedule', scheduledAt, expiresAt: scheduledAt, requestDeadline },
+  ] });
+  vi.spyOn(apiClient, 'listNotificationAttempts').mockResolvedValue([]);
+  const send = vi.spyOn(apiClient, 'retryNotification').mockResolvedValue(undefined);
+  render(<AdminNotifications />);
+  await userEvent.click(await screen.findByText('초기화 예고'));
+  expect(screen.getByText(/:\d{2}:50$/).getAttribute('datetime')).toBe(requestDeadline);
+  await userEvent.click(screen.getByRole('button', { name: '재발송' }));
+  clock.mockReturnValue(Date.parse(requestDeadline));
+  await userEvent.click(screen.getByRole('button', { name: '재발송 요청' }));
+  expect(send).not.toHaveBeenCalled();
+  expect(screen.getByText('요청 기한이 지났습니다.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '실패 확인' })).toBeTruthy();
+});
+
+it('재발송 요청을 보낸 뒤 기한이 지나면 서버의 거절 사유를 표시하고 재요청을 막는다', async () => {
+  const deadline = Date.parse(item.requestDeadline);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(deadline - 1);
+  vi.spyOn(apiClient, 'listNotifications').mockResolvedValue(page);
+  vi.spyOn(apiClient, 'listNotificationAttempts').mockResolvedValue([]);
+  vi.spyOn(apiClient, 'retryNotification').mockImplementation(async () => {
+    clock.mockReturnValue(deadline);
+    throw new Error('기한이 남아 있는 최종 실패만 재발송할 수 있습니다.');
+  });
+  render(<AdminNotifications />);
+  await userEvent.click(await screen.findByText('초기화 예고'));
+  await userEvent.click(screen.getByRole('button', { name: '재발송' }));
+  await userEvent.click(screen.getByRole('button', { name: '재발송 요청' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('최종 실패만');
+  expect(screen.queryByRole('button', { name: /재발송/ })).toBeNull();
+  expect(screen.getByText('요청 기한이 지났습니다.')).toBeTruthy();
+});
+
 it('기한이 지난 실패는 재발송하지 않고 상세 조회 장애를 별도로 표시한다', async () => {
-  vi.spyOn(apiClient, 'listNotifications').mockResolvedValue({ ...page, items: [{ ...item, expiresAt: '2000-01-01T00:00:00Z' }] });
+  const expired = '2000-01-01T00:00:00Z';
+  vi.spyOn(apiClient, 'listNotifications').mockResolvedValue({ ...page, items: [{ ...item, expiresAt: expired, requestDeadline: expired }] });
   vi.spyOn(apiClient, 'listNotificationAttempts').mockRejectedValueOnce(new Error('오류')).mockResolvedValue([]);
   render(<AdminNotifications />);
   await userEvent.click(await screen.findByText('초기화 예고'));

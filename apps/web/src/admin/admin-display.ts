@@ -1,11 +1,14 @@
 /** 관리자 화면의 날짜·주기·실행 상태와 변경 시각 미리보기(ADR-0017). */
 import type { AdminCollectionError, AdminFeed } from '@trendboda/api-types';
 
-const dateFormatter = new Intl.DateTimeFormat('ko', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const dateOptions = { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const;
+const dateFormatter = new Intl.DateTimeFormat('ko', dateOptions);
+const secondFormatter = new Intl.DateTimeFormat('ko', { ...dateOptions, second: '2-digit' });
 
-/** 표시할 날짜가 없으면 아직 기록이 없음을 나타낸다. */
-export function formatAdminDate(value: string | null): string {
-  return value ? dateFormatter.format(new Date(value)) : '기록 없음';
+/** 발송 요청 기한처럼 초 단위로 동작이 달라질 때만 초를 표시한다. */
+export function formatAdminDate(value: string | null, precision: 'minute' | 'second' = 'minute'): string {
+  const formatter = precision === 'second' ? secondFormatter : dateFormatter;
+  return value ? formatter.format(new Date(value)) : '기록 없음';
 }
 
 /** 분 단위 운영 주기를 사람이 읽는 단위로 표시한다. */
