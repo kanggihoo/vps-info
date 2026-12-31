@@ -384,7 +384,7 @@ it('본 오류만 읽음 처리하고 같은 Feed의 새 실패와 다른 Feed�
   expect((await server.inject({ method: 'POST', url: url + '/errors/read', headers: { 'sec-fetch-site': 'cross-site' }, payload: { ids: [2] } })).statusCode).toBe(403);
 });
 
-it('오류 20건 뒤에는 커서로 나머지를 조회한다', async () => {
+it('오류는 20건씩 조회하고 읽음 요청도 한 번에 최대 20건만 받는다', async () => {
   await database.insert(collectionError).values(Array.from({ length: 21 }, () => ({ feedId: 'geeknews', entryId: 4, message: '연결 실패' })));
   const url = '/api/admin/feeds/geeknews/errors';
   const first = (await server.inject(url)).json<AdminErrorPage>();
@@ -393,6 +393,11 @@ it('오류 20건 뒤에는 커서로 나머지를 조회한다', async () => {
   const last = (await server.inject(url + '?before=' + first.nextBefore)).json<AdminErrorPage>();
   expect(last.errors.map((item) => item.id)).toEqual([1]);
   expect(last.nextBefore).toBeNull();
+  const read = (ids: number[]) => server.inject({ method: 'POST', url: url + '/read', payload: { ids } });
+  const ids = first.errors.map((issue) => issue.id);
+  expect((await read([...ids, 1])).statusCode).toBe(400);
+  expect((await read(ids)).statusCode).toBe(204);
+  expect((await readOverview()).unreadErrors).toMatchObject([{ id: 1, count: 1 }]);
 });
 
 it('과거 미수집분을 처리하는 동안 Feed를 지우면 늦은 응답과 재시작 모두 삭제를 되돌리지 않는다', async () => {
