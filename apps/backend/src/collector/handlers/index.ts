@@ -27,6 +27,7 @@ import { starhistoryHandler } from './starhistory-handler.ts';
 import { trendshiftHandler } from './trendshift-handler.ts';
 import { wantedHandler } from './wanted-handler.ts';
 import { wevityHandler } from './wevity-handler.ts';
+import { ycCompaniesHandler } from './yc-companies-handler.ts';
 
 export const handlers = {
   rss: rssHandler,
@@ -54,6 +55,7 @@ export const handlers = {
   devevent: deveventHandler,
   aifactory: aifactoryHandler,
   allforyoung: allforyoungHandler,
+  'yc-companies': ycCompaniesHandler,
 };
 
 /** 등록된 Handler 이름. Feed 선언의 `handler` 값이 된다. */
