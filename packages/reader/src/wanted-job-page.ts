@@ -67,18 +67,82 @@ function toHttpUrl(value: string | null | undefined): string | undefined {
 }
 
 /**
+ * JSON 문자열에서 `start` 위치(`{`)부터 대응하는 닫는 `}`까지 잘라 객체로 파싱한다.
+ * 문자열 리터럴 안의 중괄호와 이스케이프 문자는 건너뛴다.
+ */
+function parseJsonObjectAt(text: string, start: number): unknown {
+  if (text[start] !== '{') return undefined;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === '{') depth += 1;
+    else if (ch === '}' && --depth === 0) {
+      try {
+        return JSON.parse(text.slice(start, i + 1));
+      } catch {
+        return undefined;
+      }
+    }
+  }
+  return undefined;
+}
+
+/** Next.js App Router(`self.__next_f.push([1, "..."])`) payload에서 `initialData`를 찾는다. */
+function extractNextFlightJob($: cheerio.CheerioAPI): WantedJobDetail | undefined {
+  const chunks: string[] = [];
+  for (const element of $('script')) {
+    const content = $(element).html();
+    if (!content?.includes('__next_f.push(')) continue;
+    const match = /self\.__next_f\.push\(\[1,("(?:\\.|[^"\\])*")\]\)/.exec(content);
+    if (!match) continue;
+    try {
+      const decoded = JSON.parse(match[1]);
+      if (typeof decoded === 'string') chunks.push(decoded);
+    } catch {
+      continue;
+    }
+  }
+  const payload = chunks.join('');
+  const marker = '"initialData":';
+  let from = 0;
+  while (from < payload.length) {
+    const idx = payload.indexOf(marker, from);
+    if (idx === -1) return undefined;
+    const candidate = parseJsonObjectAt(payload, idx + marker.length);
+    if (candidate && typeof candidate === 'object') {
+      const job = candidate as WantedJobDetail;
+      if (SECTIONS.some(([key]) => typeof job[key] === 'string' && job[key].trim())) return job;
+    }
+    from = idx + marker.length;
+  }
+  return undefined;
+}
+
+/**
  * 공고 상세 페이지 HTML에서 공고 내용을 뽑아 Markdown으로 돌려준다.
+ * Pages Router(`__NEXT_DATA__`)와 App Router(`__next_f`) 형식을 모두 지원한다.
  *
- * @throws {ReaderFailure} `__NEXT_DATA__`가 없거나 공고 내용이 비었을 때(`empty`)
+ * @throws {ReaderFailure} 공고 데이터가 없거나 본문이 비었을 때(`empty`)
  */
 export function readWantedJob(html: string): ReaderView {
-  const nextData = cheerio.load(html)('script#__NEXT_DATA__').html();
+  const $ = cheerio.load(html);
+  const nextData = $('script#__NEXT_DATA__').html();
   let job: WantedJobDetail | undefined;
   try {
     job = nextData ? (JSON.parse(nextData) as { props?: { pageProps?: { initialData?: WantedJobDetail } } }).props?.pageProps?.initialData : undefined;
   } catch {
     job = undefined;
   }
+  job ??= extractNextFlightJob($);
   const sections = job ? SECTIONS.filter(([key]) => job[key]?.trim()).map(([key, heading]) => `## ${heading}\n\n${toMarkdownLines(job[key] ?? '')}`) : [];
   if (!job || sections.length === 0) throw new ReaderFailure('empty', '원티드 공고 내용을 찾지 못했습니다');
 

@@ -241,10 +241,10 @@ describe('GET /api/entries/:entryId/reader: 원티드 공고의 마감일 (ADR-0
     expect(stored?.readerFetchedAt).toBeInstanceOf(Date);
   });
 
-  it('마감이 연장되면 다음에 열 때 최신 값으로 바뀐다', async () => {
+  it('마감이 연장되면 새로고침(?refresh=1)으로 열 때 최신 값으로 바뀐다', async () => {
     await (await useServer({ fetchOriginalPage: async () => wantedPage('2026-10-31T00:00:00') })).inject('/api/entries/3/reader');
     const app = await useServer({ fetchOriginalPage: async () => wantedPage('2026-11-15T00:00:00') });
-    await app.inject('/api/entries/3/reader');
+    await app.inject('/api/entries/3/reader?refresh=1');
     expect((await app.inject('/api/entries/3')).json<EntryView>().extra).toMatchObject({ deadline: '2026-11-15' });
   });
 
@@ -427,7 +427,7 @@ it('자동 수집 실패 후 직접 읽으면 메타데이터까지 저장하고
 
 it.each([
   ['https://example.org/1', '?refresh=1'],
-  ['https://www.wanted.co.kr/wd/389506', ''],
+  ['https://www.wanted.co.kr/wd/389506', '?refresh=1'],
 ])('저장본이 있는 %s의 원문 재요청이 실패해도 본문과 메타데이터를 유지한다', async (url, query) => {
   await database.update(entry).set({ url }).where(eq(entry.id, 1));
   const original = { markdown: '기존 본문', title: '제목', byline: '글쓴이', siteName: '저장본', fetchedAt: new Date(0) };

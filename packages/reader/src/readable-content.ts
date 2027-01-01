@@ -13,6 +13,7 @@ import { stripEmbeddedImages } from './embedded-images.ts';
 import { isHiggsfieldBlogUrl, readHiggsfieldBlog } from './higgsfield-blog-page.ts';
 import { fetchOpenaiBlogMarkdown, openaiBlogSlug, parseOpenaiBlogMarkdown } from './openai-developer-blog.ts';
 import { fetchOriginalBytes, type OriginalBytesFetcher, type OriginalPage, type OriginalPageFetcher, ReaderFailure } from './original-page.ts';
+import { saraminDetailUrl } from './saramin-job-page.ts';
 import { isWantedJobUrl, readWantedJob } from './wanted-job-page.ts';
 
 /** defuddle이 빈 값을 `""`로 주므로 `null`로 바꾼다. */
@@ -31,7 +32,8 @@ export async function readOriginal(
 ): Promise<ReaderView> {
   if (!URL.parse(url)?.hostname) throw new ReaderFailure('unreachable', '원문 주소에 호스트가 없습니다.');
   const slug = openaiBlogSlug(url);
-  const page = slug ? await fetchOpenaiBlogMarkdown(slug, fetchPage) : await fetchPage(url);
+  const targetUrl = saraminDetailUrl(url) ?? url;
+  const page = slug ? await fetchOpenaiBlogMarkdown(slug, fetchPage) : await fetchPage(targetUrl);
   if (page.status < 200 || page.status >= 300) throw new ReaderFailure('upstream-status', `원문이 ${page.status}로 응답했습니다`, page.status, page.retryAfter);
 
   const view = slug ? parseOpenaiBlogMarkdown(page, slug) : await extractContent(page, fetchBytes);

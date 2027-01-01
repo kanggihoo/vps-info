@@ -461,8 +461,13 @@ export const initialContentPrefetchFeeds: ReadonlySet<string> = new Set([
   'cloudflare-blog', 'meta-engineering', 'vercel-blog', 'stripe-blog',
 ]);
 
+/** 로컬 CLI(`vps-info`)에서 원문 본문을 추출·업로드할 수 있는 Feed. 원티드(한국 IP 필요)·점핏·사람인을 포함한다. */
+export function supportsLocalContentSync(definition: FeedDefinition): boolean {
+  return !['codex-reset', 'openrouter-models', 'dacon-competitions'].includes(definition.id);
+}
+
 /** 외부에서 깨우는 원티드와 원문 읽기를 지원하지 않는 Feed는 제외한다(ADR-0011, ADR-0023). */
 export function supportsContentPrefetch(definition: FeedDefinition): boolean {
   return !definition.scheduledExternally &&
-    !['codex-reset', 'openrouter-models', 'jumpit-backend', 'saramin-backend', 'dacon-competitions'].includes(definition.id);
+    !['codex-reset', 'openrouter-models', 'dacon-competitions'].includes(definition.id);
 }
