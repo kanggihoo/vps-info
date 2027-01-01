@@ -1,6 +1,6 @@
 /** vps-info CLI. 쓰기 동작은 사용자가 --apply를 명시할 때만 실행한다. */
 import { parseArgs } from 'node:util';
-import { feedDefinitions, findFeedDefinition, supportsContentPrefetch } from '@trendboda/backend/feed-definitions';
+import { feedDefinitions, findFeedDefinition, supportsLocalContentSync } from '@trendboda/backend/feed-definitions';
 import { isBriefingKind } from '@trendboda/backend/ingest-validation';
 import { missingEntries, settings } from './api.ts';
 import { openOutbox } from './outbox.ts';
@@ -73,7 +73,7 @@ function parse(args: string[]) {
   if (values.since === '') throw new Error('기간을 확인하세요.');
   if (values.feed !== undefined && (command.startsWith('content ') || command.startsWith('outbox '))) {
     const definition = findFeedDefinition(values.feed);
-    if (!definition || !supportsContentPrefetch(definition)) throw new Error('지원하지 않는 Feed입니다.');
+    if (!definition || !supportsLocalContentSync(definition)) throw new Error('지원하지 않는 Feed입니다.');
   }
   if (command === 'content backfill' && (!values.feed || Boolean(values.all) === (values.limit !== undefined))) {
     throw new Error('--feed와 --all 또는 --limit 중 하나를 지정하세요.');
@@ -92,7 +92,7 @@ export async function run(args: string[], env = process.env, request = fetch) {
   if (command === 'help') return { output: help, code: 0 };
   const print = (data: unknown) => JSON.stringify(data, null, values.json ? undefined : 2);
   if (command === 'feeds list' && !values.remote) {
-    const feeds = feedDefinitions.filter(supportsContentPrefetch).map(({ id, title }) => ({ id, title }));
+    const feeds = feedDefinitions.filter(supportsLocalContentSync).map(({ id, title }) => ({ id, title }));
     return { output: values.json ? print(feeds) : feeds.map(({ id, title }) => id + '\t' + title).join('\n'), code: 0 };
   }
   const config = settings(env);

@@ -7,6 +7,11 @@ function makePage(initialData: unknown): string {
   return `<html><body><script id="__NEXT_DATA__" type="application/json">${nextData}</script></body></html>`;
 }
 
+function makeFlightPage(initialData: unknown): string {
+  const rscPayload = `4a:["$","$L54",null,${JSON.stringify({ initialData })}]\n`;
+  return `<html><body><script>self.__next_f.push([1,${JSON.stringify(rscPayload)}])</script></body></html>`;
+}
+
 describe('isWantedJobUrl', () => {
   it('원티드 공고 상세 주소만 참이다', () => {
     expect(isWantedJobUrl('https://www.wanted.co.kr/wd/389506')).toBe(true);
@@ -65,8 +70,29 @@ describe('readWantedJob', () => {
     expect(readWantedJob(makePage({ position: '개발자', main_tasks: 'ㆍ일', out_link: null })).markdown).not.toContain('지원');
   });
 
+  it('App Router(__next_f) 형식의 공고 데이터도 파싱한다', () => {
+    const view = readWantedJob(makeFlightPage({
+      position: '[전기아이피] DBA',
+      company: { company_name: '위메이드(WEMADE)' },
+      employment_type: 'regular',
+      requirements: 'ㆍMySQL 운영 경험\nㆍ장애 대응 가능 (예: "{복구}")',
+      main_tasks: 'ㆍ데이터베이스 관리',
+      due_time: '2027-01-31T00:00:00',
+    }));
+
+    expect(view).toMatchObject({
+      title: '[전기아이피] DBA',
+      siteName: '원티드',
+      byline: '위메이드(WEMADE)',
+      deadline: '2027-01-31',
+    });
+    expect(view.markdown).toContain('## 자격 요건\n\n- MySQL 운영 경험\n- 장애 대응 가능 (예: "{복구}")');
+    expect(view.markdown).toContain('## 주요 업무\n\n- 데이터베이스 관리');
+  });
+
   it('공고 내용이 없으면 실패한다', () => {
     expect(() => readWantedJob('<html></html>')).toThrow(ReaderFailure);
     expect(() => readWantedJob(makePage({ position: '개발자' }))).toThrow(ReaderFailure);
+    expect(() => readWantedJob(makeFlightPage({ position: '개발자' }))).toThrow(ReaderFailure);
   });
 });

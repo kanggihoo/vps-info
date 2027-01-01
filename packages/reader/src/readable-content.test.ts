@@ -40,3 +40,22 @@ it('Claude 변경 로그 상세 페이지에서는 이전 업데이트 목록을
   expect(view.title).toBe('샘플 변경');
   expect(view.markdown).toBe('이 글의 실제 본문입니다.');
 });
+
+it('사람인 공고 상세 페이지에서는 view-detail iframe 주소를 요청해 본문을 뽑는다', async () => {
+  const saraminUrl = 'https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55978838#seq=0';
+  const requested: string[] = [];
+  const view = await readOriginal(saraminUrl, async (targetUrl) => {
+    requested.push(targetUrl);
+    return {
+      finalUrl: targetUrl,
+      status: 200,
+      contentType: 'text/html',
+      html: '<html><head><title>채용공고 상세</title></head><body><article><h2>주요업무</h2><p>백엔드 API 개발</p><h2>우대사항</h2><p>LLM API 활용 경험</p></article></body></html>',
+    };
+  });
+
+  expect(requested).toEqual(['https://www.saramin.co.kr/zf_user/jobs/relay/view-detail?rec_idx=55978838&rec_seq=0']);
+  expect(view.title).toBe('채용공고 상세');
+  expect(view.markdown).toContain('백엔드 API 개발');
+  expect(view.markdown).toContain('LLM API 활용 경험');
+});

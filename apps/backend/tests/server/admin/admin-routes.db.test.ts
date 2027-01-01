@@ -148,7 +148,7 @@ it('본문 미리 수집만 바꾸면 목록 수집 일정과 실행 중인 스�
   }
 });
 
-it.each(['wanted-backend', 'openrouter-models', 'jumpit-backend', 'saramin-backend', 'dacon-competitions'])(
+it.each(['wanted-backend', 'openrouter-models', 'dacon-competitions'])(
   '%s는 본문 미리 수집을 지원하지 않는다', async (id) => {
     await database.insert(feed).values({ id, intervalMinutes: 60 }).onConflictDoNothing();
     const response = await patch(id, { prefetchContent: true });
@@ -178,8 +178,11 @@ it('관리 개요는 Feed별 본문 설정과 차단·복구 확인·실패 누�
   expect(byId.get('claude-dev-blog')).toMatchObject({ prefetchContent: true, prefetchContentSupported: true });
   expect(byId.get('claude-articles')).toMatchObject({ prefetchContent: true, prefetchContentSupported: true });
   expect(byId.get('producthunt-weekly')).toMatchObject({ prefetchContent: false, prefetchContentSupported: true });
-  for (const id of ['wanted-backend', 'openrouter-models', 'saramin-backend', 'jumpit-backend', 'dacon-competitions']) {
+  for (const id of ['wanted-backend', 'openrouter-models', 'dacon-competitions']) {
     expect(byId.get(id)).toMatchObject({ prefetchContent: false, prefetchContentSupported: false });
+  }
+  for (const id of ['jumpit-backend', 'saramin-backend']) {
+    expect(byId.get(id)).toMatchObject({ prefetchContent: false, prefetchContentSupported: true });
   }
   expect(overview.contentDomainCircuits.map(({ domain }) => domain).sort()).toEqual(['blocked.org', 'check.org', 'slow.org']);
   expect(overview.contentDomainCircuits).toContainEqual({ domain: 'blocked.org', state: 'open', consecutiveFailures: 3,

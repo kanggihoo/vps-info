@@ -38,7 +38,7 @@ describe('getFeedPresentation showTags', () => {
 
 describe('getFeedPresentation readerAvailable', () => {
   it('제품·대시보드·지원 화면으로 가는 Feed는 읽기 버튼을 비활성으로 둔다', () => {
-    for (const feedId of ['openrouter-models', 'jumpit-backend', 'saramin-backend', 'dacon-competitions']) {
+    for (const feedId of ['openrouter-models', 'dacon-competitions']) {
       expect(getFeedPresentation(feedId).readerAvailable).toBe(false);
     }
   });
@@ -52,6 +52,8 @@ describe('getFeedPresentation readerAvailable', () => {
     expect(getFeedPresentation('trendshift-weekly', { id: 'trendshift' }).readerAvailable).toBe(true);
     expect(getFeedPresentation('producthunt').readerAvailable).toBe(true);
     expect(getFeedPresentation('wanted-backend', { id: 'wanted' }).readerAvailable).toBe(true);
+    expect(getFeedPresentation('jumpit-backend').readerAvailable).toBe(true);
+    expect(getFeedPresentation('saramin-backend').readerAvailable).toBe(true);
     expect(getFeedPresentation('linkareer-backend').readerAvailable).toBe(true);
     expect(getFeedPresentation('linkareer-contests').readerAvailable).toBe(true);
   });});

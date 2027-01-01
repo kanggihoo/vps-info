@@ -56,7 +56,7 @@ it('잘못된 Entry, Feed, URL과 차단 페이지를 거절한다', async () =>
     { siteName: 42 }]) {
     expect((await submit(patch)).statusCode).toBe(400);
   }
-  for (const patch of [{ entryId: 9 }, { feedId: 'wanted-backend' }, { feedId: 'hn-best' }, { url: 'https://example.org/' }]) {
+  for (const patch of [{ entryId: 9 }, { feedId: 'openrouter-models' }, { feedId: 'hn-best' }, { url: 'https://example.org/' }]) {
     expect((await submit(patch)).statusCode).toBe(409);
   }
 });
@@ -114,5 +114,8 @@ it('기간 제한 없이 현재 미수집 글만 최신순으로 조회하고 �
   expect((await server.inject(url + '&afterId=3')).json()).toMatchObject({ entries: [{ id: 1 }], nextAfterId: null });
   expect((await server.inject(url + '&afterId=9007199254740992')).statusCode).toBe(400);
   expect((await server.inject('/api/entries?contentStatus=other')).statusCode).toBe(400);
-  expect((await server.inject('/api/entries?contentStatus=missing&feedId=wanted-backend')).statusCode).toBe(400);
+  expect((await server.inject('/api/entries?contentStatus=missing&feedId=openrouter-models')).statusCode).toBe(400);
+  for (const jobFeed of ['wanted-backend', 'jumpit-backend', 'saramin-backend']) {
+    expect((await server.inject(`/api/entries?contentStatus=missing&feedId=${jobFeed}`)).statusCode).toBe(200);
+  }
 });

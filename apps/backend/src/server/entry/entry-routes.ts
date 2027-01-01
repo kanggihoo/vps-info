@@ -4,7 +4,7 @@
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { BookmarkedEntryView, EntryRangePage, FeedTitledEntryView, ReaderView, TranslationView } from '@trendboda/api-types';
-import { feedDefinitions, supportsContentPrefetch } from '../../feed-definitions.ts';
+import { feedDefinitions, supportsLocalContentSync } from '../../feed-definitions.ts';
 import { sendApiError, sendEntryNotFound } from '../error-reply.ts';
 import type { TextTranslator } from './deepl-translator.ts';
 import {
@@ -26,7 +26,6 @@ import {
 } from './entry-queries.ts';
 import { type EntryRangeQuery, parseEntryRangeQuery, parsePublishedQuery } from './entry-range-query.ts';
 import type { OriginalPageFetcher } from '@trendboda/reader/original-page';
-import { isWantedJobUrl } from '@trendboda/reader/wanted-job-page';
 import { fetchBytesWithTrace } from '../../shared/original-fetch.ts';
 import { readOriginal } from '@trendboda/reader/readable-content';
 
@@ -52,15 +51,15 @@ function replyByUpdatedCount(reply: FastifyReply, updatedCount: number) {
   return updatedCount === 0 ? sendEntryNotFound(reply) : reply.code(204).send();
 }
 
-/** 새로고침 요청이 아니고 원티드 공고도 아니며 준비된 저장본이 있으면 외부 요청 없이 저장본으로 응답한다(ADR-0023). */
+/** 새로고침 요청이 아니고 준비된 저장본이 있으면 외부 요청 없이 저장본으로 응답한다(ADR-0023). */
 function canServeStoredReader(source: ReaderSource, refresh: string | undefined): source is ReaderSource & { markdown: string } {
-  return refresh !== '1' && !isWantedJobUrl(source.url) && source.status === 'ready' && source.markdown !== null;
+  return refresh !== '1' && source.status === 'ready' && source.markdown !== null;
 }
 
 /** Entry 관련 라우트를 등록한다(`/api` prefix). */
 export async function registerEntryRoutes(server: FastifyInstance, options: EntryRouteOptions): Promise<void> {
   const listEntriesByRange = options.listEntriesByRange ?? queryEntriesByRange;
-  const supported = feedDefinitions.filter(supportsContentPrefetch).map((item) => item.id);
+  const supported = feedDefinitions.filter(supportsLocalContentSync).map((item) => item.id);
   const declaredFeedIds = feedDefinitions.map((definition) => definition.id);
   const entryIdSchema = { schema: { params: entryIdParamsSchema } };
 

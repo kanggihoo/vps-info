@@ -58,8 +58,8 @@ const PRESENTATION_RULES: Record<string, PresentationRule> = {
   // 원티드는 서버가 공고 데이터를 직접 읽어 주므로 읽기를 쓸 수 있다(ADR-0013).
   wanted: { cardKind: 'job' },
   // 점핏·사람인은 원문이 지원 화면이 붙은 SPA·이미지 공고라 본문을 추출해도 쓸모가 없다.
-  'jumpit-backend': { cardKind: 'job', readerUnavailable: true },
-  'saramin-backend': { cardKind: 'job', readerUnavailable: true },
+  'jumpit-backend': { cardKind: 'job' },
+  'saramin-backend': { cardKind: 'job' },
   // 링커리어는 서버가 그린 상세 HTML에 본문이 있어 추출이 된다(2026-11-20 확인). 그래서 읽기를 쓸 수 있다.
   'linkareer-backend': { cardKind: 'job' },
   // 공모전도 주최·마감·분야 태그가 채용 공고와 같은 자리에 들어간다.

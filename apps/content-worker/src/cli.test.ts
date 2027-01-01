@@ -34,9 +34,13 @@ afterEach(() => { rmSync(directory, { recursive: true, force: true }); });
 it('잘못된 요청을 네트워크 접근 전에 거절하고 Feed 지원 범위와 옵션을 알려준다', async () => {
   expect((await run([], env)).output).toContain('--all');
   expect((await run(['feeds', 'list'], env)).output).toContain(feedId);
-  expect((await run(['feeds', 'list', '--json'], env)).output).not.toContain('wanted-backend');
+  const localFeeds = (await run(['feeds', 'list', '--json'], env)).output;
+  for (const jobFeed of ['wanted-backend', 'jumpit-backend', 'saramin-backend', 'linkareer-backend']) {
+    expect(localFeeds).toContain(jobFeed);
+  }
+  expect(localFeeds).not.toContain('openrouter-models');
   const request = vi.fn();
-  for (const args of ['content status --feed wanted-backend', 'content backfill --all', 'content backfill --feed geeknews',
+  for (const args of ['content status --feed openrouter-models', 'content backfill --all', 'content backfill --feed geeknews',
     'content backfill --feed geeknews --limit -1', 'content backfill --feed geeknews --limit 0', 'content status --apply',
     'content status --from bad', 'content status --from 2026-02-01 --to 2026-01-01', 'content backfill --feed geeknews --all --limit 3']) {
     await expect(run(args.split(' '), env, request)).rejects.toThrow();
