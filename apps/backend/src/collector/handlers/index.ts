@@ -14,6 +14,7 @@ import { hackernewsHandler } from './hackernews-handler.ts';
 import { hellogithubHandler } from './hellogithub-handler.ts';
 import { higgsfieldBlogsHandler } from './higgsfield-blogs-handler.ts';
 import { huggingfacePapersHandler } from './huggingface-papers-handler.ts';
+import { jobkoreaHandler } from './jobkorea-handler.ts';
 import { jumpitHandler } from './jumpit-handler.ts';
 import { linkareerContestHandler } from './linkareer-contest-handler.ts';
 import { linkareerHandler } from './linkareer-handler.ts';
@@ -41,6 +42,7 @@ export const handlers = {
   'claude-changelog': claudeChangelogHandler,
   'higgsfield-blogs': higgsfieldBlogsHandler,
   wanted: wantedHandler,
+  jobkorea: jobkoreaHandler,
   jumpit: jumpitHandler,
   saramin: saraminHandler,
   linkareer: linkareerHandler,

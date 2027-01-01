@@ -274,6 +274,12 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - 주기: 12시간. 공고는 천천히 올라오고 Handler가 매번 열린 공고 전체(직무군당 1~2페이지)를 받아서, 주기를 늘려도 놓치는 공고가 없다. 이전에 6시간으로 들어간 Feed는 마이그레이션 `0006`이 바꾼다.
 - 참고: 공식 API가 아니어서 응답이 바뀌면 깨질 수 있다. 첫 수집에서는 직무군별로 수십~170건이 한꺼번에 들어온다.
 
+**잡코리아 신입 · AI·개발·데이터** (`jobkorea-dev`)
+- 출처: [jobkorea.co.kr](https://www.jobkorea.co.kr/Search/)
+- 가져오기: 검색 결과 `/Search/?careerType=1&tabType=recruit&Ord=RegDtDesc&duty=...&Page_No=1` HTML의 Next.js App Router `__next_f` payload JSON에서 공고 목록을 파싱한다.
+- 직무 필터: `AI·개발·데이터` (`10031`) 하위 26개 중 17개 포함(제외: `1000240` 게임개발자, `1000241` 하드웨어개발자, `1000243` 블록체인개발자, `1000246` IT컨설팅, `1000417` AI/ML연구원, `1000419` 데이터라벨러, `1000420` 프롬프트엔지니어, `1000421` AI보안전문가, `1000422` MLOps엔지니어). 전체 코드 번호는 `jobkorea-handler.ts` 주석에 정리했다.
+- 새 Entry: 새 공고. `2070-01-01` 마감 표기는 상시 채용(`alwaysOpen`)으로 바꾼다. 상세 본문은 텍스트 HTML형·외부 사이트 연결형·이미지 전용형(추후 OCR 연동 대상)으로 나뉜다.
+
 **점핏 백엔드 신입** (`jumpit-backend`)
 - 출처: [jumpit.saramin.co.kr](https://jumpit.saramin.co.kr)
 - 가져오기: `https://jumpit-api.saramin.co.kr/api/positions`에 `jobCategory=1`(서버/백엔드), `career=0`(신입), 최신 등록순, 첫 페이지.
