@@ -421,6 +421,7 @@ export const feedDefinitions: FeedDefinition[] = [
   { id: 'vercel-blog', title: 'Vercel 블로그', handler: 'rss', params: { url: 'https://vercel.com/atom', urlPrefix: 'https://vercel.com/blog/' }, intervalMinutes: 720, publishedSince: '2026-11-01' },
   { id: 'stripe-blog', title: 'Stripe 블로그', handler: 'rss', params: { url: 'https://stripe.com/blog/feed.rss' }, intervalMinutes: 720, publishedSince: '2026-11-01' },
   ...makeWantedFeedDefinitions(),
+  { id: 'jobkorea-dev', title: '잡코리아 신입 · AI·개발·데이터', handler: 'jobkorea', params: {}, intervalMinutes: 360 },
   { id: 'jumpit-backend', title: '점핏 백엔드 신입', handler: 'jumpit', params: {}, intervalMinutes: 360 },
   { id: 'saramin-backend', title: '사람인 백엔드 신입', handler: 'saramin', params: {}, intervalMinutes: 360 },
   { id: 'linkareer-backend', title: '링커리어 백엔드 신입', handler: 'linkareer', params: {}, intervalMinutes: 360 },

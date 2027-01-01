@@ -8,7 +8,7 @@ const files: Record<string, string> = {
   openai: 'openai.svg', hf: 'huggingface.svg', hellogithub: 'hellogithub.svg',
   openrouter: 'openrouter.png', higgsfield: 'higgsfield.png', hn: 'hacker-news.svg',
   trendshift: 'trendshift.png', producthunt: 'producthunt.ico', devto: 'devto.webp',
-  starhistory: 'star-history.png', wanted: 'wanted.png', jumpit: 'jumpit.ico',
+  starhistory: 'star-history.png', wanted: 'wanted.png', jobkorea: 'jobkorea.ico', jumpit: 'jumpit.ico',
   saramin: 'saramin.ico', wevity: 'wevity.ico', linkareer: 'linkareer.png',
   dacon: 'dacon.png', indiehackers: 'indie-hackers.png',
   devevent: 'devevent.ico', aifactory: 'aifactory.ico', allforyoung: 'allforyoung.png',

@@ -57,7 +57,8 @@ const PRESENTATION_RULES: Record<string, PresentationRule> = {
   'hf-papers-weekly': { cardKind: 'paper' },
   // 원티드는 서버가 공고 데이터를 직접 읽어 주므로 읽기를 쓸 수 있다(ADR-0013).
   wanted: { cardKind: 'job' },
-  // 점핏·사람인은 원문이 지원 화면이 붙은 SPA·이미지 공고라 본문을 추출해도 쓸모가 없다.
+  // 점핏·사람인·잡코리아는 원문 읽기 버튼을 제공한다(잡코리아 이미지 전용 공고는 추후 OCR 확장 대상).
+  'jobkorea-dev': { cardKind: 'job' },
   'jumpit-backend': { cardKind: 'job' },
   'saramin-backend': { cardKind: 'job' },
   // 링커리어는 서버가 그린 상세 HTML에 본문이 있어 추출이 된다(2026-11-20 확인). 그래서 읽기를 쓸 수 있다.
