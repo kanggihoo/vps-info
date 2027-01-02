@@ -16,6 +16,7 @@ import { fetchOpenaiBlogMarkdown, openaiBlogSlug, parseOpenaiBlogMarkdown } from
 import { fetchOriginalBytes, type OriginalBytesFetcher, type OriginalPage, type OriginalPageFetcher, ReaderFailure } from './original-page.ts';
 import { saraminDetailUrl } from './saramin-job-page.ts';
 import { isWantedJobUrl, readWantedJob } from './wanted-job-page.ts';
+import { isYcCompanyUrl, readYcCompany } from './yc-company-page.ts';
 
 /** defuddle이 빈 값을 `""`로 주므로 `null`로 바꾼다. */
 const emptyToNull = (value: string | undefined) => (value?.trim() ? value.trim() : null);
@@ -50,6 +51,8 @@ async function extractContent(page: OriginalPage, fetchBytes: OriginalBytesFetch
   if (isWantedJobUrl(page.finalUrl)) return readWantedJob(page.html);
   // 잡코리아 공고는 `__next_f` 안의 HTML(또는 이미지 링크)과 ld+json을 읽는다.
   if (isJobKoreaJobUrl(page.finalUrl)) return readJobKoreaJob(page.html, page.finalUrl);
+  // Y Combinator 스타트업 상세는 `data-page` JSON에서 회사 정보와 Launch YC 본문을 읽는다.
+  if (isYcCompanyUrl(page.finalUrl)) return readYcCompany(page.html);
   // Higgsfield 블로그는 본문이 별도 `.bin`(Lexical-Yjs)에 들어 있어 직접 복원한다.
   if (isHiggsfieldBlogUrl(page.finalUrl)) return readHiggsfieldBlog(page.html, fetchBytes);
   // Claude 변경 로그는 본문 아래에 "이전 업데이트" 목록이 붙어 있어 해당 글의 본문만 뽑는다.

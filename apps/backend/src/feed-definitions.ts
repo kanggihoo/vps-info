@@ -434,6 +434,7 @@ export const feedDefinitions: FeedDefinition[] = [
   { id: 'devevent-contests', title: 'Dev Event 해커톤·공모전', handler: 'devevent', params: {}, intervalMinutes: 1440, contestSince: '2026-12-01' },
   { id: 'aifactory-contests', title: 'AI Factory 경진대회', handler: 'aifactory', params: {}, intervalMinutes: 1440, contestSince: '2026-12-01' },
   { id: 'allforyoung-contests', title: '요즘것들 IT/AI/데이터 공모전', handler: 'allforyoung', params: {}, intervalMinutes: 1440, contestSince: '2026-12-01', allowEmpty: true },
+  { id: 'yc-companies', title: 'Y Combinator 스타트업', handler: 'yc-companies', params: { minYear: 2026 }, intervalMinutes: 1440 },
 ];
 
 const feedDefinitionsById = new Map(feedDefinitions.map((definition) => [definition.id, definition]));
@@ -460,6 +461,7 @@ export const initialContentPrefetchFeeds: ReadonlySet<string> = new Set([
   'geeknews', 'openai-news', 'openai-developer-blog', 'claude-changelog', 'claude-dev-blog', 'claude-articles', 'higgsfield-blogs',
   'toss-tech', 'line-engineering', 'kakaopay-tech', 'aws-korea-tech',
   'cloudflare-blog', 'meta-engineering', 'vercel-blog', 'stripe-blog',
+  'yc-companies',
 ]);
 
 /** 로컬 CLI(`vps-info`)에서 원문 본문을 추출·업로드할 수 있는 Feed. 원티드(한국 IP 필요)·점핏·사람인을 포함한다. */

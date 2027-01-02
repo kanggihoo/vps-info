@@ -300,6 +300,14 @@ Feed를 추가하거나 빼거나 파라미터를 바꾸면 이 문서도 같이
 - 로켓펀치: Cloudflare가 Node의 요청을 막는다(403). 같은 주소가 curl에서는 열려서 헤더 문제가 아니라 클라이언트 식별로 막는 것이다. 우회하지 않는다.
 - 캐치·자소설닷컴: 캐치는 봇 확인 화면이 뜨고, 자소설닷컴은 목록을 브라우저가 나중에 채워서 HTML만으로는 공고가 없다.
 
+### Y Combinator 스타트업
+
+**Y Combinator 스타트업** (`yc-companies`)
+- 출처: [ycombinator.com/companies](https://www.ycombinator.com/companies)
+- 가져오기: 매일 갱신되는 공개 JSON API(`https://yc-oss.github.io/api/meta.json`)에서 `minYear: 2026` 이상 배치를 동적으로 선택해 배치 JSON을 읽는다. 이후 새 배치가 열려도 자동 포함된다.
+- 상세: `https://www.ycombinator.com/companies/<slug>`의 `data-page` JSON에서 `one_liner`, `long_description`, 창업자, 외부 링크, 그리고 `launches[].body`(Launch YC 발표문 전문)를 Markdown으로 추출한다(`jobPostings` 제외).
+- 주기: 하루 1회(`intervalMinutes: 1440`), 본문 자동 수집 기본 켜짐(`initialContentPrefetchFeeds`). `yc-oss/api`는 하루 1회 갱신되고 신규 배치 기업은 천천히 추가되므로, 기존 기업 변동은 거의 없다.
+
 ### 공모전
 
 공모전 목록을 시간순으로 읽는 Standard Feed 6개다. 화면에서는 채용 공고와 같은 `job` 카드로 주최, 마감(`~12/18`, 지나면 `마감`), 분야 태그를 보여 준다.
