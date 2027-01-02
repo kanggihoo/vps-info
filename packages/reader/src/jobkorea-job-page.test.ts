@@ -39,6 +39,17 @@ describe('readJobKoreaJob', () => {
     expect(view.markdown).toContain('https://file1.jobkorea.co.kr/Mng/2026/12/sample.png');
   });
 
+  it('htmlContent RSC T 레코드 뒤에 줄바꿈 없이 다음 레코드가 이어져도 본문만 바이트 길이로 추출한다', async () => {
+    const detailHtml = '<div id="wrap"><h2>모집 부문</h2><p>백엔드 개발자</p></div>';
+    const byteLen = Buffer.byteLength(detailHtml, 'utf8').toString(16);
+    const payload = `5b:T${byteLen},${detailHtml}4e:[false,["$","div",null,{"htmlContent":"$5b"}]]\n`;
+    const html = `<html><head><script type="application/ld+json">${JSON.stringify({ '@type': 'JobPosting', title: '백엔드', validThrough: '2027-01-04T23:59' })}</script></head><body><script>self.__next_f.push([1,${JSON.stringify(payload)}])</script></body></html>`;
+    const view = await readJobKoreaJob(html, 'https://www.jobkorea.co.kr/Recruit/GI_Read/50620320');
+    expect(view.markdown).toContain('백엔드 개발자');
+    expect(view.markdown).not.toContain('4e:');
+    expect(view.markdown).not.toContain('htmlContent');
+  });
+
   it('본문과 메타데이터가 모두 없으면 empty 실패를 던진다', async () => {
     await expect(readJobKoreaJob('<html></html>', 'https://www.jobkorea.co.kr/Recruit/GI_Read/1')).rejects.toThrow(ReaderFailure);
   });
