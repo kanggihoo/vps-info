@@ -52,10 +52,13 @@ export function localReader(fetchPage: OriginalPageFetcher = fetchOriginalPage, 
 }
 
 /** Markdown은 공통 Reader가 한 번 정리한다. 전송 전에는 내용과 직렬화한 크기만 검사한다. */
-export function buildUpload(entry: MissingEntry, view: ReaderView) {
+export function buildUpload(entry: MissingEntry, view: ReaderView, options?: { overwrite?: boolean }) {
   const { id: entryId, feedId, url } = entry;
   const { title, siteName, byline, markdown } = view;
-  const payload: EntryContentPayload = { entryId, feedId, url, title, siteName, byline, markdown };
+  const payload: EntryContentPayload = {
+    entryId, feedId, url, title, siteName, byline, markdown,
+    ...(options?.overwrite ? { overwrite: true } : {}),
+  };
   if (contentError(payload) || (feedId === 'geeknews' && !matchesExcerpt(entry.summary, markdown))) {
     throw new Error('unverified-content');
   }
