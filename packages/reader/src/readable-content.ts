@@ -49,8 +49,8 @@ async function extractContent(page: OriginalPage, fetchBytes: OriginalBytesFetch
   if (page.contentType && !/html/i.test(page.contentType)) throw new ReaderFailure('not-html', `HTML이 아닙니다: ${page.contentType}`);
   // 원티드 공고는 화면을 긁지 않고 페이지에 실린 공고 데이터를 읽는다(ADR-0013).
   if (isWantedJobUrl(page.finalUrl)) return readWantedJob(page.html);
-  // 잡코리아 공고는 `__next_f` 안의 HTML(또는 이미지 링크)과 ld+json을 읽는다.
-  if (isJobKoreaJobUrl(page.finalUrl)) return readJobKoreaJob(page.html, page.finalUrl);
+  // 잡코리아 공고는 신규 구조화 S3 HTML 또는 `__next_f` 안의 HTML(또는 이미지 링크)과 ld+json을 읽는다.
+  if (isJobKoreaJobUrl(page.finalUrl)) return readJobKoreaJob(page.html, page.finalUrl, fetchBytes);
   // Y Combinator 스타트업 상세는 `data-page` JSON에서 회사 정보와 Launch YC 본문을 읽는다.
   if (isYcCompanyUrl(page.finalUrl)) return readYcCompany(page.html);
   // Higgsfield 블로그는 본문이 별도 `.bin`(Lexical-Yjs)에 들어 있어 직접 복원한다.
