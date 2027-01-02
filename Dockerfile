@@ -69,12 +69,17 @@ CMD ["npm", "test"]
 # verify만 매번 실행하고 이 단계의 결과는 레지스트리에 내보내지 않는다.
 FROM test-deps AS verify
 ARG CHECK_BASE
+ARG CHECK_GROUP=all
 RUN --mount=type=bind,target=/checkout \
     cp -a /checkout/. /app/ && \
     git config --global --add safe.directory /app && \
     git rev-parse --verify "$CHECK_BASE" && \
     git diff --exit-code --stat HEAD -- && \
-    npm run check:task
+    ./scripts/ci-verify.sh "$CHECK_GROUP" /reports
+
+# Coverage runner는 lcov만 내보낸다. checkout과 node_modules는 verify에 남긴다.
+FROM scratch AS coverage-reports
+COPY --from=verify /reports/ /
 
 # 수집기 이미지에는 화면 빌드 결과를 넣지 않는다. 화면만 바뀐 배포에서 수집기가 재시작되지 않게 하기 위해서다.
 FROM backend-deps AS collector

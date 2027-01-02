@@ -27,8 +27,9 @@
     "test:coverage": "npm run test:coverage --workspaces --if-present && node scripts/merge-coverage.mjs",
     "check:coverage": "node scripts/wf-artifacts/diff-coverage.mjs coverage/lcov.info --base \"${CHECK_BASE:-origin/main}\" --min 80",
     "check:fast": "npm run typecheck && npm run lint",
-    "check:task": "npm run check:fast && npm run check:secrets && npm run check:floor && npm run test:guards && npm run test:coverage && npm run check:coverage",
+    "check:quality": "npm run check:fast && npm run check:secrets && npm run check:floor && npm run test:guards",
+    "check:task": "npm run check:quality && npm run test:coverage && npm run check:coverage",
     "check:full": "npm run check:task && npm run test:db",
-    "test:guards": "node --test scripts/floor-guard.test.mjs"
+    "test:guards": "node --test scripts/floor-guard.test.mjs scripts/merge-coverage.test.mjs"
   }
 }

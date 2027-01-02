@@ -2,7 +2,7 @@
 
 - 상태: 수용
 - 결정일: 2026-11-20
-- 수정일: 2026-12-24 (서비스별 빌드·배포와 알림)
+- 수정일: 2027-01-02 (CI 검사 병렬화와 Coverage 병합)
 - 관련: ADR-0001(결정 3을 대체), vps-infra ADR 0018·0019
 
 ## 배경
@@ -24,7 +24,9 @@ ADR-0001 결정 3("이미지는 그 이미지가 실행될 대상 위에서 빌�
    `command="/home/kkh/app/vps-info/scripts/deploy.sh",restrict`로 묶여 그 스크립트 말고는 실행할 수 없다.
 3. **배포 내용**: `scripts/deploy.sh`가 main 이력만 허용하고 `~/app/vps-info` checkout을 맞춘다. SOPS 복호화 결과에 서비스별 태그를 더한 임시 환경 파일로 대상 서비스만 pull한 뒤 `up -d --no-build --wait`를 실행한다. 성공 후 `.env`를 교체한다. 마이그레이션이 바뀌었거나 `erd`를 받으면 ERD를 만든다.
 4. **직렬화**: `deploy.sh`는 `/tmp/vps-deploy.lock`을 `flock`으로 잡는다. 다른 프로젝트의 배포 스크립트도 같은 lock을 쓴다.
-5. **검사**: `main`에서도 `check:task`가 먼저 돌고, 통과해야 `image`와 `deploy`로 넘어간다. 수동 재배포는 `workflow_dispatch`(main 선택, `erd` 옵션)로 한다.
+5. **검사**: PR과 `main`은 품질 검사와 두 그룹의 Vitest를 별도 runner에서 실행한다. 품질 검사에는 배포 스크립트 테스트, 타입, lint, Gitleaks, Floor와 guard 회귀 검사가 포함된다.
+   backend·reader와 web·content-worker·llm은 workspace별 lcov만 artifact로 전달한다. 필수 check `check:task`는 세 검사 모두 성공해야 보고서를 합치고 변경 Coverage를 판정한다.
+   보고서가 없거나 비어 있으면 실패한다. `main`에서도 이 check를 통과해야 배포 대상을 정하고 `image`와 `deploy`로 넘어간다. 수동 재배포는 `workflow_dispatch`(main 선택, `erd` 옵션)로 한다.
 6. **Jenkins 제거**: `Jenkinsfile`을 삭제한다. Jenkins 전용이던 vitest JUnit 출력 설정도 지운다.
 7. **SSH 연결 재시도**: 각 runner는 `ConnectTimeout=15`, `ConnectionAttempts=1`로 한 번만 연결한다.
    첫 `deploy`에서 OpenSSH가 종료 코드 255와 TCP 연결 시간 초과를 보고하고 연결 성공 기록이 없을 때만
