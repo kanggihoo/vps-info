@@ -65,14 +65,14 @@
 
 - 로컬에서는 Node >=22.18, npm, Git, Gitleaks 8.30.1이 필요하다. macOS에서 scanner가 없으면 `brew install gitleaks`로 설치한다. Docker test 이미지에는 Git·Gitleaks를 포함한다.
 - `npm run check:fast`: 타입·lint. 매 글자 수정마다 돌리지 않고 관련 변경을 묶어 실행한다.
-- `npm run test:guards`: floor guard의 임시 Git 저장소 기반 회귀 검사.
+- `npm run test:guards`: floor guard의 임시 Git 저장소 기반 회귀 검사와 Coverage 병합 검사.
 - `npm run check:task`: fast → secret → floor → guard 회귀 검사 → 테스트+Coverage → 변경 Coverage.
 - `npm run check:full`: task 검사 후 DB 통합 테스트. Docker가 실행 중이어야 한다.
 - Git hook: `npm install`의 `prepare`가 `git config core.hooksPath .husky`를 설정해 `.husky/`의 hook을 켠다. husky 패키지는 쓰지 않는다. `commit-msg`는 Floor guard(약 1초)를 작성 중인 commit 메시지 파일과 함께 돌린다. `pre-commit`이 아니라 `commit-msg`인 이유는 `Floor-Reviewed` trailer가 있는 메시지를 guard가 읽어야 하기 때문이다. `pre-push`는 Floor guard(이때는 commit 메시지의 trailer를 읽는다), `check:fast`, `npm test`(합쳐서 약 25초)를 돌리고 `apps/backend`가 바뀐 push에서는 `test:db`도 돌린다. Docker가 꺼져 있으면 그 push는 실패한다.
   hook은 로컬 피드백이다. `--no-verify`로 건너뛸 수 있으므로 강제는 GitHub Actions의 `check:task` check와 `main` branch protection이 맡는다. Coverage와 Gitleaks는 시간과 환경 의존 때문에 hook에 넣지 않는다. hook은 Windows의 `cmd.exe`에서 `${CHECK_BASE:-origin/main}`이 확장되지 않는 문제를 피하려고 `check:floor` 대신 `node scripts/floor-guard.mjs`를 직접 호출한다.
   정당한 변경이 `Floor-Reviewed` trailer 없이 막히면 `--no-verify` 대신 trailer를 쓴다. 우회가 습관이 되면 진짜 약화도 같은 경로로 지나간다.
 - 로컬 작업 종료 검사 예산은 90초를 목표로 한다. Docker 최초 pull·build와 CI는 이 예산에서 제외한다. 시간 초과를 검사 생략·성공으로 바꾸지 않는다.
-- CI 실행: PR과 main 모두 GitHub Actions(`.github/workflows/ci.yml`)가 `check:task`를 실행한다. checkout은 `fetch-depth: 0`이고 `.git`을 검사 컨테이너에 복사하므로, PR merge commit 기준 `git log`로 PR commit의 `Floor-Reviewed` trailer를 읽는다. PR에서는 `main` 병합의 필수 check이고, main에서는 통과해야 이미지 빌드와 배포로 넘어간다. 현재 CI에는 DB 서비스가 없으므로 DB 통합 테스트는 별도로 실행한다.
+- CI 실행: PR과 main 모두 GitHub Actions(`.github/workflows/ci.yml`)에서 `check:task`의 전체 검사를 병렬로 실행한다. `quality`는 배포 스크립트 테스트와 `npm run check:quality`를 실행한다. 두 Coverage job은 backend·reader와 web·content-worker·llm을 나눠 실행한다. 필수 check `check:task`는 모든 job의 성공을 확인하고 각 workspace의 lcov를 합쳐 변경 Coverage를 판정한다. checkout은 `fetch-depth: 0`이고 `.git`을 검사 컨테이너에 복사하므로, PR merge commit 기준 `git log`로 PR commit의 `Floor-Reviewed` trailer를 읽는다. PR에서는 `main` 병합의 필수 check이고, main에서는 통과해야 이미지 빌드와 배포로 넘어간다. 현재 CI에는 DB 서비스가 없으므로 DB 통합 테스트는 별도로 실행한다.
 
 ## Measured, not yet enforced
 
