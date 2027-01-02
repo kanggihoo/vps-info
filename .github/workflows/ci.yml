@@ -49,10 +49,11 @@ jobs:
       # PR 이벤트의 기본 checkout은 대상 브랜치와 병합한 커밋이다.
       # floor와 변경 Coverage가 origin/<대상 브랜치>와 diff를 뜨므로 전체 이력이 필요하다.
       # floor는 같은 이력의 `git log <merge base>..HEAD`에서 `Floor-Reviewed:` trailer도 읽는다. PR의 commit은
-      # merge commit의 두 번째 부모로 이 범위에 들어온다. 아래에서 .git을 검사 컨테이너로 복사하므로 컨테이너에서도 읽힌다.
+      # merge commit의 두 번째 부모로 이 범위에 들어온다. verify 단계에서도 이 이력을 유지한다.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Test ntfy notifications
         run: ./scripts/test-notify-ntfy.sh
@@ -66,22 +67,17 @@ jobs:
       - name: Test service tags, partial rollout and rollback
         run: ./scripts/test-deploy.sh
 
-      - name: Build test image
-        run: docker build --target test -t vps-info-test .
-
-      # .dockerignore로 뺀 tracked 파일(docs 등)과 .git은 이미지에 넣지 않고 검사 컨테이너에만 복사한다.
-      # bind mount를 쓰지 않는 이유: 이미지의 /app/node_modules를 가리게 된다.
-      # DB 통합 테스트는 DB 서비스가 없어 여기서 돌리지 않는다(로컬 check:full, pre-push).
-      # main에서는 base_ref가 비어 origin/main(자기 자신)과 비교하므로 floor·변경 Coverage 대상이 없다.
+      # CI에서만 .git과 docs를 포함한다. 운영 이미지와 로컬 test는 기존 .dockerignore를 사용한다.
+      # DB 통합 테스트는 로컬 check:full과 pre-push에서 실행한다.
       - name: npm run check:task
         env:
           CHECK_BASE: origin/${{ github.base_ref || 'main' }}
         run: |
-          set -eu
-          docker create --name check -e CHECK_BASE vps-info-test npm run check:task >/dev/null
-          git archive --format=tar HEAD | docker cp - check:/app
-          docker cp .git check:/app/.git
-          docker start -a check
+          file="$RUNNER_TEMP/verify.Dockerfile"
+          cp Dockerfile "$file"
+          printf '.env\n**/node_modules\n' > "$file.dockerignore"
+          docker build --progress=plain --file "$file" --target verify \
+            --build-arg CHECK_BASE="$CHECK_BASE" --no-cache-filter verify --output type=cacheonly .
 
       - name: Plan deployment
         id: plan
