@@ -78,6 +78,9 @@ const SEARCH_QUERY = {
 };
 
 const DEFAULT_MAX_PAGES = 3;
+// 학원·교육원의 국비지원 홍보 글이 개발 직무 태그를 끼워 넣어 섞여 오는 것을 제목 기준으로 제외한다.
+// 업종(`학원·어학원·교육원`)으로 자르면 에듀테크 기업의 실제 개발자 공고까지 빠지므로 제목만 본다.
+const EXCLUDED_TITLE_PATTERN = /국비지원|국비교육|국비무료|훈련생\s*모집/;
 
 export type JobKoreaParams = {
   /** 최대 조회 페이지 수 (페이지당 20건, 평상시 기본 3페이지). */
@@ -184,7 +187,8 @@ export function parseJobKoreaSearchPage(html: string) {
     if (!candidate || typeof candidate !== 'object') continue;
     const item = candidate as JobKoreaSearchItem;
     const id = item.id !== undefined ? String(item.id) : '';
-    if (!/^\d+$/.test(id) || seen.has(id) || !item.title?.trim()) continue;
+    const title = item.title?.trim() ?? '';
+    if (!/^\d+$/.test(id) || seen.has(id) || !title || EXCLUDED_TITLE_PATTERN.test(title)) continue;
     seen.add(id);
     items.push(item);
   }

@@ -54,6 +54,17 @@ it('__next_f payload의 공고 JSON을 EntryDraft로 변환하고 2070년 마감
   expect(drafts[1]?.extra).toMatchObject({ career: '신입', alwaysOpen: true });
 });
 
+it('국비지원·훈련생 모집 홍보 제목은 제외하고 에듀테크 실제 개발자 공고는 유지한다', () => {
+  const html = makeSearchHtml([
+    { id: '1', legacyJobNo: '1', title: '[국비지원]취업유망(무역/물류/ERP/AI)', companyName: '양정인력개발센터' },
+    { id: '2', legacyJobNo: '2', title: '[국비교육] Python 백엔드 과정', companyName: '한국ICT인재개발원' },
+    { id: '3', legacyJobNo: '3', title: 'AI 팀 국비무료 부트캠프 훈련생 모집', companyName: '예시학원' },
+    { id: '4', legacyJobNo: '4', title: '[아라온스쿨] AI 팀 2명 모집 (AI 개발자 1명)', companyName: '㈜인투에듀', jobClassificationOrIndustry: '학원·어학원·교육원,AI서비스개발자' },
+  ]);
+  const drafts = parseJobKoreaSearchPage(html);
+  expect(drafts.map((item) => item.externalId)).toEqual(['4']);
+});
+
 it('fetchEntries는 AI·개발·데이터 직무 코드와 신입 최신순으로 검색 페이지를 요청하고 publishedSince 이전에서 멈춘다', async () => {
   const calls: Array<{ url: string; options: unknown }> = [];
   const pages = [
