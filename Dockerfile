@@ -15,13 +15,20 @@ COPY apps/llm/package.json apps/llm/
 COPY packages/api-types/package.json packages/api-types/
 
 # 서버·수집기 실행 이미지의 바탕. 백엔드의 운영 의존성만 설치한다.
-FROM workspace-manifests AS base
+FROM workspace-manifests AS backend-deps
 ENV NODE_ENV=production
 RUN npm ci --omit=dev -w @trendboda/backend
+
+# app·migrate와 collector가 같은 소스를 받되 인증서 설치는 소스 변경과 분리한다.
+FROM scratch AS backend-source
+WORKDIR /app
 COPY packages/api-types ./packages/api-types
 COPY packages/reader/src ./packages/reader/src
 COPY apps/backend/drizzle ./apps/backend/drizzle
 COPY apps/backend/src ./apps/backend/src
+
+FROM backend-deps AS base
+COPY --from=backend-source /app/ /app/
 WORKDIR /app/apps/backend
 
 # 화면 빌드. 화면 워크스페이스의 의존성만 설치한다.
@@ -48,18 +55,32 @@ CMD ["node", "src/main.ts"]
 # 테스트용. 모든 워크스페이스의 개발 의존성까지 설치한다. compose.local.yml의 test 서비스가 쓴다.
 FROM ghcr.io/gitleaks/gitleaks:v8.30.1 AS secrets-scanner
 
-FROM workspace-manifests AS test
+FROM workspace-manifests AS test-deps
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
 COPY --from=secrets-scanner /usr/bin/gitleaks /usr/local/bin/gitleaks
 RUN npm ci
-# CI(GitHub Actions)가 docker cp로 넣은 .git의 UID가 달라도 이 테스트 경로만 신뢰한다.
-RUN git config --global --add safe.directory /app
+
+# 로컬 DB 통합 테스트는 기존처럼 실행 가능한 test 이미지를 사용한다.
+FROM test-deps AS test
 COPY . .
 CMD ["npm", "test"]
 
+# CI에서는 .git과 docs를 포함한 checkout을 복사해 설치해 둔 node_modules와 함께 검사한다.
+# verify만 매번 실행하고 이 단계의 결과는 레지스트리에 내보내지 않는다.
+FROM test-deps AS verify
+ARG CHECK_BASE
+RUN --mount=type=bind,target=/checkout \
+    cp -a /checkout/. /app/ && \
+    git config --global --add safe.directory /app && \
+    git rev-parse --verify "$CHECK_BASE" && \
+    git diff --exit-code --stat HEAD -- && \
+    npm run check:task
+
 # 수집기 이미지에는 화면 빌드 결과를 넣지 않는다. 화면만 바뀐 배포에서 수집기가 재시작되지 않게 하기 위해서다.
-FROM base AS collector
+FROM backend-deps AS collector
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY --from=backend-source /app/ /app/
+WORKDIR /app/apps/backend
 CMD ["node", "src/collector/main.ts"]
 
 FROM base AS app
