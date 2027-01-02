@@ -61,6 +61,20 @@ it('잘못된 Entry, Feed, URL과 차단 페이지를 거절한다', async () =>
   }
 });
 
+it('overwrite가 true일 때만 이미 ready인 본문을 덮어쓰고 읽음 상태는 보존한다', async () => {
+  await database.update(entry).set({ openedAt: new Date('2026-01-01T00:00:00Z') }).where(eq(entry.id, 1));
+  expect((await submit({ markdown: '새 본문', overwrite: 'yes' })).statusCode).toBe(400);
+  expect((await submit({ markdown: '새 본문', overwrite: false })).json()).toMatchObject({ status: 'duplicate' });
+  expect((await server.inject('/api/entries/1/stored-body')).json()).toMatchObject({ markdown: content.markdown });
+  const updated = await submit({ markdown: '교체된 본문', overwrite: true });
+  expect(updated.statusCode).toBe(201);
+  expect(updated.json()).toMatchObject({ status: 'accepted', kind: 'entry.content' });
+  expect((await server.inject('/api/entries/1/stored-body')).json()).toMatchObject({ markdown: '교체된 본문' });
+  expect(await database.select({ opened: entry.openedAt, read: entry.readerFetchedAt, cursor: feed.readCursorEntryId })
+    .from(entry).innerJoin(feed, eq(feed.id, entry.feedId)).where(eq(entry.id, 1)))
+    .toEqual([{ opened: new Date('2026-01-01T00:00:00Z'), read: null, cursor: null }]);
+});
+
 it('실패하거나 보류된 행을 채우면 재시도 예약과 오류가 지워진다', async () => {
   for (const [entryId, status] of [[2, 'failed'], [3, 'deferred']] as const) {
     await database.insert(entryContent).values({ entryId, status, errorMessage: 'timeout', attemptCount: 1,

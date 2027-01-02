@@ -237,8 +237,14 @@ function parseEntryContent(value: unknown): ValidationResult<EntryContentPayload
     if (!field.ok) return field;
     metadata[key] = field.value;
   }
+  if (value.overwrite !== undefined && typeof value.overwrite !== 'boolean') {
+    return { ok: false, message: 'overwrite는 불리언이어야 합니다.' };
+  }
   const cleaned = stripEmbeddedImages(value.markdown);
-  const payload = { entryId, feedId: feedId.value, url: url.value, markdown: cleaned, ...metadata };
+  const payload: EntryContentPayload = {
+    entryId, feedId: feedId.value, url: url.value, markdown: cleaned, ...metadata,
+    ...(value.overwrite === true ? { overwrite: true } : {}),
+  };
   const message = contentError(payload);
   if (message) return { ok: false, message };
   return { ok: true, value: payload };

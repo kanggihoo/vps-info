@@ -177,3 +177,35 @@ it('다른 도메인을 거치는 리다이렉트에는 고정 대기를 추가�
   await reader('https://example.org');
   expect(wait).toHaveBeenCalledTimes(1);
 });
+
+it('content refresh는 지정한 Entry만 검증·미리보기하고 --apply에서 overwrite: true로 새로 보낸다', async () => {
+  const bad = vi.fn();
+  for (const args of ['content refresh', 'content refresh --entry 0', 'content refresh --entry abc', 'content refresh --entry 1,']) {
+    await expect(run(args.split(' '), env, bad)).rejects.toThrow();
+  }
+  expect(bad).not.toHaveBeenCalled();
+
+  const request = vi.fn<typeof fetch>(async (url, init) => {
+    if (init?.method === 'POST') return ok(init.body);
+    if ((url as string).endsWith('/entries/404')) return new Response('', { status: 404 });
+    if ((url as string).endsWith('/entries/99')) return Response.json({ id: 99, feedId: 'openrouter-models', url: 'https://example.org/99', summary: null });
+    return Response.json(entry(7));
+  });
+  const preview = await sync(settings(env), { entryIds: [7, 404, 99], overwrite: true, mode: 'preview' }, request, read);
+  expect(preview).toMatchObject({ preview: true, examined: 3, extracted: 1, accepted: 0, failed: 2 });
+  expect(preview.errors).toEqual([{ entryId: 404, reason: 'HTTP 404' }, { entryId: 99, reason: 'unsupported-feed' }]);
+  expect(existsSync(settings(env).path)).toBe(false);
+
+  const stale = openOutbox(settings(env).path, 'http://localhost:8000');
+  stale.put({ entryId: 7, feedId, body: JSON.stringify({ stale: true }) });
+  stale.close();
+  const applied = await sync(settings(env), { entryIds: [7], overwrite: true, mode: 'apply' }, request, read);
+  expect(applied).toMatchObject({ preview: false, examined: 1, extracted: 1, accepted: 1, failed: 0, pending: 0 });
+  const sent = request.mock.calls.find(([, init]) => init?.method === 'POST')!;
+  expect(JSON.parse(sent[1]!.body as string)).toMatchObject({ kind: 'entry.content', payload: { entryId: 7, overwrite: true } });
+
+  const cliPreview = await run(['content', 'refresh', '--entry', '7,7', '--json'], env, async () => Response.json(entry(7)));
+  expect(JSON.parse(cliPreview.output)).toMatchObject({ preview: true, examined: 1 });
+  expect(() => buildUpload(entry(7), view, { overwrite: true })).not.toThrow();
+  expect(JSON.parse(buildUpload(entry(7), view, { overwrite: true }).body).payload.overwrite).toBe(true);
+});

@@ -23,16 +23,17 @@ vps-info briefing pending
 vps-info briefing flush --apply
 vps-info content status [--feed ID] [--from ISO] [--to ISO]
 vps-info content backfill --feed ID (--all | --limit N) [--from ISO] [--to ISO] [--apply]
+vps-info content refresh --entry ID[,ID] [--apply]
 vps-info outbox list [--feed ID]
 vps-info outbox flush [--feed ID] --apply
 모든 명령은 --json을 지원합니다. 저장 및 재전송에는 --apply가 필요합니다.
 entries list는 게시일(없으면 첫 수집일) 기준이며 날짜만 쓰면 한국 자정입니다. 본문 보완과 브리핑은 첫 수집일 기준입니다.
 단일 Feed 기간 생략 시 최신 20건, 여러 Feed는 기본 24시간입니다. body는 저장본, original은 로컬 원문 요청입니다.
-briefing fetch의 draft를 작성해 push로 검증합니다. backfill은 기본 미리보기입니다. --all은 해당 기간 전체를 뜻합니다.`;
+briefing fetch의 draft를 작성해 push로 검증합니다. backfill·refresh는 기본 미리보기입니다. --all은 해당 기간 전체를 뜻합니다.`;
 
 function parse(args: string[]) {
   const { positionals, values, tokens } = parseArgs({ args, tokens: true, allowPositionals: true, options: {
-    feed: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, limit: { type: 'string' },
+    feed: { type: 'string' }, entry: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, limit: { type: 'string' },
     'date-by': { type: 'string' }, since: { type: 'string' }, remote: { type: 'boolean' }, kind: { type: 'string' }, 'dry-run': { type: 'boolean' },
     all: { type: 'boolean' }, apply: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
   } });
@@ -47,6 +48,7 @@ function parse(args: string[]) {
     'briefing retry-legacy': ['apply'], 'briefing pending': [], 'briefing flush': ['apply'],
     'content status': ['feed', 'from', 'to'],
     'content backfill': ['feed', 'from', 'to', 'limit', 'all', 'apply'],
+    'content refresh': ['entry', 'apply'],
     'outbox list': ['feed'], 'outbox flush': ['feed', 'apply'],
   };
   if (values.help || !args.length) return { command: 'help', argument, values };
@@ -77,6 +79,12 @@ function parse(args: string[]) {
   }
   if (command === 'content backfill' && (!values.feed || Boolean(values.all) === (values.limit !== undefined))) {
     throw new Error('--feed와 --all 또는 --limit 중 하나를 지정하세요.');
+  }
+  if (command === 'content refresh') {
+    const ids = values.entry?.split(',') ?? [];
+    if (!ids.length || ids.some((id) => !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id)))) {
+      throw new Error('--entry에 쉼표로 구분한 양의 정수 Entry id를 지정하세요.');
+    }
   }
   if (values.limit !== undefined && (!Number.isSafeInteger(Number(values.limit)) || Number(values.limit) < 1)) {
     throw new Error('--limit은 양의 정수여야 합니다.');
@@ -124,7 +132,9 @@ export async function run(args: string[], env = process.env, request = fetch) {
     finally { queue.close(); }
   }
   const mode = !values.apply ? 'preview' : command === 'outbox flush' ? 'flush' : 'apply';
+  const entryIds = command === 'content refresh' ? [...new Set(values.entry!.split(',').map(Number))] : undefined;
   const result = await sync(config, { feed: values.feed, from: values.from, to: values.to,
-    limit: values.limit ? Number(values.limit) : undefined, mode }, request);
+    limit: values.limit ? Number(values.limit) : undefined,
+    entryIds, overwrite: command === 'content refresh' ? true : undefined, mode }, request);
   return { output: print(result), code: result.stopped ? 2 : result.failed ? 1 : 0 };
 }

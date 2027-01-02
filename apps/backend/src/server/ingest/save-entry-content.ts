@@ -6,7 +6,7 @@ import { entry, entryContent } from '../../db/schema.ts';
 import { findFeedDefinition, supportsLocalContentSync } from '../../feed-definitions.ts';
 import { readyContentFields } from '../../shared/entry-content.ts';
 
-/** Entry의 출처를 확인한 뒤 아직 ready가 아닌 행만 저장한다. 재전송과 동시 수집에도 먼저 저장된 본문을 보존한다. */
+/** Entry의 출처를 확인한 뒤 저장한다. 기본은 ready가 아닌 행만 채우고, `overwrite: true`일 때만 기존 본문을 교체한다. */
 export async function saveEntryContent(input: EntryContentPayload): Promise<'accepted' | 'duplicate' | 'mismatch'> {
   const { entryId, feedId, url } = input;
   const definition = findFeedDefinition(feedId);
@@ -17,7 +17,11 @@ export async function saveEntryContent(input: EntryContentPayload): Promise<'acc
     if (!target) return 'mismatch';
     const content = { ...readyContentFields(input), fetchedAt: new Date() };
     const saved = await transaction.insert(entryContent).values({ entryId, ...content })
-      .onConflictDoUpdate({ target: entryContent.entryId, set: content, setWhere: ne(entryContent.status, 'ready') })
+      .onConflictDoUpdate({
+        target: entryContent.entryId,
+        set: content,
+        ...(input.overwrite === true ? {} : { setWhere: ne(entryContent.status, 'ready') }),
+      })
       .returning({ id: entryContent.entryId });
     return saved.length ? 'accepted' : 'duplicate';
   });

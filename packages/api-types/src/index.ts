@@ -413,11 +413,12 @@ export type FeedEntriesPayload = {
   entries: IngestEntryDraftInput[];
 };
 
-/** 이미 수집한 Entry의 원문이다. 저장할 때 Feed와 원문 URL도 대조한다. */
+/** 이미 수집한 Entry의 원문이다. 저장할 때 Feed와 원문 URL도 대조한다. `overwrite`가 true일 때만 ready 본문을 교체한다. */
 export type EntryContentPayload = Pick<ReaderView, 'markdown' | 'title' | 'siteName' | 'byline'> & {
   entryId: number;
   feedId: string;
   url: string;
+  overwrite?: boolean;
 };
 
 /** `POST /api/ingest` 공통 Envelope. 바깥 스키마는 고정하고 안쪽 `payload`만 `kind`로 분기한다. */
